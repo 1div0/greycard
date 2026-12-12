@@ -4673,6 +4673,9 @@ mod tests {
         };
         let reference = go(&large, &mut None);
         gpu.as_ref().unwrap().fail_memory_from(Some((w * h) as u64));
+        // The shortage's while is wall clock: held, so a slow develop
+        // between the asks does not outlast it.
+        gpu.as_ref().unwrap().hold_shortage();
 
         let short = go(&large, &mut gpu);
         assert!(gpu.is_some(), "the device is kept");

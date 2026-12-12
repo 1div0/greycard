@@ -47,6 +47,9 @@ fn a_picture_the_card_has_no_room_for_goes_up_reduced() {
     let (w, h) = (2560usize, 1600usize);
     let halves = Halves::from_image(&marked(w, h, (1200, 700)), None);
     let mut renderer = Renderer::new(&device, &queue);
+    // The shortage's while is wall clock: held until expired below, so
+    // a slow draw between does not outlast it.
+    renderer.shortage.hold();
     renderer.refuse_upload_from = (w * h) as u64;
     assert!(renderer.upload(&halves));
     let texture = renderer.developed().expect("a picture up");

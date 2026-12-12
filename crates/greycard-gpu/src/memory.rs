@@ -14,7 +14,7 @@
 //! card has gone a while without.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::{Context, Error, Result};
@@ -73,16 +73,21 @@ struct Held {
 /// picture at least as large is not asked of it: the engine's ops keep
 /// one in their context, the viewport's upload one of its own.
 #[derive(Default)]
-pub struct Shortage(Mutex<Option<Held>>);
+pub struct Shortage {
+    held: Mutex<Option<Held>>,
+    /// A test's hold: the while does not run out until expired.
+    open: AtomicBool,
+}
 
 impl Shortage {
     /// How much longer a `pixels` picture is not to be asked of the
     /// card: none where it may be.
     pub fn left(&self, pixels: u64) -> Option<Duration> {
-        let held = *self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let held = *self.held.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        held.filter(|h| pixels >= h.pixels && now < h.until)
-            .map(|h| h.until - now)
+        let open = self.open.load(Ordering::Relaxed);
+        held.filter(|h| pixels >= h.pixels && (open || now < h.until))
+            .map(|h| h.until.saturating_duration_since(now))
     }
 
     /// Note a `pixels` picture the card had no room for: how long one
@@ -95,14 +100,23 @@ impl Shortage {
     /// next shortage's: for the tests.
     #[doc(hidden)]
     pub fn expire(&self) {
-        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        self.open.store(false, Ordering::Relaxed);
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(h) = held.as_mut() {
             h.until = Instant::now();
         }
     }
 
+    /// Keep this shortage's while, and any noted after, from running
+    /// out until [`Shortage::expire`], however slow the work between:
+    /// for the tests.
+    #[doc(hidden)]
+    pub fn hold(&self) {
+        self.open.store(true, Ordering::Relaxed);
+    }
+
     fn note_at(&self, pixels: u64, now: Instant) -> Duration {
-        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
         let (pixels, wait) = match *held {
             // Short again soon after the last while ran out: twice as
             // long, and as small as either.
@@ -189,6 +203,13 @@ impl Context {
         self.memory
             .fail_from
             .store(pixels.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    /// Keep the card's shortage from running out ([`Shortage::hold`]):
+    /// for the tests of what a walk does while it holds.
+    #[doc(hidden)]
+    pub fn hold_shortage(&self) {
+        self.memory.held.hold();
     }
 
     /// How many ops [`Context::fail_memory_from`] has failed.
