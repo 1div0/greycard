@@ -216,7 +216,8 @@ struct Cli {
     /// was written as its edit asks (or left, as --on-exists skip
     /// asks); 2 when every frame was written
     /// but some without something the edit names that this machine
-    /// has not got (a look, a learned model) or could not run, each
+    /// has not got (a look, a learned model) or could not run, or
+    /// --all --version-name left some of a folder's frames out, each
     /// named on stderr; 1, with the reason, when a frame was not
     /// written or the run could not begin
     #[arg(long)]
@@ -225,7 +226,9 @@ struct Cli {
     /// the user gave it, rather than the file's own edit; a name two
     /// versions share takes the first by position and says so. When
     /// a frame has no version of that name, the run stops before
-    /// writing anything and exits 1 naming it. (--version prints the
+    /// writing anything and exits 1 naming it; with --all, a frame a
+    /// folder brought in is left out instead, and said, and the run
+    /// stops only when none has it. (--version prints the
     /// build's version, so
     /// this flag is --version-name)
     #[arg(long, requires = "export")]

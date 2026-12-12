@@ -216,7 +216,8 @@ enum Command {
     /// the editor's export sheet and presets. Exits 0 when every frame
     /// was written as its edit asks; 2 when some went without
     /// something the edit names that this machine has not got (a look,
-    /// a learned model), each named; 1 when a frame was not written
+    /// a learned model), or --all --version-name left some of a
+    /// folder's frames out, each named; 1 when a frame was not written
     Export(export::ExportArgs),
 }
 

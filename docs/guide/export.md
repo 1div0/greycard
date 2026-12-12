@@ -470,7 +470,7 @@ where they go.
 | `--export-preset NAME` | Uses a saved export preset. Without it, the sheet as you last left it. |
 | `--long-edge N` | Long side in pixels. Never enlarges. |
 | `--on-exists WHAT` | `increment`, `overwrite`, `overwrite-if-changed`, or `skip`. |
-| `--version-name NAME` | Exports each frame's version of that name instead of the frame's own edit, named `IMG_0001-NAME.jpg` in a folder, and recorded in the version's history. A frame with no version of that name stops the run. |
+| `--version-name NAME` | Exports each frame's version of that name instead of the frame's own edit, recorded in the version's history. Into a folder, the file is named `IMG_0001-NAME.jpg`. A file you give without that version stops the run. With `--all`, a folder's frames without it are left out, each named on the terminal, and the run exits 2; it stops only when none of them has it, or when a frame's sidecar can't be read. |
 | `--preset NAME` | Applies a develop preset first, saved as a step in the history of the frame opened: the file given, or in a folder the one you last had open. Not with `--all`; lay a preset over many files with `greycard presets --apply NAME <files>`, then export. |
 | `--cpu` | Develops on the CPU alone, without the GPU. Slower, and the same file on every machine. The editor's `--export` takes `--cpu-ops` for this. |
 | `--exposure EV`, `--develop-temperature K`, `--agx` | Change this export only, on the frame opened (with `--all` or several frames, on every frame). Not saved to the frame. `--exposure 0` sets the exposure to 0. |
@@ -504,7 +504,7 @@ the same:
 |---|---|
 | 0 | Every frame written as its edit asks (or skipped, under `skip`). |
 | 1 | A frame was not written, or the run could not start. The reason is given. |
-| 2 | Every frame was written, but some without something the edit names that this computer has not got, such as a look or a downloaded mask model. Each is named. |
+| 2 | Every frame was written, but some without something the edit names that this computer has not got, such as a look or a downloaded mask model, or with `--all --version-name` some of a folder's frames were left out without the version. Each is named. |
 
 On Windows the program is `greycard.exe`.
 

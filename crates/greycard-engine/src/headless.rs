@@ -123,6 +123,10 @@ pub struct Plan {
     /// placed on it waits on a shape nothing can measure (§724). Each
     /// is a frame that failed, as one that will not decode is.
     pub waiting: Vec<(String, String)>,
+    /// The frames `--all` brought in that have no version of the name
+    /// `--version-name` gave, left out of the set. Not a failure: the
+    /// set is the frames that have it.
+    pub no_version: Vec<PathBuf>,
 }
 
 /// What came of a run.
@@ -133,6 +137,9 @@ pub struct Finished {
     /// read, a look not in the look directory, a learned model not
     /// downloaded or failing.
     pub left_out: usize,
+    /// The frames `--all` brought in and left out of the set for want
+    /// of the version `--version-name` names ([`Plan::no_version`]).
+    pub no_version: usize,
     /// The line the run ends on, for whoever ran it.
     pub line: String,
 }
@@ -141,7 +148,8 @@ pub struct Finished {
 /// `--on-exists skip` asks); a frame not written, or a run that could
 /// not begin; every frame written, but some without something their
 /// edit names that this machine has not got (a camera profile, a look,
-/// a learned model) or could not read or run.
+/// a learned model) or could not read or run, or some of a folder's
+/// frames left out without the version `--version-name` names.
 pub const WRITTEN: u8 = 0;
 pub const FAILED: u8 = 1;
 pub const LEFT_OUT: u8 = 2;
@@ -162,7 +170,7 @@ impl Finished {
     pub fn code(&self) -> u8 {
         if !self.succeeded() {
             FAILED
-        } else if self.left_out > 0 {
+        } else if self.left_out > 0 || self.no_version > 0 {
             LEFT_OUT
         } else {
             WRITTEN
@@ -302,6 +310,18 @@ pub fn plan(
     let mut frames = Vec::with_capacity(rows.len());
     let mut sidecars = Vec::with_capacity(rows.len());
     let mut waiting = Vec::new();
+    let mut no_version = Vec::new();
+    // The frames of the paths named that are files, not folders: with
+    // `--all`, each is asked for by name, as without it. Taken through
+    // the same listing as the set, so a sidecar named stands for its
+    // frame, and compared as the disk has them, so `./shoot/b.dng`
+    // and `shoot/b.dng` are one file.
+    let mut named_alone = Vec::new();
+    for path in req.paths.iter().filter(|p| !p.is_dir()) {
+        for file in greycard_library::files::list_files(path, remembered.jpegs_apart)? {
+            named_alone.push(canonical(&file));
+        }
+    }
     for &i in &rows {
         let source = files[i].clone();
         let held = greycard_library::held::from_disk(
@@ -328,6 +348,27 @@ pub fn plan(
                     .filter(|v| v.name == *name)
                     .collect();
                 if matching.is_empty() {
+                    // A sidecar that would not read has no versions to
+                    // look in, which is not a frame without the
+                    // version: it stops the run, `--all` or not, rather
+                    // than leave out a frame that may well have it.
+                    anyhow::ensure!(
+                        !unreadable,
+                        "{}: its sidecar can't be read, so its version {name} can't be looked for",
+                        source.display()
+                    );
+                    // A frame `--all` brought in from a folder is left
+                    // out: the set is the frames that have the version.
+                    // A file named on its own was asked for, and stops
+                    // the run.
+                    if req.all && !named_alone.contains(&canonical(&source)) {
+                        eprintln!(
+                            "{}: no version named {name}, left out",
+                            greycard_edit_io::on_disk::file_name(&source)
+                        );
+                        no_version.push(source);
+                        continue;
+                    }
                     anyhow::bail!("{} has no version named {name}", source.display());
                 }
                 if matching.len() > 1 {
@@ -415,6 +456,18 @@ pub fn plan(
         });
         sidecars.push(sidecar);
     }
+    // Every frame left out for want of the version: nothing to export,
+    // and a script should see it, as when no file is there at all.
+    if let Some(name) = &req.version_name
+        && frames.is_empty()
+        && waiting.is_empty()
+        && !no_version.is_empty()
+    {
+        anyhow::bail!(
+            "none of the {} has a version named {name}",
+            queue::frames(no_version.len())
+        );
+    }
 
     let (folder, settings, preset_name) = if into_folder {
         let sources = queue::sources_of(&frames);
@@ -471,6 +524,7 @@ pub fn plan(
         xmp: req.xmp_sidecars || remembered.xmp_sidecars,
         index,
         waiting,
+        no_version,
     })
 }
 
@@ -506,6 +560,7 @@ pub fn run(plan: Plan, lent: Lent) -> Finished {
                 ..Default::default()
             },
             left_out: 0,
+            no_version: plan.no_version.len(),
             line,
         };
     }
@@ -520,6 +575,7 @@ pub fn run(plan: Plan, lent: Lent) -> Finished {
                 ..Default::default()
             },
             left_out: 0,
+            no_version: plan.no_version.len(),
             line,
         };
     }
@@ -538,8 +594,15 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         xmp,
         index,
         waiting,
+        no_version,
     } = plan;
     tracing::info!("{}", lent_line(&lent));
+    // The version every frame of the set goes out under, for the last
+    // line's count of those left out without it.
+    let version = frames
+        .first()
+        .and_then(|f| f.version.as_ref())
+        .map(|v| v.name.clone());
     let total = frames.len();
     let single = folder.is_none().then(|| frames[0].out.clone());
     let set = Arc::new(queue::Set::new(total, folder, settings, on_exists).with_preset(preset));
@@ -684,6 +747,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
                 ..Default::default()
             },
             left_out,
+            no_version: no_version.len(),
             line,
         };
     };
@@ -707,6 +771,12 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         (_, Some(_)) => line.push_str(&format!(", without {MISSING} (see above)")),
         (n, None) => line.push_str(&format!(", {n} without {MISSING} (see above)")),
     }
+    if let (false, Some(name)) = (no_version.is_empty(), &version) {
+        line.push_str(&format!(
+            ", {} left out with no version named {name}",
+            queue::frames(no_version.len())
+        ));
+    }
     // A set's line has its Parts written empty already
     // (`queue::finished_line`); a frame's says them here.
     if single.is_some() {
@@ -719,6 +789,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
     Finished {
         tally,
         left_out,
+        no_version: no_version.len(),
         line,
     }
 }
@@ -751,6 +822,12 @@ fn check_file_target(target: &Path, files: &[PathBuf]) -> Result<()> {
         target.display()
     );
     Ok(())
+}
+
+/// `path` as the disk has it, for telling whether two paths are one
+/// file however each was spelled; as given when it cannot be read.
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// `--all` names a folder's every frame: an error, not a quiet export
@@ -1503,6 +1580,92 @@ mod tests {
         );
         assert!(
             message.contains("frame.dng") && message.contains("Cool"),
+            "{message}"
+        );
+    }
+
+    /// `--all --version-name NAME`: the set is the folder's frames that
+    /// have the version, the rest left out and counted on the last
+    /// line, and the run exits 2; a file named on its own beside the
+    /// folder without it still stops the run, however its path is
+    /// spelled and by its sidecar too; so does a frame whose sidecar
+    /// can't be read, and a folder none of whose frames has it.
+    #[test]
+    fn all_with_a_version_named_leaves_out_the_frames_without_it() {
+        let scratch = Scratch::new("version-all");
+        let shoot = scratch.0.join("shoot");
+        std::fs::create_dir_all(&shoot).unwrap();
+        let with = shoot.join("a.dng");
+        let without = shoot.join("b.dng");
+        dng(&with, 96, 64);
+        dng(&without, 96, 64);
+        let mut sidecar = Sidecar::default();
+        sidecar.new_version(None, Some("IG")).unwrap();
+        sidecar
+            .save_unchecked(&with, greycard_edit::Placement::Beside)
+            .unwrap();
+        let out = scratch.0.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let remembered = Shared::default();
+        let all = |paths: &[&Path], name: &str| Request {
+            all: true,
+            version_name: Some(name.into()),
+            ..to(paths, &out)
+        };
+
+        let planned = plan(&all(&[&shoot], "IG"), &remembered, None, None).unwrap();
+        assert_eq!(planned.frames.len(), 1);
+        assert_eq!(planned.frames[0].source, with);
+        assert_eq!(planned.no_version, vec![without.clone()]);
+        let finished = run(planned, lent());
+        assert_eq!(finished.code(), LEFT_OUT, "{}", finished.line);
+        assert!(
+            finished
+                .line
+                .contains("1 frame left out with no version named IG"),
+            "{}",
+            finished.line
+        );
+        assert!(out.join("a-IG.jpg").is_file());
+        assert!(!out.join("b-IG.jpg").exists());
+
+        // Named on its own beside the folder, the file was asked for:
+        // as listed, by a path through `..`, and by its sidecar.
+        let roundabout = shoot.join("..").join("shoot").join("b.dng");
+        let by_sidecar = shoot.join("b.dng.gcd");
+        Sidecar::default()
+            .save_unchecked(&without, greycard_edit::Placement::Beside)
+            .unwrap();
+        assert!(by_sidecar.is_file());
+        for named in [&without, &roundabout, &by_sidecar] {
+            let message = refused(&all(&[&shoot, named], "IG"), &remembered);
+            assert!(
+                message.contains("b.dng") && message.contains("no version named IG"),
+                "{}: {message}",
+                named.display()
+            );
+        }
+        std::fs::remove_file(&by_sidecar).unwrap();
+
+        // A sidecar that won't read is no frame without the version.
+        let broken = scratch.0.join("broken");
+        std::fs::create_dir_all(&broken).unwrap();
+        let truncated = broken.join("c.dng");
+        dng(&truncated, 96, 64);
+        dng(&broken.join("d.dng"), 96, 64);
+        sidecar
+            .save_unchecked(&broken.join("d.dng"), greycard_edit::Placement::Beside)
+            .unwrap();
+        std::fs::write(broken.join("c.dng.gcd"), "{\"current\": {").unwrap();
+        let message = refused(&all(&[&broken], "IG"), &remembered);
+        assert!(
+            message.contains("c.dng") && message.contains("can't be read"),
+            "{message}"
+        );
+
+        let message = refused(&all(&[&shoot], "Cool"), &remembered);
+        assert!(
+            message.contains("none of the 2 frames") && message.contains("Cool"),
             "{message}"
         );
     }
@@ -2383,10 +2546,17 @@ mod tests {
                 ..Default::default()
             },
             left_out,
+            no_version: 0,
             line: String::new(),
         };
         assert_eq!(finished(0, 0).code(), 0);
         assert_eq!(finished(0, 1).code(), 2);
+        // A folder's frames left out without the version.
+        let without = Finished {
+            no_version: 1,
+            ..finished(0, 0)
+        };
+        assert_eq!(without.code(), 2);
         assert_eq!(finished(1, 1).code(), 1);
         assert_eq!(finished(1, 0).code(), 1);
     }

@@ -45,7 +45,8 @@ pub(crate) struct ExportArgs {
     #[arg(long, value_name = "WHAT", value_parser = crate::common::export_on_exists_named)]
     on_exists: Option<OnExists>,
     /// Export this version of each frame, by its name, rather than the
-    /// file's own edit
+    /// file's own edit; with --all, a folder's frames without it are
+    /// left out, and the run exits 2
     #[arg(long, value_name = "NAME")]
     version_name: Option<String>,
     /// Exposure in stops, over the edit's, for this run alone; 0
@@ -117,7 +118,8 @@ impl ExportArgs {
 
 /// The export, to its exit code: 0 for every frame written as its edit
 /// asks, 2 for every frame written but some without something the edit
-/// names that this machine has not got, an error (1) for a frame not
+/// names that this machine has not got or some of a folder's frames
+/// left out without the version named, an error (1) for a frame not
 /// written or a run that could not begin.
 pub(crate) fn export(args: ExportArgs) -> Result<u8> {
     let presets = preset::Store::user();
