@@ -55,6 +55,10 @@ pub struct Request {
     pub on_exists: Option<export::OnExists>,
     /// The version of each frame exported, by its name.
     pub version_name: Option<String>,
+    /// The filter a frame must pass to be in the set, written as in
+    /// the filter bar; only the terms a frame's sidecar answers
+    /// (`Term::is_meta`), since an export reads no index.
+    pub filter: Option<String>,
     /// What is laid over the frame opened's edit for this run alone.
     pub overrides: Overrides,
     /// Neither read nor write sidecars.
@@ -127,6 +131,9 @@ pub struct Plan {
     /// `--version-name` gave, left out of the set. Not a failure: the
     /// set is the frames that have it.
     pub no_version: Vec<PathBuf>,
+    /// The frames left out of the set by `--filter`. Not a failure
+    /// either: leaving frames out is what the filter is for.
+    pub filtered: Vec<PathBuf>,
 }
 
 /// What came of a run.
@@ -189,6 +196,21 @@ pub fn plan(
     index: Option<PathBuf>,
 ) -> Result<Plan> {
     check_all(req)?;
+    let filter = req.filter.as_deref().map(sidecar_filter).transpose()?;
+    if filter.is_some() {
+        // The filter reads each frame's sidecar: with none read, every
+        // frame would fail it, and the run would blame the filter.
+        anyhow::ensure!(
+            !req.no_sidecars,
+            "--filter reads each frame's sidecar, and --no-sidecars reads none: drop one of them"
+        );
+        // A folder without `--all` opens one frame of it, so the
+        // filter would test that frame alone and not the folder.
+        anyhow::ensure!(
+            req.all || (!req.paths.is_empty() && req.paths.iter().all(|p| !p.is_dir())),
+            "--filter on a folder tests every frame of it: add --all"
+        );
+    }
     let target = req.target.as_path();
     // The files, and which of them is the one opened: as the window
     // opens them, the file named, or a folder's last file when the
@@ -311,6 +333,7 @@ pub fn plan(
     let mut sidecars = Vec::with_capacity(rows.len());
     let mut waiting = Vec::new();
     let mut no_version = Vec::new();
+    let mut filtered = Vec::new();
     // The frames of the paths named that are files, not folders: with
     // `--all`, each is asked for by name, as without it. Taken through
     // the same listing as the set, so a sidecar named stands for its
@@ -336,6 +359,32 @@ pub fn plan(
             Some(greycard_edit_io::on_disk::Trouble::Unreadable(_))
         );
         let mut sidecar = held.sidecar;
+        // `--filter` first, on the file's meta, which its versions
+        // share: a frame it leaves out is not asked about its version.
+        // A file named on its own is left out too, as the filter bar
+        // would hide it; only the count says so, since most of a
+        // shoot is usually left out.
+        // A sidecar that would not read has the meta of none, which is
+        // not the frame's: under a filter it would fail `flag:pick` and
+        // pass `flag!=reject` for the wrong reason, so it stops the run
+        // whichever way the filter would go, as for `--version-name`.
+        if filter.is_some() {
+            anyhow::ensure!(
+                !unreadable,
+                "{}: its sidecar can't be read, so it can't be filtered",
+                source.display()
+            );
+        }
+        if let Some(filter) = &filter
+            && !passes(filter, &source, &sidecar.meta)
+        {
+            tracing::info!(
+                "{}: left out by the filter",
+                greycard_edit_io::on_disk::file_name(&source)
+            );
+            filtered.push(source);
+            continue;
+        }
         // The version `--version-name` named, first by position when two
         // share the name; the file's own line without it. Found before
         // the preset goes on, so the preset lands on the line exported.
@@ -456,17 +505,25 @@ pub fn plan(
         });
         sidecars.push(sidecar);
     }
-    // Every frame left out for want of the version: nothing to export,
-    // and a script should see it, as when no file is there at all.
-    if let Some(name) = &req.version_name
-        && frames.is_empty()
-        && waiting.is_empty()
-        && !no_version.is_empty()
-    {
-        anyhow::bail!(
-            "none of the {} has a version named {name}",
-            queue::frames(no_version.len())
-        );
+    // Every frame left out, by the filter or for want of the version:
+    // nothing to export, and a script should see it, as when no file
+    // is there at all. A misspelled name or term lands here.
+    let left = filtered.len() + no_version.len();
+    if frames.is_empty() && waiting.is_empty() && left > 0 {
+        let by_filter = req.filter.as_deref().filter(|_| !filtered.is_empty());
+        let by_version = req
+            .version_name
+            .as_deref()
+            .filter(|_| !no_version.is_empty());
+        let what = match (by_filter, by_version) {
+            (Some(f), Some(n)) => {
+                format!("passes the filter '{f}' and has a version named {n}")
+            }
+            (Some(f), None) => format!("passes the filter '{f}'"),
+            (None, Some(n)) => format!("has a version named {n}"),
+            (None, None) => unreachable!("a frame was left out for one of the two"),
+        };
+        anyhow::bail!("none of the {} {what}", queue::frames(left));
     }
 
     let (folder, settings, preset_name) = if into_folder {
@@ -525,7 +582,43 @@ pub fn plan(
         index,
         waiting,
         no_version,
+        filtered,
     })
+}
+
+/// `--filter`'s text as the filter bar reads it, every term one a
+/// frame's sidecar answers: one only the index can (`camera:`, `iso`,
+/// `date`, ...) is refused by name rather than passing every frame or
+/// none, since an export reads no index.
+fn sidecar_filter(text: &str) -> Result<greycard_library::Filter> {
+    let filter = greycard_library::Filter::parse(text)?;
+    for (term, token) in filter
+        .terms
+        .iter()
+        .zip(greycard_library::filter::tokens(text))
+    {
+        // `missing` is about the index's rows, and a frame an export
+        // lists is there: `on_meta` answers it, but it means nothing.
+        let missing = matches!(term, greycard_library::filter::Term::Missing(_));
+        anyhow::ensure!(
+            term.is_meta() && !missing,
+            "--filter: {token} needs the library's index, which an export does not read; an export filters on rating, flag, label, name, keyword, kind, and plain words"
+        );
+    }
+    Ok(filter)
+}
+
+/// Whether the frame at `path`, with the sidecar meta `meta`, passes
+/// every term of `filter` (each one `sidecar_filter` let through).
+fn passes(
+    filter: &greycard_library::Filter,
+    path: &Path,
+    meta: &greycard_edit::meta::Meta,
+) -> bool {
+    filter
+        .terms
+        .iter()
+        .all(|t| t.on_meta(path, meta) == Some(true))
 }
 
 /// The context a run's device stages run on, made by the
@@ -595,6 +688,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         index,
         waiting,
         no_version,
+        filtered,
     } = plan;
     tracing::info!("{}", lent_line(&lent));
     // The version every frame of the set goes out under, for the last
@@ -770,6 +864,12 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         (0, _) => {}
         (_, Some(_)) => line.push_str(&format!(", without {MISSING} (see above)")),
         (n, None) => line.push_str(&format!(", {n} without {MISSING} (see above)")),
+    }
+    if !filtered.is_empty() {
+        line.push_str(&format!(
+            ", {} left out by the filter",
+            queue::frames(filtered.len())
+        ));
     }
     if let (false, Some(name)) = (no_version.is_empty(), &version) {
         line.push_str(&format!(
@@ -1666,6 +1766,152 @@ mod tests {
         let message = refused(&all(&[&shoot], "Cool"), &remembered);
         assert!(
             message.contains("none of the 2 frames") && message.contains("Cool"),
+            "{message}"
+        );
+    }
+
+    /// `--filter`: the set is the frames whose sidecar meta passes it,
+    /// the rest left out and counted, a file named on its own among
+    /// them; with `--version-name` the filter goes first and the
+    /// version is asked of what it keeps; a term only the index
+    /// answers is refused by name, and a filter nothing passes stops
+    /// the run.
+    #[test]
+    fn a_filter_keeps_the_frames_whose_meta_passes_it() {
+        use greycard_edit::meta::Flag;
+        let scratch = Scratch::new("filter");
+        let shoot = scratch.0.join("shoot");
+        std::fs::create_dir_all(&shoot).unwrap();
+        let frame = |name: &str, flag: Flag, rating: u8, ig: bool| {
+            let path = shoot.join(name);
+            dng(&path, 96, 64);
+            let mut sidecar = Sidecar::default();
+            sidecar.meta.flag = flag;
+            sidecar.meta.rating = rating;
+            if ig {
+                sidecar.new_version(None, Some("IG")).unwrap();
+            }
+            sidecar
+                .save_unchecked(&path, greycard_edit::Placement::Beside)
+                .unwrap();
+            path
+        };
+        let pick_ig = frame("a.dng", Flag::Pick, 4, true);
+        let pick = frame("b.dng", Flag::Pick, 2, false);
+        let plain_ig = frame("c.dng", Flag::None, 5, true);
+        let out = scratch.0.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let remembered = Shared::default();
+        let filtered = |paths: &[&Path], all: bool, filter: &str, version: Option<&str>| Request {
+            all,
+            filter: Some(filter.into()),
+            version_name: version.map(Into::into),
+            ..to(paths, &out)
+        };
+        let sources = |p: &Plan| {
+            p.frames
+                .iter()
+                .map(|f| f.source.clone())
+                .collect::<Vec<_>>()
+        };
+
+        let planned = plan(
+            &filtered(&[&shoot], true, "flag:pick", None),
+            &remembered,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(sources(&planned), vec![pick_ig.clone(), pick.clone()]);
+        assert_eq!(planned.filtered, vec![plain_ig.clone()]);
+        let finished = run(planned, lent());
+        assert_eq!(finished.code(), WRITTEN, "{}", finished.line);
+        assert!(
+            finished.line.contains("1 frame left out by the filter"),
+            "{}",
+            finished.line
+        );
+
+        // Two terms, both to pass, as in the filter bar.
+        let planned = plan(
+            &filtered(&[&shoot], true, "flag:pick rating>=3", None),
+            &remembered,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(sources(&planned), vec![pick_ig.clone()]);
+
+        // The filter first: c.dng has IG but is no pick, so it is the
+        // filter's; b.dng is a pick without IG, so it is the version's.
+        let planned = plan(
+            &filtered(&[&shoot], true, "flag:pick", Some("IG")),
+            &remembered,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(sources(&planned), vec![pick_ig.clone()]);
+        assert_eq!(planned.filtered, vec![plain_ig.clone()]);
+        assert_eq!(planned.no_version, vec![pick.clone()]);
+
+        // A file named on its own that the filter leaves out is left
+        // out, not a stop.
+        let planned = plan(
+            &filtered(&[&pick_ig, &plain_ig], false, "flag:pick", None),
+            &remembered,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(sources(&planned), vec![pick_ig.clone()]);
+
+        let message = refused(
+            &filtered(&[&shoot], true, "flag:pick camera:X100", None),
+            &remembered,
+        );
+        assert!(
+            message.contains("camera:X100") && message.contains("index"),
+            "{message}"
+        );
+        // A sidecar that won't read has no flag to test: it stops the
+        // run rather than drop what may be a pick.
+        let broken = scratch.0.join("broken");
+        std::fs::create_dir_all(&broken).unwrap();
+        dng(&broken.join("d.dng"), 96, 64);
+        std::fs::write(broken.join("d.dng.gcd"), "{\"current\": {").unwrap();
+        // Whichever way the filter would go: a negative filter would
+        // pass it for the wrong reason.
+        for terms in ["flag:pick", "flag!=reject", "rating<3", "label:none"] {
+            let message = refused(&filtered(&[&broken], true, terms, None), &remembered);
+            assert!(
+                message.contains("d.dng") && message.contains("can't be read"),
+                "{terms}: {message}"
+            );
+        }
+
+        // What the filter can't answer here is refused before a frame
+        // is read: `missing`, sidecars not read, and a folder opened on
+        // one frame.
+        for terms in ["missing:yes", "missing:no"] {
+            let message = refused(&filtered(&[&shoot], true, terms, None), &remembered);
+            assert!(
+                message.contains(terms) && message.contains("index"),
+                "{message}"
+            );
+        }
+        let unread = Request {
+            no_sidecars: true,
+            ..filtered(&[&shoot], true, "flag:pick", None)
+        };
+        let message = refused(&unread, &remembered);
+        assert!(message.contains("--no-sidecars"), "{message}");
+        let message = refused(&filtered(&[&shoot], false, "flag:pick", None), &remembered);
+        assert!(message.contains("add --all"), "{message}");
+
+        let message = refused(&filtered(&[&shoot], true, "rating=1", None), &remembered);
+        assert!(
+            message.contains("none of the 3 frames passes the filter 'rating=1'"),
             "{message}"
         );
     }

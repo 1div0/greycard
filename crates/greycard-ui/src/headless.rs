@@ -50,6 +50,9 @@ pub(crate) fn request(cli: &Cli, target: &Path) -> Request {
         long_edge: cli.long_edge,
         on_exists: cli.on_exists,
         version_name: cli.version_name.clone(),
+        // `greycard export --filter` alone: the editor's `--export`
+        // gives way to it.
+        filter: None,
         overrides: overrides_of(cli),
         no_sidecars: cli.no_sidecars,
         sidecar_folder: cli.sidecar_folder,
@@ -197,6 +200,7 @@ mod tests {
                 long_edge: Some(1600),
                 on_exists: Some(crate::export::OnExists::Skip),
                 version_name: Some("Two".into()),
+                filter: None,
                 overrides: Overrides {
                     temperature: Some(4800.0),
                     exposure: Some(0.5),

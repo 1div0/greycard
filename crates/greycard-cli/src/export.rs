@@ -49,6 +49,12 @@ pub(crate) struct ExportArgs {
     /// left out, and the run exits 2
     #[arg(long, value_name = "NAME")]
     version_name: Option<String>,
+    /// Only the frames that pass this filter, written as in the filter
+    /// bar and quoted as one argument: 'flag:pick rating>=3'. The
+    /// terms a frame's sidecar answers: rating, flag, label, name,
+    /// keyword, kind, and plain words. On a folder, with --all
+    #[arg(long, value_name = "TERMS")]
+    filter: Option<String>,
     /// Exposure in stops, over the edit's, for this run alone; 0
     /// resets it
     #[arg(long, value_name = "EV", allow_negative_numbers = true)]
@@ -102,6 +108,7 @@ impl ExportArgs {
             long_edge: self.long_edge,
             on_exists: self.on_exists,
             version_name: self.version_name,
+            filter: self.filter,
             overrides: Overrides {
                 temperature: self.develop_temperature,
                 exposure: self.exposure,
