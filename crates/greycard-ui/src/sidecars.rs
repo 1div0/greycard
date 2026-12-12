@@ -1,6 +1,9 @@
-//! Writing a frame's sidecar, and its meta to an XMP beside it, from
-//! the window's thread: one file at a time, or handed to the batch
-//! when there are two or more, which is `panel::saves`'s.
+//! Writing a frame's sidecar, and its meta to an XMP beside it: the
+//! save made in memory on the window's thread, and the file written
+//! off it, by the window's writer thread for one file and by a batch
+//! for two or more, both `panel::saves`'s; or here, for the few
+//! callers that need to know at once whether the file was written
+//! ([`save_file_now`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,14 +25,34 @@ pub(crate) fn write_sidecar(st: &mut State, c: usize) {
 }
 
 /// Write file `file`'s sidecar, if sidecars are written, and its meta
-/// to an XMP beside it when that is asked for.
+/// to an XMP beside it when that is asked for: the save made here and
+/// written by the window's writer thread ([`crate::panel::saves::save_one`]),
+/// marked saved, or said not saved, when it lands. A frame followed
+/// onto an archive's copy is saved in memory, as [`write_file_now`]
+/// saves it.
+pub(crate) fn write_file(st: &mut State, file: usize) {
+    if !file_writable(st, file) {
+        if crate::panel::move_frames::held_file(st, file) {
+            crate::panel::move_frames::mark_dirty(st, file);
+        }
+        return;
+    }
+    if crate::sync::followed(st, file) {
+        write_file_now(st, file);
+        return;
+    }
+    crate::panel::saves::save_one(st, file, true);
+}
+
+/// [`write_file`] on the window's thread, done when it returns: for a
+/// caller that writes the file under a path it puts back after.
 ///
 /// The XMP goes first so that the mark for what it now holds is in
 /// the sidecar before the sidecar is written; otherwise the next
 /// load would read back what this build just wrote. An XMP that
 /// will not parse costs the interop and nothing else: the `.gcd` is
 /// written either way.
-pub(crate) fn write_file(st: &mut State, file: usize) {
+pub(crate) fn write_file_now(st: &mut State, file: usize) {
     if !file_writable(st, file) {
         if crate::panel::move_frames::held_file(st, file) {
             crate::panel::move_frames::mark_dirty(st, file);
@@ -38,7 +61,9 @@ pub(crate) fn write_file(st: &mut State, file: usize) {
     }
     // Saved here, it is no longer a batch's to save.
     crate::panel::saves::take_back(st, file);
-    write_xmp(st, file);
+    if write_xmp(st, file) && st.window.xmp_sidecars {
+        crate::panel::saves::xmp_paid(st, file);
+    }
     // The save took or joined another writer's, whose meta the XMP
     // written above did not have: it goes again, and the sidecar with
     // its mark.
@@ -46,13 +71,13 @@ pub(crate) fn write_file(st: &mut State, file: usize) {
         && st.window.xmp_sidecars
     {
         write_xmp(st, file);
-        save_file(st, file);
+        save_file_now(st, file);
     }
 }
 
 /// [`write_file`]'s XMP: file `file`'s meta to the XMP beside it when
 /// that is asked for, its mark kept in the sidecar in memory.
-fn write_xmp(st: &mut State, file: usize) {
+fn write_xmp(st: &mut State, file: usize) -> bool {
     // A frame followed to an archive's copy has its XMP written there
     // by the archive write, from the sidecar, off the window's thread.
     if st.window.xmp_sidecars && !crate::sync::followed(st, file) {
@@ -74,14 +99,18 @@ fn write_xmp(st: &mut State, file: usize) {
         match xmp::save_dated(&path, &meta, turn, taken) {
             Ok(Some(mark)) => st.sidecars[file].xmp = Some(mark),
             Ok(None) => {}
-            Err(e) => tracing::warn!("{}: xmp not written: {e}", file_name(&path)),
+            Err(e) => {
+                tracing::warn!("{}: xmp not written: {e}", file_name(&path));
+                return false;
+            }
         }
     }
+    true
 }
 
-/// [`write_file`] of each of `files`: one alone on the window's
-/// thread, two or more as a batch off it ([`crate::panel::saves`]),
-/// marked saved when the batch lands.
+/// [`write_file`] of each of `files`: one alone by the window's
+/// writer, two or more as a batch ([`crate::panel::saves`]), marked
+/// saved when they land.
 pub(crate) fn write_files(st: &mut State, files: &[usize]) {
     match files {
         [] => {}
@@ -111,18 +140,29 @@ pub(crate) fn save_sidecar_if_writable(st: &mut State, c: usize) -> bool {
     }
 }
 
-/// Write file `file`'s sidecar where it lives: for a frame the window
-/// follows on an archive's copy (§233), the save is made in memory and
-/// the file written off the window's thread by the archive write, with
-/// its check against the copy; for every other frame, written here
-/// beside it, the index told and the archive's copy queued. One save,
-/// one revision, however many of its lines moved. True when the save
-/// was made.
+/// Save file `file`'s sidecar, its XMP left as it is: made here and
+/// written by the window's writer thread ([`crate::panel::saves::save_one`]),
+/// or as [`save_file_now`] saves it for a frame followed onto an
+/// archive's copy. True when the save was made; whether it reached the
+/// disk is said when it lands.
 pub(crate) fn save_file(st: &mut State, file: usize) -> bool {
+    crate::panel::saves::save_one(st, file, false)
+}
+
+/// Write file `file`'s sidecar where it lives, done when it returns:
+/// for a frame the window follows on an archive's copy (§233), the save
+/// is made in memory and the file written off the window's thread by
+/// the archive write, with its check against the copy; for every other
+/// frame, written here beside it, the index told and the archive's copy
+/// queued. One save, one revision, however many of its lines moved.
+/// True when the save was made. A save of the file still out on the
+/// writer is taken from it first, and waited for only while its rename
+/// is under way, so this one is always the later.
+pub(crate) fn save_file_now(st: &mut State, file: usize) -> bool {
     save_file_checked(st, file).is_some()
 }
 
-/// [`save_file`], saying what the save found on disk: none when it
+/// [`save_file_now`], saying what the save found on disk: none when it
 /// failed. The file is asked first whether it is still the one the
 /// window read or last wrote (§233's check, on the local copy:
 /// [`Sidecar::save_checked`]); when another writer saved it since, its
@@ -143,6 +183,12 @@ fn save_file_checked(st: &mut State, file: usize) -> Option<Checked> {
         let path = st.files[file].clone();
         landed(st, &path);
         return Some(Checked::Written);
+    }
+    crate::panel::saves::carry_into(st, file);
+    // A save taken back above that was to write the XMP: written here
+    // first, so the sidecar names it, and the debt paid.
+    if st.window.xmp_sidecars && crate::panel::saves::xmp_owed(st, file) && write_xmp(st, file) {
+        crate::panel::saves::xmp_paid(st, file);
     }
     let (path, placement) = (st.files[file].clone(), st.window.placement);
     let stamp = greycard_edit::sync::Stamp::now();
@@ -297,6 +343,14 @@ pub(crate) struct Unsaved {
     /// How many words have been said: a caller that writes the status
     /// line after its saves puts a new one back ([`said_since`]).
     said_count: u64,
+    /// The frames let go with the list while their save was still being
+    /// written (a share that stopped answering): one that lands after
+    /// all takes back the word that it was lost ([`landed_after_all`]).
+    pub(crate) let_go: HashSet<PathBuf>,
+    /// The frames the standing word that edits were let go names: it
+    /// comes off only once every one of them was still being written
+    /// and has landed saved after all.
+    lost_named: HashSet<PathBuf>,
 }
 
 impl Unsaved {
@@ -316,6 +370,12 @@ impl Unsaved {
 
     pub(crate) fn said_count(&self) -> u64 {
         self.said_count
+    }
+
+    /// The status line's word last said of the edits not saved.
+    #[cfg(test)]
+    pub(crate) fn said_line(&self) -> Option<&str> {
+        self.said.as_ref().map(|(line, _)| line.as_str())
     }
 }
 
@@ -452,19 +512,21 @@ fn shown(st: &mut State) {
 pub(crate) const LEAVE_WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Every listed frame whose edit is not saved and the window may write
-/// now (not held for a delete, nor standing in from its row).
+/// now (not held for a delete, nor standing in from its row), and whose
+/// save is not still being written (a share that stopped answering).
 fn retryable(st: &State) -> Vec<usize> {
     st.work
         .unsaved
         .edits
         .iter()
+        .filter(|p| !crate::panel::saves::held(st, p))
         .filter_map(|p| st.file_by_path(p))
         .filter(|&f| file_writable(st, f))
         .collect()
 }
 
 /// Save again every frame whose edit is not saved: a click on the
-/// note, which waits for the saves as any save does.
+/// note, the saves landing as any save does.
 pub(crate) fn retry(st: &mut State) {
     let files = retryable(st);
     if !files.is_empty() {
@@ -488,6 +550,43 @@ pub(crate) fn retry_leaving(st: &mut State, wait: std::time::Duration) {
         files.len()
     );
     crate::panel::saves::save_bounded(st, &files, wait);
+}
+
+/// A save of `raw`'s let go with the list while it was still being
+/// written landed after all: said in the log, and once none so let go
+/// is left, the status line's word that edits were lost comes off if it
+/// still stands, it being wrong now.
+pub(crate) fn landed_after_all(st: &mut State, raw: &Path) {
+    if !st.work.unsaved.let_go.remove(raw) {
+        return;
+    }
+    tracing::info!(
+        "{}: its edit, let go with the list, was saved after all",
+        file_name(raw)
+    );
+    st.work.unsaved.lost_named.remove(raw);
+    if !st.work.unsaved.lost_named.is_empty() || st.window.batch {
+        return;
+    }
+    let Some(app) = st.window.app.upgrade() else {
+        return;
+    };
+    if let Some((line, _)) = st.work.unsaved.said.take_if(|(_, lost)| *lost)
+        && app.get_status() == line.as_str()
+    {
+        app.set_status("".into());
+    }
+}
+
+/// A save of `raw`'s let go with the list while it was still being
+/// written failed when it landed: lost, as the word said, which stays.
+pub(crate) fn lost_after_all(st: &mut State, raw: &Path) {
+    if st.work.unsaved.let_go.remove(raw) {
+        tracing::warn!(
+            "{}: its edit, let go with the list, was not saved",
+            file_name(raw)
+        );
+    }
 }
 
 /// A frame's sidecar in memory taken from disk again (an import into
@@ -552,6 +651,9 @@ pub(crate) fn listed(st: &mut State) {
     for p in &lost {
         tracing::warn!("{}: its edit was never saved, and is let go", file_name(p));
         st.work.unsaved.edits.remove(p);
+        if crate::panel::saves::held(st, p) {
+            st.work.unsaved.let_go.insert(p.clone());
+        }
     }
     let failures: Vec<(PathBuf, Why)> = lost
         .into_iter()
@@ -560,6 +662,7 @@ pub(crate) fn listed(st: &mut State) {
             (p, why)
         })
         .collect();
+    st.work.unsaved.lost_named = failures.iter().map(|(p, _)| p.clone()).collect();
     say(st, detail(&failures), true);
 }
 
@@ -1547,7 +1650,7 @@ pub(crate) mod tests {
             if batch {
                 crate::panel::saves::save(&mut st, &[0]);
             } else {
-                assert!(!save_file(&mut st, 0));
+                save_file(&mut st, 0);
             }
             // Said once, by the first failure; the batch's adds nothing.
             let said = if batch { "" } else { failure };
@@ -1611,7 +1714,7 @@ pub(crate) mod tests {
         std::fs::write(&path, "{\"current\": {\"version\": 99}}").unwrap();
         let mut st = state.borrow_mut();
         st.sidecars[0].record(exposed(1.0));
-        assert!(!save_file(&mut st, 0));
+        save_file(&mut st, 0);
         assert_eq!(app.get_sync_note(), "1 edit not saved");
         std::fs::remove_file(&path).unwrap();
         let mut other = greycard_edit::Sidecar::default();

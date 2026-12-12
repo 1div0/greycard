@@ -726,6 +726,9 @@ fn send_off(_app: &App, job: Job) -> bool {
 pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, done: Done) {
     st.sheets.deleting = None;
     let gone = &done.deleted.frames;
+    for frame in gone {
+        crate::panel::saves::forget_path(st, frame);
+    }
     // The camera's JPEGs that went with their raws are forgotten with
     // them: a row left standing would be a frame of every listing of
     // the index until a pass found the file gone.

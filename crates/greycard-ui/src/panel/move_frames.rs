@@ -809,10 +809,10 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
             if let Some(&i) = index_by_path.get(&from) {
                 if target != from.as_path() {
                     st.move_file(i, target.to_path_buf());
-                    crate::sidecars::write_file(st, i);
+                    crate::sidecars::write_file_now(st, i);
                     st.move_file(i, from);
                 } else {
-                    crate::sidecars::write_file(st, i);
+                    crate::sidecars::write_file_now(st, i);
                 }
             } else {
                 flush_detached_save(st, target, pending);

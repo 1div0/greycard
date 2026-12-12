@@ -268,7 +268,7 @@ fn send_view(
     let mut st = state.borrow_mut();
     // As a folder's listing: a batch of sidecars out lands before the
     // rows are read, and an edit whose save failed is tried once more.
-    crate::panel::saves::finish(&mut st, None);
+    crate::panel::saves::finish_leaving(&mut st, crate::sidecars::LEAVE_WRITE_WAIT);
     crate::sidecars::retry_leaving(&mut st, crate::sidecars::LEAVE_WRITE_WAIT);
     st.views.view_generation += 1;
     // The frame on screen stays on screen when it is in the new list;
@@ -343,10 +343,11 @@ pub(crate) fn open_listing(
     select: Select,
 ) {
     let mut st = state.borrow_mut();
-    // The sidecars are read from disk off the window's thread: a batch
-    // of them still being saved lands first, or the read would take
-    // the files it had not renamed yet.
-    crate::panel::saves::finish(&mut st, None);
+    // The sidecars are read from disk off the window's thread: a save
+    // still being written lands first, or the read would take the file
+    // it had not renamed yet; one that stops moving (a share that does
+    // not answer) is held not saved, its edit kept over the read.
+    crate::panel::saves::finish_leaving(&mut st, crate::sidecars::LEAVE_WRITE_WAIT);
     // An edit whose save failed is tried once more, for so long, before
     // the list that holds it may go (`sidecars::listed`).
     crate::sidecars::retry_leaving(&mut st, crate::sidecars::LEAVE_WRITE_WAIT);

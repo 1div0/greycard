@@ -1047,9 +1047,9 @@ pub(crate) fn start(st: &mut State, app: &App, asked: &Asked, new: &str) -> Resu
 /// later, or here; one that could not be written is counted stale.
 fn save_window_copy(st: &mut State, i: usize, done: &mut Rewritten) {
     if crate::sync::followed(st, i) && crate::sidecars::file_writable(st, i) {
-        crate::sidecars::save_file(st, i);
+        crate::sidecars::save_file_now(st, i);
         done.archived += 1;
-    } else if !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file(st, i)) {
+    } else if !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file_now(st, i)) {
         done.pictures -= 1;
         done.stale += 1;
     }
@@ -1330,7 +1330,7 @@ fn take_outcomes(
             written.retain(|p| *p != path);
         }
         if st.sidecars[i].rename_look(&r.old, &r.new)
-            && !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file(st, i))
+            && !(crate::sidecars::file_writable(st, i) && crate::sidecars::save_file_now(st, i))
             && !late
         {
             if wrote {

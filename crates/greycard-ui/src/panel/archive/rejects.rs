@@ -790,6 +790,9 @@ fn landed_words(
             words
         }
         (_, Ran::Deleted(deletes)) => {
+            for frame in &deletes.deleted.frames {
+                crate::panel::saves::forget_path(st, frame);
+            }
             if let Some(indexer) = &st.views.index {
                 indexer.forget(deletes.deleted.frames.clone());
             }

@@ -790,6 +790,12 @@ fn look(st: &mut State, app: &App) {
     let Some(asked) = st.archive.asked.clone() else {
         return;
     };
+    // The look and the copy read the sidecars from disk: a save still
+    // being written lands first, as at a folder change. A frame's save
+    // that lands later is queued to its archive copy only once the
+    // index pairs the two, which a copy made from the file before the
+    // save would have missed.
+    crate::panel::saves::finish_leaving(st, crate::sidecars::LEAVE_WRITE_WAIT);
     st.archive.look_token += 1;
     let token = st.archive.look_token;
     let roots = &st.views.library.roots;
@@ -1189,6 +1195,8 @@ pub(crate) fn answered(state: &Rc<Shared>, app: &App, yes: bool) {
 
 /// The copy sent off, its card up.
 fn start(st: &mut State, app: &App, asked: Asked, plan: Plan) {
+    // As at the look: what was saved since lands before the copy reads.
+    crate::panel::saves::finish_leaving(st, crate::sidecars::LEAVE_WRITE_WAIT);
     st.archive.run_token += 1;
     let token = st.archive.run_token;
     let (n, total) = plan.copies();
@@ -2202,6 +2210,67 @@ pub(crate) mod tests {
             show(&st, app);
         }
         (state, worker)
+    }
+
+    /// A Back up asked while the frame's save is still being written
+    /// (a share slow to answer) waits for it before its look reads the
+    /// sidecars, so the copy is the sidecar as saved.
+    #[test]
+    fn a_backup_waits_for_a_save_still_being_written() {
+        use crate::panel::saves::tests::{At, HOLD, slow_where};
+        let dir = scratch("backup-save-out");
+        let (local, nas) = (dir.join("local"), dir.join("nas"));
+        let shoot = local.join("shoot");
+        let files = frames(&shoot, &["a.tif"]);
+        std::fs::create_dir_all(&nas).unwrap();
+        let db = dir.join("library.sqlite");
+        index(&db, &[&local, &nas]);
+        let app = window(files.len());
+        let (state, worker) = opened(&app, &dir, files.clone(), &local, &nas, &db);
+        let exposed = |ev: f32| {
+            let mut e = greycard_edit::Edit::default();
+            e.light.exposure = ev;
+            e
+        };
+        {
+            let mut st = state.borrow_mut();
+            st.window.write_sidecars = true;
+            st.window.placement = greycard_edit::Placement::Beside;
+            st.sidecars[0].record(exposed(0.1));
+            crate::sidecars::save_file(&mut st, 0);
+        }
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        {
+            let mut st = state.borrow_mut();
+            st.sidecars[0].record(exposed(0.5));
+            crate::sidecars::save_file(&mut st, 0);
+        }
+        gate.wait_entered(1);
+        let answer = {
+            let gate = Arc::clone(&gate);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                gate.release();
+            })
+        };
+        app.invoke_archive_header_pressed(0);
+        assert!(
+            !crate::panel::saves::held(&state.borrow(), &files[0]),
+            "the look began before the save landed"
+        );
+        answer.join().unwrap();
+        HOLD.set(false);
+        assert_eq!(land_sent(&state, &app, &worker), 1);
+        app.invoke_archive_answered(true);
+        land_sent(&state, &app, &worker);
+        let copy = nas.join("local").join("shoot").join("a.tif");
+        assert!(copy.is_file());
+        let copied = greycard_edit::Sidecar::load_as_file(&copy)
+            .unwrap()
+            .expect("the sidecar went along");
+        assert_eq!(copied.current().light.exposure, 0.5);
+        crate::testing::remove_scratch(state, &dir);
     }
 
     #[test]

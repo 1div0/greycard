@@ -2398,7 +2398,7 @@ pub(crate) fn save_at_quit(
     // A batch of sidecars out is waited for while it moves; one that
     // has stopped (a share that stopped answering) is left, its files
     // not yet renamed keeping their old sidecars.
-    crate::panel::saves::finish(st, Some(wait));
+    crate::panel::saves::finish_leaving(st, wait);
     crate::sidecars::retry_leaving(st, wait);
     for p in &st.work.unsaved.edits {
         tracing::warn!(
@@ -2662,6 +2662,9 @@ pub(crate) fn at_exit(app: &App, state: &Rc<Shared>, choices: &Choices) {
                 let edit = read_edit(&app, &st.develop.edit, st.develop.target);
                 save_edit(&mut st, edit);
             }
+            // Its write, and any other still out, waited for while it
+            // moves: the process ends with this hook.
+            crate::panel::saves::finish(&mut st, Some(crate::sync::QUIT_WRITE_WAIT));
             at_exit.write(&app, &st, true);
             // The frame chosen, should the timer not have
             // kept it yet.

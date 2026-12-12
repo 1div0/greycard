@@ -341,6 +341,16 @@ pub struct OnDisk {
     known: Arc<Known>,
 }
 
+impl OnDisk {
+    /// Whether `other` is this very knowledge of the file, handed on
+    /// unchanged (a copy of the same sidecar), and not merely one equal
+    /// to it: what a writer that saved from a copy asks before it hands
+    /// what it wrote to the next copy saved from the same sidecar.
+    pub fn same_as(&self, other: &OnDisk) -> bool {
+        Arc::ptr_eq(&self.known, &other.known) && self.stat == other.stat
+    }
+}
+
 #[derive(Debug)]
 struct Known {
     /// [`lines_print`] of the file, none when there is none to tell.

@@ -18,11 +18,22 @@
 //! first ([`take_back`]): the batch then renames nothing over it, and
 //! the newer save is the one on disk. A move or a delete of frames, and
 //! the quit, wait for the batches out ([`finish`]).
+//!
+//! A single frame's save goes the same way ([`save_one`]), on a writer
+//! thread the window keeps for each root rather than a thread a save,
+//! so a slider's rest on a network share never holds the window for the
+//! write (issue 470), and a share that stops answering holds no other
+//! root's saves. A writer's saves are written in the order they were
+//! made, and each claims its file over any still waiting, so a save
+//! queued behind a slow one is skipped unwritten when a newer save of
+//! the same file is queued behind it: the newest is written, with the
+//! XMP when any save it stands for asked for one ([`Saves::xmp_owed`]),
+//! and knowing the file as the save before it left it ([`Carried`]).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use greycard_edit::Sidecar;
@@ -43,6 +54,118 @@ pub(crate) struct Saves {
     /// only if a commit of that same file is under way.
     claims: Arc<Claims>,
     out: HashMap<u64, Out>,
+    /// The threads that write single saves, one a root (or, for a frame
+    /// under none, a folder), each started at its first save.
+    writers: HashMap<PathBuf, Writer>,
+    /// Each file whose XMP a save sent and not yet landed is to write,
+    /// with the newest such save: a save of the file made after it
+    /// writes the XMP too, so one that takes its place on the writer
+    /// (a slider's rest after a rating) never leaves it behind. Gone
+    /// when that save lands with the XMP written.
+    xmp_owed: HashMap<PathBuf, u64>,
+}
+
+/// A writer of single saves: one thread, its saves taken in order.
+struct Writer {
+    send: mpsc::Sender<Job>,
+    /// Files written and renamed by every save it has taken: whether it
+    /// is still moving, for a wait that gives up only on one that is not.
+    moved: Arc<AtomicUsize>,
+    /// Set when its thread was lost (a save of it ended with no
+    /// outcome), before that save says it is done: the next save starts
+    /// a new writer rather than send to one nobody reads.
+    dead: Arc<AtomicBool>,
+}
+
+/// One single save handed to a writer.
+struct Job {
+    items: Vec<Item>,
+    placement: greycard_edit::Placement,
+    end: JobEnd,
+}
+
+/// A writer's save ending, however it ends: its outcome put where the
+/// window lands it, the wait on it told, and the landing asked for.
+/// Dropped with no outcome (its writer's thread gone before it was
+/// done, with every save queued behind it), its files are said failed,
+/// so they reach the edits not saved, the retry, and the quit's word.
+struct JobEnd {
+    id: u64,
+    done: Arc<Mutex<Option<Vec<Done>>>>,
+    /// Said once the save's work is done, for a wait on it.
+    finished: mpsc::Sender<()>,
+    each: Vec<(usize, PathBuf, u64)>,
+    /// Its writer's [`Writer::dead`], once it is sent to one.
+    dead: Option<Arc<AtomicBool>>,
+}
+
+impl JobEnd {
+    fn done(self, done: Vec<Done>) {
+        *self.done.lock().unwrap_or_else(PoisonError::into_inner) = Some(done);
+    }
+}
+
+impl Drop for JobEnd {
+    fn drop(&mut self) {
+        {
+            let mut slot = self.done.lock().unwrap_or_else(PoisonError::into_inner);
+            if slot.is_none() {
+                *slot = Some(failed_each(&self.each, "the writer's thread ended"));
+                if let Some(dead) = &self.dead {
+                    dead.store(true, Ordering::SeqCst);
+                }
+            }
+        }
+        let _ = self.finished.send(());
+        #[cfg(not(test))]
+        {
+            let id = self.id;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(state) = crate::STATE.with(|s| s.borrow().clone()) {
+                    land(&mut state.borrow_mut(), id);
+                }
+            });
+        }
+        #[cfg(test)]
+        let _ = self.id;
+    }
+}
+
+/// Each of `each` (its file, path, and save) said failed for `why`.
+fn failed_each(each: &[(usize, PathBuf, u64)], why: &str) -> Vec<Done> {
+    each.iter()
+        .map(|(file, raw, saved)| Done {
+            file: *file,
+            raw: raw.clone(),
+            saved: *saved,
+            known: None,
+            asides: Default::default(),
+            started: None,
+            xmp: false,
+            outcome: Outcome::Failed(why.into(), Why::Other),
+        })
+        .collect()
+}
+
+/// What a writer's last save of a file left on disk, for the next save
+/// of it made from the same sidecar before that one landed: the file as
+/// it wrote it, and the XMP's mark, in place of what the sidecar knew
+/// when both were saved from it (`from`), so the next save finds the
+/// file as known and reads nothing, and names the XMP that is there.
+struct Carried {
+    from: Option<greycard_edit::OnDisk>,
+    xmp_from: Option<xmp::Adopted>,
+    to: Option<greycard_edit::OnDisk>,
+    xmp_to: Option<xmp::Adopted>,
+}
+
+/// Whether two sidecars' knowledge of their file is one and the same.
+fn same_known(a: Option<&greycard_edit::OnDisk>, b: Option<&greycard_edit::OnDisk>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.same_as(b),
+        _ => false,
+    }
 }
 
 /// Per-path claim and in-flight commit state shared across batch threads
@@ -56,6 +179,8 @@ pub(crate) struct Saves {
 struct Claims {
     state: Mutex<ClaimsState>,
     done: Condvar,
+    /// What the last save written of each file left ([`Carried`]).
+    carried: Mutex<HashMap<PathBuf, Carried>>,
 }
 
 #[derive(Default)]
@@ -210,6 +335,74 @@ impl Claims {
         }
     }
 
+    /// Whether batch `id` still holds `path`: a save queued behind
+    /// another and superseded by a newer save of its file writes
+    /// nothing at all.
+    fn owns(&self, id: u64, path: &Path) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries
+            .get(path)
+            .is_some_and(|c| c.owner == Some(id))
+    }
+
+    /// `sidecar`, about to be saved to `raw`, told what the last save
+    /// written of the file left, when it was saved from the very
+    /// sidecar that save was.
+    /// `from` is what the window's sidecar knew of the file when the
+    /// save was made, before anything was carried into it; with `xmp`
+    /// the XMP's mark is carried too, which only a save not yet staged
+    /// can take (the mark is written in the sidecar).
+    fn carry_into(
+        &self,
+        raw: &Path,
+        from: Option<&greycard_edit::OnDisk>,
+        xmp_from: Option<&xmp::Adopted>,
+        sidecar: &mut Sidecar,
+        xmp: bool,
+    ) {
+        let carried = self.carried.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(c) = carried.get(raw) else {
+            return;
+        };
+        if !same_known(c.from.as_ref(), from) {
+            return;
+        }
+        sidecar.on_disk = c.to.clone();
+        if xmp && xmp_from == c.xmp_from.as_ref() {
+            sidecar.xmp = c.xmp_to.clone();
+        }
+    }
+
+    /// The record of `raw`'s last save let go: the file now holds a
+    /// join, which the next save meets for itself.
+    fn forget(&self, raw: &Path) {
+        self.carried
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(raw);
+    }
+
+    /// What the save of `item` left on disk recorded for the next save
+    /// of its file, while its commit is still held ([`CommitGuard`]):
+    /// a save made here that waits on the commit, or a later save's
+    /// commit, finds it there, in the order the commits were made.
+    fn record(&self, item: &Item, to: Option<greycard_edit::OnDisk>) {
+        self.carried
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                item.raw.clone(),
+                Carried {
+                    from: item.from.clone(),
+                    xmp_from: item.xmp_from.clone(),
+                    to,
+                    xmp_to: item.sidecar.xmp.clone(),
+                },
+            );
+    }
+
     #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.state
@@ -221,7 +414,8 @@ impl Claims {
 }
 
 struct Out {
-    thread: Option<std::thread::JoinHandle<()>>,
+    /// What is doing its work, none once it is done or ran in place.
+    running: Option<Running>,
     done: Arc<Mutex<Option<Vec<Done>>>>,
     /// Files written and files renamed so far: whether a batch is still
     /// moving, for a wait that gives up only on one that is not.
@@ -230,6 +424,53 @@ struct Out {
     /// What the batch is, for a caller that has the landing say what
     /// reached the disk ([`save_for`]); none says only the failures.
     what: Option<&'static str>,
+    /// Its files, for the log when it is given up.
+    files: Vec<PathBuf>,
+    /// Each file, its path, and its save, for one given up or lost.
+    each: Vec<(usize, PathBuf, u64)>,
+    /// The writer it is on, by its root; none for a batch.
+    writer: Option<PathBuf>,
+}
+
+/// What does a save's work: a batch's own thread, or the writer.
+enum Running {
+    Thread(std::thread::JoinHandle<()>),
+    /// Says once the writer has done the save.
+    Writer(mpsc::Receiver<()>),
+}
+
+impl Running {
+    /// Wait up to `wait` for the work to end; true when it has.
+    fn ended_within(&self, wait: Duration) -> bool {
+        match self {
+            Self::Thread(thread) => {
+                if !thread.is_finished() {
+                    std::thread::sleep(wait);
+                }
+                thread.is_finished()
+            }
+            Self::Writer(said) => !matches!(
+                said.recv_timeout(wait),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ),
+        }
+    }
+
+    /// Wait for the writer's work to end, however long; a batch's
+    /// thread is waited for as it is joined ([`Self::end`]).
+    fn wait(&self) {
+        if let Self::Writer(said) = self {
+            let _ = said.recv();
+        }
+    }
+
+    /// Let its thread go, the work ended: a batch's joined, the writer
+    /// left to take the next save.
+    fn end(self) {
+        if let Self::Thread(thread) = self {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// One file's save, as the window made it.
@@ -238,6 +479,10 @@ struct Item {
     raw: PathBuf,
     sidecar: Sidecar,
     xmp: Option<XmpAsk>,
+    /// What the window's sidecar knew of the file and of its XMP when
+    /// the save was made, before anything was carried into it.
+    from: Option<greycard_edit::OnDisk>,
+    xmp_from: Option<xmp::Adopted>,
 }
 
 /// What the XMP beside a file is written from, read on the window's
@@ -291,6 +536,8 @@ struct Done {
     /// the window's takes the result only while it is still exactly
     /// that one.
     started: Option<Box<Sidecar>>,
+    /// Whether the save was to write the XMP.
+    xmp: bool,
     outcome: Outcome,
 }
 
@@ -306,6 +553,171 @@ pub(crate) fn save(st: &mut State, files: &[usize]) {
 /// were written and naming those that were not.
 pub(crate) fn save_for(st: &mut State, files: &[usize], what: Option<&'static str>) {
     send_batch(st, files, what);
+}
+
+/// File `file`'s save made in memory, as [`save`] makes each, and its
+/// write handed to the window's one writer thread ([`Writer`]): the
+/// window goes on at once, and marks the file saved, or says it is not
+/// (the status line's word and the note, as a save here says them),
+/// when the write lands. With `xmp` the XMP beside it goes with it,
+/// when XMPs are written. True when the save was made; a file the
+/// window does not write is left as [`save`] leaves it, and one it
+/// follows on an archive's copy is saved as [`save`] saves it.
+pub(crate) fn save_one(st: &mut State, file: usize, xmp: bool) -> bool {
+    if crate::sync::followed(st, file) {
+        return crate::sidecars::save_file_now(st, file);
+    }
+    let started = Instant::now();
+    let Some((id, items)) = prepare(st, &[file], xmp) else {
+        return false;
+    };
+    let files = items.iter().map(|i| i.raw.clone()).collect();
+    let each: Vec<(usize, PathBuf, u64)> = items
+        .iter()
+        .map(|i| (i.file, i.raw.clone(), i.sidecar.saved))
+        .collect();
+    let key = writer_key(st, &st.files[file]);
+    let placement = st.window.placement;
+    let done = Arc::new(Mutex::new(None));
+    let (finished, said) = mpsc::channel();
+    let job = Job {
+        items,
+        placement,
+        end: JobEnd {
+            id,
+            done: Arc::clone(&done),
+            finished,
+            each: each.clone(),
+            dead: None,
+        },
+    };
+    let saves = &mut st.work.saves;
+    // A writer whose thread is gone is let go, and a new one started
+    // once.
+    let mut sent: Result<Arc<AtomicUsize>, Job> = Err(job);
+    for _ in 0..2 {
+        let Err(mut job) = sent else {
+            break;
+        };
+        let Some(w) = writer(saves, &key) else {
+            sent = Err(job);
+            break;
+        };
+        let moved = Arc::clone(&w.moved);
+        job.end.dead = Some(Arc::clone(&w.dead));
+        sent = match w.send.send(job) {
+            Ok(()) => Ok(moved),
+            Err(mpsc::SendError(back)) => {
+                tracing::warn!("sidecars: the writer for {} had ended", key.display());
+                saves.writers.remove(&key);
+                Err(back)
+            }
+        };
+    }
+    // A job sent is the writer's; one never sent is written here.
+    let (running, moved) = match sent {
+        Ok(moved) => (Some(Running::Writer(said)), moved),
+        Err(job) => {
+            tracing::warn!("sidecars: no writer thread, the save written on the window's");
+            let moved = Arc::new(AtomicUsize::new(0));
+            let Job { items, end, .. } = job;
+            end.done(run(items, placement, id, &saves.claims, &moved));
+            (None, moved)
+        }
+    };
+    let inline = running.is_none();
+    saves.out.insert(
+        id,
+        Out {
+            running,
+            done,
+            moved,
+            sent: Instant::now(),
+            what: None,
+            files,
+            each,
+            writer: (!inline).then_some(key),
+        },
+    );
+    if inline {
+        land(st, id);
+        return true;
+    }
+    tracing::trace!(
+        "sidecars: a save sent to the writer, {:.2} ms on the window's thread",
+        started.elapsed().as_secs_f64() * 1e3
+    );
+    #[cfg(test)]
+    if !tests::HOLD.get() {
+        finish(st, None);
+    }
+    true
+}
+
+/// Which writer takes `raw`'s saves: its root's, by the root's path, or
+/// for every frame under no root one of their own (the empty path).
+/// Nothing is read to say.
+fn writer_key(st: &State, raw: &Path) -> PathBuf {
+    st.views
+        .library
+        .roots
+        .root_of(raw)
+        .map(Path::to_path_buf)
+        .unwrap_or_default()
+}
+
+/// The writer of single saves for `key`, started when first wanted;
+/// none when no thread is to be had. It ends when the window's state
+/// goes, with the saves sent to it written.
+fn writer<'a>(saves: &'a mut Saves, key: &Path) -> Option<&'a Writer> {
+    if saves
+        .writers
+        .get(key)
+        .is_some_and(|w| w.dead.load(Ordering::SeqCst))
+    {
+        tracing::warn!(
+            "sidecars: the writer for {} was lost; a new one started",
+            key.display()
+        );
+        saves.writers.remove(key);
+    }
+    if !saves.writers.contains_key(key) {
+        let (send, jobs) = mpsc::channel::<Job>();
+        let moved = Arc::new(AtomicUsize::new(0));
+        let (claims, counter) = (Arc::clone(&saves.claims), Arc::clone(&moved));
+        let spawned = std::thread::Builder::new()
+            .name("greycard sidecar writer".into())
+            .spawn(move || {
+                for job in jobs {
+                    let Job {
+                        items,
+                        placement,
+                        end,
+                    } = job;
+                    #[cfg(test)]
+                    tests::die_at(&items);
+                    let id = end.id;
+                    end.done(run(items, placement, id, &claims, &counter));
+                }
+            });
+        match spawned {
+            Ok(_) => {
+                saves.writers.insert(
+                    key.to_path_buf(),
+                    Writer {
+                        send,
+                        moved,
+                        dead: Arc::new(AtomicBool::new(false)),
+                    },
+                );
+            }
+            Err(e) => {
+                tracing::warn!("sidecars: no writer thread: {e}");
+                return None;
+            }
+        }
+    }
+    saves.writers.get(key)
 }
 
 /// [`save`] waited for while it moves, and given up once it has moved
@@ -332,8 +744,13 @@ pub(crate) fn save_bounded(st: &mut State, files: &[usize], wait: Duration) {
 /// write.
 fn send_batch(st: &mut State, files: &[usize], what: Option<&'static str>) -> Option<u64> {
     let started = Instant::now();
-    let (id, items) = prepare(st, files)?;
+    let (id, items) = prepare(st, files, st.window.xmp_sidecars)?;
     let count = items.len();
+    let paths = items.iter().map(|i| i.raw.clone()).collect();
+    let each = items
+        .iter()
+        .map(|i| (i.file, i.raw.clone(), i.sidecar.saved))
+        .collect();
     let saves = &mut st.work.saves;
     let done = Arc::new(Mutex::new(None));
     let moved = Arc::new(AtomicUsize::new(0));
@@ -379,11 +796,14 @@ fn send_batch(st: &mut State, files: &[usize], what: Option<&'static str>) -> Op
     saves.out.insert(
         id,
         Out {
-            thread,
+            running: thread.map(Running::Thread),
             done,
             moved,
             sent: Instant::now(),
             what,
+            files: paths,
+            each,
+            writer: None,
         },
     );
     if inline {
@@ -417,32 +837,24 @@ fn run(
         .map(|i| (i.file, i.raw.clone(), i.sidecar.saved))
         .collect();
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let staged = stage_all(items, placement, moved);
+        let staged = stage_all(items, placement, id, claims, moved);
         commit_all(staged, placement, id, claims, moved)
     }));
     ran.unwrap_or_else(|_| {
         claims.release_batch(id);
         // The renames made before the panic are not known here: each
         // file is said failed, and one that did land is read as it is.
-        each.into_iter()
-            .map(|(file, raw, saved)| Done {
-                file,
-                raw,
-                saved,
-                known: None,
-                asides: Default::default(),
-                started: None,
-                outcome: Outcome::Failed("the batch's thread failed".into(), Why::Other),
-            })
-            .collect()
+        failed_each(&each, "the batch's thread failed")
     })
 }
 
 /// Each file's save made in memory, as a single save makes it, and a
-/// copy of it to be written; the batch's id, holding them all. None
-/// when there is nothing to write.
-fn prepare(st: &mut State, files: &[usize]) -> Option<(u64, Vec<Item>)> {
+/// copy of it to be written, with its XMP's when `xmp` and XMPs are
+/// written; the batch's id, holding them all. None when there is
+/// nothing to write.
+fn prepare(st: &mut State, files: &[usize], xmp: bool) -> Option<(u64, Vec<Item>)> {
     let stamp = greycard_edit::sync::Stamp::now();
+    let id = st.work.saves.next;
     let mut items = Vec::with_capacity(files.len());
     for &file in files {
         if !crate::sidecars::file_writable(st, file) {
@@ -452,15 +864,25 @@ fn prepare(st: &mut State, files: &[usize]) -> Option<(u64, Vec<Item>)> {
             continue;
         }
         if crate::sync::followed(st, file) {
-            crate::sidecars::save_file(st, file);
+            crate::sidecars::save_file_now(st, file);
             continue;
         }
-        let xmp = st.window.xmp_sidecars.then(|| xmp_ask(st, file));
+        let raw = st.files[file].clone();
+        // A save still out that was to write the XMP, which this one
+        // may take the place of: this one writes it.
+        let owed = st.work.saves.xmp_owed.contains_key(&raw);
+        let xmp = ((xmp || owed) && st.window.xmp_sidecars).then(|| xmp_ask(st, file));
+        if xmp.is_some() {
+            st.work.saves.xmp_owed.insert(raw.clone(), id);
+        }
         st.sidecars[file].advance(&stamp);
+        let sidecar = st.sidecars[file].clone();
         items.push(Item {
             file,
-            raw: st.files[file].clone(),
-            sidecar: st.sidecars[file].clone(),
+            raw,
+            from: sidecar.on_disk.clone(),
+            xmp_from: sidecar.xmp.clone(),
+            sidecar,
             xmp,
         });
     }
@@ -468,7 +890,6 @@ fn prepare(st: &mut State, files: &[usize]) -> Option<(u64, Vec<Item>)> {
         return None;
     }
     let saves = &mut st.work.saves;
-    let id = saves.next;
     saves.next += 1;
     saves
         .claims
@@ -490,17 +911,31 @@ fn xmp_ask(st: &State, file: usize) -> XmpAsk {
 
 type Staged = Result<(Option<xmp::Staged>, greycard_edit::Staged), (String, Why)>;
 
-/// The batch's first half: every file written and synced, none
-/// renamed.
+/// The batch's first half: every file it still holds written and
+/// synced, none renamed; none for a file a newer save took from it
+/// before it was written, which costs nothing then.
 fn stage_all(
     items: Vec<Item>,
     placement: greycard_edit::Placement,
+    id: u64,
+    claims: &Claims,
     moved: &AtomicUsize,
-) -> Vec<(Item, Staged)> {
+) -> Vec<(Item, Option<Staged>)> {
     items
         .into_iter()
         .map(|mut item| {
-            let staged = stage(&mut item, placement);
+            let staged = claims.owns(id, &item.raw).then(|| {
+                claims.carry_into(
+                    &item.raw,
+                    item.from.as_ref(),
+                    item.xmp_from.as_ref(),
+                    &mut item.sidecar,
+                    true,
+                );
+                #[cfg(test)]
+                tests::slow(&item.raw, tests::At::Stage);
+                stage(&mut item, placement)
+            });
             moved.fetch_add(1, Ordering::Relaxed);
             (item, staged)
         })
@@ -511,7 +946,7 @@ fn stage_all(
 /// batch still holds, each on its own, so one that fails keeps its old
 /// sidecar and the others land.
 fn commit_all(
-    staged: Vec<(Item, Staged)>,
+    staged: Vec<(Item, Option<Staged>)>,
     placement: greycard_edit::Placement,
     id: u64,
     claims: &Claims,
@@ -522,41 +957,69 @@ fn commit_all(
         .map(|(mut item, staged)| {
             let saved = item.sidecar.saved;
             let committed = match staged {
-                Err((e, why)) => {
+                None => (Committed::of(Outcome::TakenBack), None),
+                Some(Err((e, why))) => {
                     if claims.release_if_owner(id, &item.raw) {
-                        Committed::of(Outcome::Failed(e, why))
+                        (Committed::of(Outcome::Failed(e, why)), None)
                     } else {
-                        Committed::of(Outcome::TakenBack)
+                        (Committed::of(Outcome::TakenBack), None)
                     }
                 }
-                Ok(staged) => match claims.begin_commit(id, &item.raw) {
+                Some(Ok(staged)) => match claims.begin_commit(id, &item.raw) {
                     // Dropped, its temporary files go with it.
-                    None => Committed::of(Outcome::TakenBack),
-                    Some(_guard) => checked_commit(&mut item, staged, placement),
+                    None => (Committed::of(Outcome::TakenBack), None),
+                    Some(_guard) => {
+                        #[cfg(test)]
+                        tests::slow(&item.raw, tests::At::Rename);
+                        // What a save written since this one was staged
+                        // left, taken now, under the gate.
+                        claims.carry_into(
+                            &item.raw,
+                            item.from.as_ref(),
+                            item.xmp_from.as_ref(),
+                            &mut item.sidecar,
+                            false,
+                        );
+                        let committed = checked_commit(&mut item, staged, placement);
+                        let known = match (&committed.outcome, committed.bytes) {
+                            (Outcome::Saved(_) | Outcome::Remade(..), Some(bytes)) => {
+                                Sidecar::drop_other(&item.raw, placement);
+                                item.sidecar.remember_written(committed.stat.clone(), bytes);
+                                item.sidecar.on_disk.clone()
+                            }
+                            _ => None,
+                        };
+                        // Only our own written as it was: a join or a
+                        // file taken is met again by the next save,
+                        // which joins what is there.
+                        if matches!(committed.outcome, Outcome::Saved(_)) && known.is_some() {
+                            claims.record(&item, known.clone());
+                        } else if matches!(committed.outcome, Outcome::Remade(..)) {
+                            claims.forget(&item.raw);
+                        }
+                        (committed, known)
+                    }
                 },
             };
+            #[cfg(test)]
+            tests::slow(&item.raw, tests::At::Committed);
             moved.fetch_add(1, Ordering::Relaxed);
-            let Committed {
-                outcome,
-                bytes,
-                stat,
-                asides,
-                started,
-            } = committed;
-            let known = match (&outcome, bytes) {
-                (Outcome::Saved(_) | Outcome::Remade(..), Some(bytes)) => {
-                    Sidecar::drop_other(&item.raw, placement);
-                    item.sidecar.remember_written(stat, bytes);
-                    item.sidecar.on_disk.clone()
-                }
-                _ => None,
-            };
+            let (
+                Committed {
+                    outcome,
+                    asides,
+                    started,
+                    ..
+                },
+                known,
+            ) = committed;
             Done {
                 file: item.file,
                 saved,
                 known,
                 asides,
                 started,
+                xmp: item.xmp.is_some(),
                 raw: item.raw,
                 outcome,
             }
@@ -741,8 +1204,8 @@ fn land(st: &mut State, id: u64) {
     let Some(mut out) = st.work.saves.out.remove(&id) else {
         return;
     };
-    if let Some(thread) = out.thread.take() {
-        let _ = thread.join();
+    if let Some(running) = out.running.take() {
+        running.end();
     }
     let (mut saved, mut taken, mut failed) = (0, 0, 0);
     let mut not_written = Vec::new();
@@ -750,6 +1213,13 @@ fn land(st: &mut State, id: u64) {
     let mut failures = Vec::new();
     let (mut bad, mut kept) = (Vec::new(), Vec::new());
     for d in done {
+        // The XMP owed by the newest save that asked for it, written.
+        if d.xmp
+            && matches!(d.outcome, Outcome::Saved(_) | Outcome::Remade(..))
+            && st.work.saves.xmp_owed.get(&d.raw) == Some(&id)
+        {
+            st.work.saves.xmp_owed.remove(&d.raw);
+        }
         if matches!(d.outcome, Outcome::Failed(..)) {
             crate::sidecars::log_asides(&d.raw, &d.asides);
         } else {
@@ -782,6 +1252,7 @@ fn land(st: &mut State, id: u64) {
                         indexer.file(d.raw.clone());
                     }
                     crate::sync::after_disk_save(st, &d.raw);
+                    crate::sidecars::landed_after_all(st, &d.raw);
                     continue;
                 };
                 // The mark, and the file as written, only while the
@@ -824,6 +1295,7 @@ fn land(st: &mut State, id: u64) {
                             indexer.file(d.raw.clone());
                         }
                         crate::sync::after_disk_save(st, &d.raw);
+                        crate::sidecars::landed_after_all(st, &d.raw);
                     }
                     continue;
                 };
@@ -848,6 +1320,9 @@ fn land(st: &mut State, id: u64) {
                     && disk.newer.is_some()
                 {
                     st.sidecars[f].newer = disk.newer;
+                }
+                if file.is_none() {
+                    crate::sidecars::lost_after_all(st, &d.raw);
                 }
                 let name = crate::panel::browser::file_name(&d.raw);
                 tracing::warn!("{name}: sidecar not saved: {e}");
@@ -902,13 +1377,45 @@ pub(crate) fn take_back(st: &State, file: usize) {
 /// stopped answering), however long it takes while it moves; true
 /// when every batch landed.
 pub(crate) fn finish(st: &mut State, stall: Option<Duration>) -> bool {
-    let ids: Vec<u64> = st.work.saves.out.keys().copied().collect();
+    // In the order sent, so each writer's saves are waited for as it
+    // takes them; once one of them is given up, those behind it on the
+    // same writer are not waited for again, and other writers' are.
+    let mut ids: Vec<u64> = st.work.saves.out.keys().copied().collect();
+    ids.sort_unstable();
+    let mut stuck: std::collections::HashSet<PathBuf> = Default::default();
     for id in ids {
-        finish_one(st, id, stall);
+        let writer = st
+            .work
+            .saves
+            .out
+            .get(&id)
+            .and_then(|o| o.running.as_ref().and(o.writer.clone()));
+        let wait = match (stall, &writer) {
+            (Some(_), Some(w)) if stuck.contains(w) => Some(Duration::ZERO),
+            _ => stall,
+        };
+        finish_one(st, id, wait);
+        if let Some(w) = writer
+            && st.work.saves.out.contains_key(&id)
+        {
+            stuck.insert(w);
+        }
     }
     let left = st.work.saves.out.len();
     if left > 0 {
-        tracing::warn!("sidecars: {left} batch(es) still writing, left to finish alone");
+        let mut files: Vec<String> = st
+            .work
+            .saves
+            .out
+            .values()
+            .flat_map(|o| o.files.iter().map(|f| crate::panel::browser::file_name(f)))
+            .collect();
+        files.sort();
+        files.dedup();
+        tracing::warn!(
+            "sidecars: {left} save(s) still writing, left to finish alone: {}",
+            files.join(", ")
+        );
     }
     left == 0
 }
@@ -918,29 +1425,121 @@ fn finish_one(st: &mut State, id: u64, stall: Option<Duration>) {
     let Some(out) = st.work.saves.out.get_mut(&id) else {
         return;
     };
-    match (stall, out.thread.take()) {
+    match (stall, out.running.take()) {
         (_, None) => {}
-        (None, Some(thread)) => {
-            let _ = thread.join();
+        (None, Some(running)) => {
+            running.wait();
+            running.end();
         }
-        (Some(limit), Some(thread)) => {
+        (Some(limit), Some(running)) => {
             let mut seen = out.moved.load(Ordering::Relaxed);
             let mut since = Instant::now();
-            while !thread.is_finished() && since.elapsed() < limit {
-                std::thread::sleep(Duration::from_millis(5));
+            let ended = loop {
+                if running.ended_within(Duration::from_millis(5)) {
+                    break true;
+                }
                 let now = out.moved.load(Ordering::Relaxed);
                 if now != seen {
                     (seen, since) = (now, Instant::now());
                 }
-            }
-            if !thread.is_finished() {
-                out.thread = Some(thread);
+                if since.elapsed() >= limit {
+                    break false;
+                }
+            };
+            if !ended {
+                out.running = Some(running);
                 return;
             }
-            let _ = thread.join();
+            running.end();
         }
     }
     land(st, id);
+    // Ended with nothing to land (its thread lost before it said what
+    // it did): each of its files said failed, as not saved.
+    if let Some(out) = st.work.saves.out.get(&id) {
+        tracing::warn!(
+            "sidecars: a save of {} ended with no word of it",
+            out.files.len()
+        );
+        let failed = failed_each(&out.each, "its thread ended with no word of it");
+        *out.done.lock().unwrap_or_else(PoisonError::into_inner) = Some(failed);
+        land(st, id);
+    }
+}
+
+/// [`finish`] as the list is left or the window closes, waited for on
+/// a stall of `wait`: each frame whose newest save is still being
+/// written then (a share that stopped answering) is held not saved
+/// ([`crate::sidecars::Unsaved`]), its edit kept in memory over the
+/// list read after, said, and let go with the list, as an edit whose
+/// save failed is; it is marked saved if the write lands after all.
+/// True when every save landed.
+pub(crate) fn finish_leaving(st: &mut State, wait: Duration) -> bool {
+    if finish(st, Some(wait)) {
+        return true;
+    }
+    let failures: Vec<(PathBuf, Why)> = st
+        .work
+        .saves
+        .out
+        .values()
+        .flat_map(|o| o.each.iter())
+        .filter(|(_, raw, saved)| {
+            st.file_by_path(raw)
+                .is_some_and(|f| st.sidecars[f].saved == *saved)
+        })
+        .map(|(_, raw, _)| (raw.clone(), Why::Other))
+        .collect();
+    crate::sidecars::failed_all(st, &failures);
+    false
+}
+
+/// File `file`'s sidecar, about to be saved on the window's thread,
+/// told what a writer's last save of it left, when that save was made
+/// from the same sidecar and has not landed yet ([`Carried`]).
+pub(crate) fn carry_into(st: &mut State, file: usize) {
+    let claims = Arc::clone(&st.work.saves.claims);
+    if let (Some(raw), Some(sidecar)) = (st.files.get(file), st.sidecars.get_mut(file)) {
+        let (from, xmp_from) = (sidecar.on_disk.clone(), sidecar.xmp.clone());
+        claims.carry_into(raw, from.as_ref(), xmp_from.as_ref(), sidecar, true);
+    }
+}
+
+/// Whether file `file`'s XMP is owed by a save taken back before it
+/// wrote it ([`Saves::xmp_owed`]).
+pub(crate) fn xmp_owed(st: &State, file: usize) -> bool {
+    st.files
+        .get(file)
+        .is_some_and(|raw| st.work.saves.xmp_owed.contains_key(raw))
+}
+
+/// File `file`'s owed XMP written, by a save made here.
+pub(crate) fn xmp_paid(st: &mut State, file: usize) {
+    if let Some(raw) = st.files.get(file) {
+        st.work.saves.xmp_owed.remove(raw);
+    }
+}
+
+/// What the saves keep by a frame's path let go of: the frame moved
+/// (its sidecar goes with it, under a new path) or forgotten.
+pub(crate) fn forget_path(st: &mut State, raw: &Path) {
+    st.work.saves.xmp_owed.remove(raw);
+    st.work
+        .saves
+        .claims
+        .carried
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(raw);
+}
+
+/// Whether a save of the file at `raw` is still out.
+pub(crate) fn held(st: &State, raw: &Path) -> bool {
+    st.work
+        .saves
+        .out
+        .values()
+        .any(|o| o.files.iter().any(|f| f == raw))
 }
 
 /// Whether a batch is out.
@@ -967,16 +1566,136 @@ pub(crate) mod tests {
         pub(crate) static HOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
+    /// Where a write is held: before its temporary file is written and
+    /// synced (where a share spends its time), or at its rename, the
+    /// file claimed and committing.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub(crate) enum At {
+        Stage,
+        Rename,
+        /// After the commit, its gate let go.
+        Committed,
+    }
+
+    /// A share slow to answer, for one frame's sidecar: each write of it
+    /// is held at one point ([`At`]) until the test lets it go
+    /// ([`Slow::release`]).
+    #[derive(Default)]
+    pub(crate) struct Slow {
+        state: Mutex<SlowState>,
+        moved: Condvar,
+    }
+
+    #[derive(Default)]
+    struct SlowState {
+        held: bool,
+        entered: usize,
+        passed: usize,
+    }
+
+    /// The frames whose writes are held, by path: tests run side by side
+    /// in one process, each with frames of its own.
+    static SLOW: Mutex<Vec<(PathBuf, At, Arc<Slow>)>> = Mutex::new(Vec::new());
+
+    /// Hold every write of `raw`'s sidecar at its rename from now until
+    /// released.
+    pub(crate) fn slow_at(raw: &Path) -> Arc<Slow> {
+        slow_where(raw, At::Rename)
+    }
+
+    /// Hold every write of `raw`'s sidecar at `at` until released.
+    pub(crate) fn slow_where(raw: &Path, at: At) -> Arc<Slow> {
+        let slow = Arc::new(Slow::default());
+        slow.state.lock().unwrap().held = true;
+        SLOW.lock()
+            .unwrap()
+            .push((raw.to_path_buf(), at, Arc::clone(&slow)));
+        slow
+    }
+
+    /// The write of `raw`'s sidecar reaching `at`: held while its gate
+    /// there is.
+    pub(super) fn slow(raw: &Path, at: At) {
+        let gate = SLOW
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            // The newest gate set for the frame there.
+            .rev()
+            .find(|(p, a, _)| p == raw && *a == at)
+            .map(|(_, _, g)| Arc::clone(g));
+        let Some(gate) = gate else {
+            return;
+        };
+        let mut state = gate.state.lock().unwrap();
+        state.entered += 1;
+        gate.moved.notify_all();
+        while state.held {
+            state = gate.moved.wait(state).unwrap();
+        }
+        state.passed += 1;
+        gate.moved.notify_all();
+    }
+
+    /// The frames whose writer's thread is to die, outside its guard,
+    /// when it takes a save of theirs.
+    static DIES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// The writer's thread that takes a save of `raw` dies on it.
+    pub(crate) fn dies_on(raw: &Path) {
+        DIES.lock().unwrap().push(raw.to_path_buf());
+    }
+
+    pub(super) fn die_at(items: &[Item]) {
+        let dies = DIES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|p| items.iter().any(|i| i.raw == *p));
+        if dies {
+            panic!("the writer's thread dies, as a test asks");
+        }
+    }
+
+    impl Slow {
+        /// Wait until `n` writes have reached the gate.
+        pub(crate) fn wait_entered(&self, n: usize) {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut state = self.state.lock().unwrap();
+            while state.entered < n {
+                assert!(Instant::now() < deadline, "no write reached the gate");
+                state = self
+                    .moved
+                    .wait_timeout(state, Duration::from_millis(50))
+                    .unwrap()
+                    .0;
+            }
+        }
+
+        /// Let every write held, and every one after, through.
+        pub(crate) fn release(&self) {
+            self.state.lock().unwrap().held = false;
+            self.moved.notify_all();
+        }
+
+        /// How many writes went through the gate.
+        pub(crate) fn passed(&self) -> usize {
+            self.state.lock().unwrap().passed
+        }
+    }
+
     /// Wait for every batch out to have done its work on its thread,
     /// none of them landed.
     pub(crate) fn wait_moved(st: &State) {
-        while st
-            .work
-            .saves
-            .out
-            .values()
-            .any(|o| o.thread.as_ref().is_some_and(|t| !t.is_finished()))
-        {
+        while st.work.saves.out.values().any(|o| match &o.running {
+            Some(Running::Thread(t)) => !t.is_finished(),
+            Some(Running::Writer(_)) => o
+                .done
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_none(),
+            None => false,
+        }) {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -1042,15 +1761,26 @@ pub(crate) mod tests {
     fn a_failed_rename_keeps_its_old_sidecar_and_the_others_land() {
         let (_app, state, files, dir) = three("batch-failed", 0.1, 0.9);
         let mut st = state.borrow_mut();
-        let (id, items) = prepare(&mut st, &[0, 1, 2]).expect("three to write");
-        let staged = stage_all(items, Placement::Beside, &AtomicUsize::new(0));
+        let (id, items) = prepare(&mut st, &[0, 1, 2], false).expect("three to write");
+        let staged = stage_all(
+            items,
+            Placement::Beside,
+            id,
+            &st.work.saves.claims,
+            &AtomicUsize::new(0),
+        );
         // All three written, none in place yet.
         assert_eq!(temps(&dir).len(), 3);
         for f in &files {
             assert_eq!(on_disk(f), 0.1);
         }
         // The second's temporary file gone before its rename.
-        let (_, second) = staged[1].1.as_ref().expect("staged");
+        let (_, second) = staged[1]
+            .1
+            .as_ref()
+            .expect("held")
+            .as_ref()
+            .expect("staged");
         std::fs::remove_file(second.temp()).expect("removed");
         let done = commit_all(
             staged,
@@ -1156,8 +1886,14 @@ pub(crate) mod tests {
     fn an_undo_while_a_batch_is_out_is_the_save_that_stays() {
         let (_app, state, files, dir) = three("batch-undo", 0.2, 0.8);
         let mut st = state.borrow_mut();
-        let (id, items) = prepare(&mut st, &[0, 1, 2]).expect("three to write");
-        let staged = stage_all(items, Placement::Beside, &AtomicUsize::new(0));
+        let (id, items) = prepare(&mut st, &[0, 1, 2], false).expect("three to write");
+        let staged = stage_all(
+            items,
+            Placement::Beside,
+            id,
+            &st.work.saves.claims,
+            &AtomicUsize::new(0),
+        );
         assert!(st.sidecars[1].undo());
         write_sidecar(&mut st, 1);
         assert_eq!(on_disk(&files[1]), 0.2);
@@ -1490,8 +2226,14 @@ pub(crate) mod tests {
         use std::sync::atomic::AtomicBool;
         let (_app, state, files, dir) = three("batch-stall", 0.1, 0.9);
         let mut st = state.borrow_mut();
-        let (id, items) = prepare(&mut st, &[0, 1, 2]).expect("three to write");
-        let staged = stage_all(items, Placement::Beside, &AtomicUsize::new(0));
+        let (id, items) = prepare(&mut st, &[0, 1, 2], false).expect("three to write");
+        let staged = stage_all(
+            items,
+            Placement::Beside,
+            id,
+            &st.work.saves.claims,
+            &AtomicUsize::new(0),
+        );
         let fifo = Sidecar::path_for(&files[0]);
         std::fs::remove_file(&fifo).expect("removed");
         let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
@@ -1528,7 +2270,7 @@ pub(crate) mod tests {
             })
         };
         take_back(&st, 1);
-        let second = prepare(&mut st, &[2]);
+        let second = prepare(&mut st, &[2], false);
         let _ = stop.send(());
         drop(watchdog.join().unwrap());
         assert!(
@@ -1539,6 +2281,655 @@ pub(crate) mod tests {
         assert!(matches!(done[1].outcome, Outcome::TakenBack));
         assert!(matches!(done[2].outcome, Outcome::TakenBack));
         assert!(second.is_some());
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// `f` run on the window's thread with a share that answers after a
+    /// while should the window wait on it: true when it had to, so a
+    /// test fails rather than hangs.
+    fn waited(gate: &Arc<Slow>, f: impl FnOnce()) -> bool {
+        use std::sync::atomic::AtomicBool;
+        let rescued = Arc::new(AtomicBool::new(false));
+        let (stop, stopped) = mpsc::channel::<()>();
+        let watchdog = {
+            let (gate, rescued) = (Arc::clone(gate), Arc::clone(&rescued));
+            std::thread::spawn(move || {
+                if stopped.recv_timeout(Duration::from_secs(5)).is_err() {
+                    rescued.store(true, Ordering::SeqCst);
+                    gate.release();
+                }
+            })
+        };
+        f();
+        let _ = stop.send(());
+        watchdog.join().unwrap();
+        rescued.load(Ordering::SeqCst)
+    }
+
+    fn kept_aside(raw: &Path) -> bool {
+        Sidecar::path_for(raw).with_extension("gcd.other").exists()
+    }
+
+    /// A slider's rest on a share slow to answer: the save returns at
+    /// once while its write is held, two more saves behind it return at
+    /// once too, and only the first (already in its rename) and the
+    /// newest are written; the newest is what lands, taken for the
+    /// window's own write and not another writer's (nothing kept aside,
+    /// nothing said), and the window's copy knows the file as written.
+    #[test]
+    fn a_single_save_returns_at_once_and_saves_behind_it_coalesce() {
+        let (app, state, files, dir) = three("single-slow", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let gate = slow_at(&files[0]);
+        HOLD.set(true);
+        assert!(
+            !waited(&gate, || assert!(crate::sidecars::save_file(&mut st, 0))),
+            "the save waited on the share"
+        );
+        gate.wait_entered(1);
+        assert_eq!(on_disk(&files[0]), 0.1);
+        assert!(
+            !waited(&gate, || {
+                for ev in [0.6, 0.7] {
+                    st.sidecars[0].record(exposed(ev));
+                    assert!(crate::sidecars::save_file(&mut st, 0));
+                }
+            }),
+            "a save behind the slow one waited on the share"
+        );
+        assert!(out(&st));
+        assert_eq!(on_disk(&files[0]), 0.1, "nothing landed yet");
+        HOLD.set(false);
+        gate.release();
+        assert!(finish(&mut st, None));
+        assert!(!out(&st));
+        assert_eq!(on_disk(&files[0]), 0.7);
+        assert_eq!(gate.passed(), 2, "the save between was never written");
+        let back = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        assert_eq!(back.saved, st.sidecars[0].saved);
+        assert!(!kept_aside(&files[0]));
+        assert!(temps(&dir).is_empty(), "{:?}", temps(&dir));
+        assert_eq!(app.get_status(), "");
+        assert!(st.work.unsaved.edits.is_empty());
+        // The next save finds the file as the window knows it, and
+        // writes over it with nothing kept.
+        st.sidecars[0].record(exposed(0.8));
+        crate::sidecars::save_file(&mut st, 0);
+        assert_eq!(on_disk(&files[0]), 0.8);
+        assert!(!kept_aside(&files[0]));
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// One writer takes every frame's single saves in order: a frame's
+    /// save waiting behind another frame's slow write is taken from it
+    /// by a save made on the window's thread, which does not wait for
+    /// the slow one, and is what stays on disk.
+    #[test]
+    fn a_save_made_here_takes_its_file_from_the_writers_queue() {
+        let (_app, state, files, dir) = three("single-now", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let gate = slow_at(&files[0]);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        gate.wait_entered(1);
+        crate::sidecars::save_file(&mut st, 1);
+        st.sidecars[1].record(exposed(0.8));
+        assert!(
+            !waited(&gate, || assert!(crate::sidecars::save_file_now(
+                &mut st, 1
+            ))),
+            "the save here waited on another frame's write"
+        );
+        assert_eq!(on_disk(&files[1]), 0.8);
+        HOLD.set(false);
+        gate.release();
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[0]), 0.5);
+        assert_eq!(on_disk(&files[1]), 0.8);
+        assert!(!kept_aside(&files[1]));
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A single save that fails says so when it lands, as a save on the
+    /// window's thread said it at once: the status line's word and the
+    /// note; saved again once the folder takes it, both go.
+    #[test]
+    fn a_single_save_that_fails_is_said_when_it_lands() {
+        let (app, state, dir, missing) = crate::sidecars::tests::unwritable("single-fails", 1);
+        let mut st = state.borrow_mut();
+        HOLD.set(true);
+        write_sidecar(&mut st, 0);
+        wait_moved(&st);
+        assert_eq!(app.get_status(), "", "said before it landed");
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(
+            app.get_status(),
+            "the edit of IMG_0000.CR3 is not saved; see the log"
+        );
+        assert_eq!(app.get_sync_note(), "1 edit not saved");
+        std::fs::create_dir_all(&missing).expect("the folder");
+        write_sidecar(&mut st, 0);
+        assert_eq!(app.get_sync_note(), "");
+        assert!(st.work.unsaved.edits.is_empty());
+        assert_eq!(on_disk(&st.files[0]), 0.5);
+        drop(st);
+        crate::testing::remove_scratch(state, &dir);
+    }
+
+    /// The quit waits for a single save while its share answers, and
+    /// gives up on one that does not, within its bound, the saves queued
+    /// behind it on the writer not waited for again; the file keeps its
+    /// old sidecar.
+    #[test]
+    fn the_quit_waits_for_a_slow_single_save_and_not_for_a_hung_one() {
+        let (_app, state, files, dir) = three("single-quit", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let gate = slow_at(&files[0]);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        crate::sidecars::save_file(&mut st, 1);
+        crate::sidecars::save_file(&mut st, 2);
+        gate.wait_entered(1);
+        let began = Instant::now();
+        crate::panel::startup::save_at_quit(&mut st, Edit::default(), Duration::from_millis(200));
+        assert!(
+            began.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(out(&st));
+        assert_eq!(on_disk(&files[0]), 0.1);
+        // The share answers while the quit waits.
+        let answer = {
+            let gate = Arc::clone(&gate);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                gate.release();
+            })
+        };
+        assert!(finish(&mut st, Some(crate::sync::QUIT_WRITE_WAIT)));
+        answer.join().unwrap();
+        HOLD.set(false);
+        for f in &files {
+            assert_eq!(on_disk(f), 0.5);
+        }
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// Leaving the folder waits for a single save still being written,
+    /// so the list read after never takes the file it had not renamed.
+    #[test]
+    fn leaving_the_folder_waits_for_a_single_save() {
+        let dir =
+            std::env::temp_dir().join(format!("greycard-single-leave-{}", std::process::id()));
+        crate::testing::remove_dir_retry(&dir);
+        std::fs::create_dir_all(&dir).expect("a temp dir");
+        let files = vec![dir.join("IMG_0000.CR3")];
+        let app = window(1);
+        let (state, worker) = state_for(&app, files.clone());
+        let gate = slow_at(&files[0]);
+        {
+            let mut st = state.borrow_mut();
+            st.window.write_sidecars = true;
+            st.window.placement = Placement::Beside;
+            st.sidecars[0].meta.rating = 4;
+            HOLD.set(true);
+            write_sidecar(&mut st, 0);
+        }
+        gate.wait_entered(1);
+        let answer = {
+            let gate = Arc::clone(&gate);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                gate.release();
+            })
+        };
+        let elsewhere = vec![dir.join("other").join("IMG_0100.CR3")];
+        crate::roots::open_listing(
+            &state,
+            &app,
+            &worker,
+            crate::roots::Listing::Files(elsewhere),
+            crate::roots::Select::Row(0),
+        );
+        answer.join().unwrap();
+        HOLD.set(false);
+        assert!(!out(&state.borrow()));
+        let back = Sidecar::load_as_file(&files[0]).unwrap().expect("written");
+        assert_eq!(back.meta.rating, 4);
+        crate::testing::remove_scratch(state, &dir);
+    }
+
+    /// The XMP beside `raw` and the mark of what it holds.
+    fn xmp_beside(raw: &Path) -> (String, xmp::Adopted) {
+        let path = raw.with_extension("xmp");
+        let bytes = std::fs::read(&path).expect("the XMP");
+        (
+            String::from_utf8_lossy(&bytes).into_owned(),
+            xmp::Adopted::of(&path, &bytes),
+        )
+    }
+
+    /// A rating (with its XMP) in its rename on a slow share; a second
+    /// rating and then a slider's rest (no XMP of its own) queued behind
+    /// it. The second rating is never written, and the slider's save,
+    /// which takes its place, writes the XMP it owed: the XMP says the
+    /// second rating, and the sidecar names the XMP that is there, so
+    /// the next read takes nothing from it over the sidecar.
+    #[test]
+    fn a_save_in_the_place_of_a_rating_writes_its_xmp() {
+        let (_app, state, files, dir) = three("single-xmp", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        st.window.xmp_sidecars = true;
+        st.sidecars[0].meta.rating = 2;
+        crate::sidecars::write_file(&mut st, 0);
+        assert!(
+            xmp_beside(&files[0])
+                .0
+                .contains("<xmp:Rating>2</xmp:Rating>")
+        );
+        let gate = slow_at(&files[0]);
+        HOLD.set(true);
+        st.sidecars[0].meta.rating = 3;
+        crate::sidecars::write_file(&mut st, 0);
+        gate.wait_entered(1);
+        st.sidecars[0].meta.rating = 4;
+        crate::sidecars::write_file(&mut st, 0);
+        st.sidecars[0].record(exposed(0.7));
+        crate::sidecars::save_file(&mut st, 0);
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(gate.passed(), 2, "the second rating was never written");
+        let back = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        assert_eq!(back.meta.rating, 4);
+        assert_eq!(back.current().light.exposure, 0.7);
+        let (text, mark) = xmp_beside(&files[0]);
+        assert!(text.contains("<xmp:Rating>4</xmp:Rating>"), "{text}");
+        assert_eq!(
+            back.xmp,
+            Some(mark.clone()),
+            "the sidecar names the XMP there"
+        );
+        assert_eq!(st.sidecars[0].xmp, Some(mark));
+        assert!(st.work.saves.xmp_owed.is_empty());
+        // A slider's rest behind a rating whose XMP holds what it had:
+        // its sidecar names the XMP the rating wrote, carried to it.
+        let gate = slow_at(&files[0]);
+        HOLD.set(true);
+        st.sidecars[0].meta.rating = 5;
+        crate::sidecars::write_file(&mut st, 0);
+        gate.wait_entered(1);
+        st.sidecars[0].record(exposed(0.9));
+        crate::sidecars::save_file(&mut st, 0);
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        let back = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        let (text, mark) = xmp_beside(&files[0]);
+        assert!(text.contains("<xmp:Rating>5</xmp:Rating>"), "{text}");
+        assert_eq!(back.xmp, Some(mark));
+        assert!(!kept_aside(&files[0]));
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A share that stops answering holds its own root's saves and no
+    /// other's: a save of a frame elsewhere lands while the first is
+    /// held before its temporary file is written, and the wait gives up
+    /// on the held one alone.
+    #[test]
+    fn a_held_write_on_one_root_does_not_delay_another() {
+        let dir =
+            std::env::temp_dir().join(format!("greycard-single-roots-{}", std::process::id()));
+        crate::testing::remove_dir_retry(&dir);
+        let files = vec![
+            dir.join("share").join("IMG_0000.CR3"),
+            dir.join("local").join("IMG_0001.CR3"),
+        ];
+        for f in &files {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        }
+        let app = window(2);
+        let (state, _worker) = state_for(&app, files.clone());
+        let mut st = state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.placement = Placement::Beside;
+        st.views.library.roots =
+            greycard_library::Roots::from_list(vec![dir.join("share"), dir.join("local")]);
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        st.sidecars[0].record(exposed(0.3));
+        crate::sidecars::save_file(&mut st, 0);
+        gate.wait_entered(1);
+        st.sidecars[1].record(exposed(0.6));
+        crate::sidecars::save_file(&mut st, 1);
+        let began = Instant::now();
+        assert!(!finish(&mut st, Some(Duration::from_millis(300))));
+        assert!(
+            began.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            began.elapsed()
+        );
+        assert_eq!(on_disk(&files[1]), 0.6, "the other root's save landed");
+        assert!(!held(&st, &files[1]));
+        assert!(held(&st, &files[0]));
+        assert!(Sidecar::find(&files[0]).is_none(), "nothing written yet");
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[0]), 0.3);
+        drop(st);
+        crate::testing::remove_scratch(state, &dir);
+    }
+
+    /// A writer's thread that dies outside its guard: its save says
+    /// for itself that it failed, with nothing waiting on it, so the
+    /// event loop's landing (here called as it would be) holds the edit
+    /// not saved; and the next save goes to a new writer, which writes
+    /// it.
+    #[test]
+    fn a_save_whose_writer_died_is_held_not_saved_and_the_next_written() {
+        let (app, state, files, dir) = three("single-dies", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        dies_on(&files[0]);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        let (id, done) = {
+            let (id, o) = st.work.saves.out.iter().next().expect("out");
+            (*id, Arc::clone(&o.done))
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while done.lock().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "the lost save said nothing");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(matches!(
+            done.lock().unwrap().as_deref(),
+            Some([Done {
+                outcome: Outcome::Failed(..),
+                ..
+            }])
+        ));
+        land(&mut st, id);
+        assert!(!out(&st));
+        assert!(st.work.unsaved.edits.contains(&files[0]));
+        assert_eq!(app.get_sync_note(), "1 edit not saved");
+        assert_eq!(on_disk(&files[0]), 0.1);
+        st.sidecars[1].record(exposed(0.8));
+        crate::sidecars::save_file(&mut st, 1);
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[1]), 0.8, "written by a new writer");
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A rating's save taken back by a save made here before it wrote
+    /// its XMP (a look renamed while it waited): the save here writes
+    /// the XMP it owed, and the sidecar names it.
+    #[test]
+    fn a_save_made_here_writes_the_xmp_a_save_taken_back_owed() {
+        let (_app, state, files, dir) = three("single-owed", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        st.window.xmp_sidecars = true;
+        st.sidecars[0].meta.rating = 2;
+        crate::sidecars::write_file(&mut st, 0);
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        st.sidecars[0].meta.rating = 3;
+        crate::sidecars::write_file(&mut st, 0);
+        gate.wait_entered(1);
+        assert!(crate::sidecars::save_file_now(&mut st, 0));
+        let (text, mark) = xmp_beside(&files[0]);
+        assert!(text.contains("<xmp:Rating>3</xmp:Rating>"), "{text}");
+        assert!(st.work.saves.xmp_owed.is_empty());
+        let back = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        assert_eq!(back.xmp, Some(mark));
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert!(
+            xmp_beside(&files[0])
+                .0
+                .contains("<xmp:Rating>3</xmp:Rating>")
+        );
+        assert!(!kept_aside(&files[0]));
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A save made here (a look renamed) while a rest's save is in its
+    /// rename waits for the rename, and then knows the file as the rest
+    /// left it, though the writer has not gone on past its gate: it
+    /// writes over it, reading nothing and keeping nothing aside.
+    #[test]
+    fn a_save_here_behind_a_rename_knows_the_file_it_left() {
+        let (app, state, files, dir) = three("single-race", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let rename = slow_where(&files[0], At::Rename);
+        let after = slow_where(&files[0], At::Committed);
+        HOLD.set(true);
+        st.sidecars[0].record(exposed(0.6));
+        crate::sidecars::save_file(&mut st, 0);
+        rename.wait_entered(1);
+        let answer = {
+            let rename = Arc::clone(&rename);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                rename.release();
+            })
+        };
+        st.sidecars[0].record(exposed(0.7));
+        let reads = greycard_edit::changed_reads();
+        assert!(crate::sidecars::save_file_now(&mut st, 0));
+        answer.join().unwrap();
+        after.wait_entered(1);
+        assert_eq!(
+            greycard_edit::changed_reads(),
+            reads,
+            "the rest's file read as another's"
+        );
+        assert_eq!(on_disk(&files[0]), 0.7);
+        assert!(!kept_aside(&files[0]));
+        assert_eq!(app.get_status(), "");
+        after.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[0]), 0.7);
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// Leaving the folder while a save of it is held by a share that
+    /// stopped answering: the change waits for so long only, and the
+    /// edit is said not saved as it is let go with the list; the write
+    /// still lands if the share answers after.
+    #[test]
+    fn leaving_the_folder_gives_up_on_a_hung_save() {
+        let dir = std::env::temp_dir().join(format!("greycard-single-hung-{}", std::process::id()));
+        crate::testing::remove_dir_retry(&dir);
+        std::fs::create_dir_all(&dir).expect("a temp dir");
+        let files = vec![dir.join("IMG_0000.CR3")];
+        let app = window(1);
+        let (state, worker) = state_for(&app, files.clone());
+        let gate = slow_where(&files[0], At::Stage);
+        {
+            let mut st = state.borrow_mut();
+            st.window.write_sidecars = true;
+            st.window.placement = Placement::Beside;
+            st.sidecars[0].meta.rating = 4;
+            HOLD.set(true);
+            write_sidecar(&mut st, 0);
+        }
+        gate.wait_entered(1);
+        let began = Instant::now();
+        let elsewhere = vec![dir.join("other").join("IMG_0100.CR3")];
+        crate::roots::open_listing(
+            &state,
+            &app,
+            &worker,
+            crate::roots::Listing::Files(elsewhere),
+            crate::roots::Select::Row(0),
+        );
+        let took = began.elapsed();
+        assert!(
+            took < crate::sidecars::LEAVE_WRITE_WAIT + Duration::from_secs(3),
+            "{took:?}"
+        );
+        // Said not saved, though the open's word is the one on the line
+        // after; put back, as it stood.
+        let word = state
+            .borrow()
+            .work
+            .unsaved
+            .said_line()
+            .expect("said")
+            .to_string();
+        assert_eq!(word, "the edit of IMG_0000.CR3 is not saved; see the log");
+        assert!(state.borrow().work.unsaved.edits.contains(&files[0]));
+        app.set_status(word.into());
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut state.borrow_mut(), None));
+        let back = Sidecar::load_as_file(&files[0]).unwrap().expect("written");
+        assert_eq!(back.meta.rating, 4);
+        // Landed after all: not saved no more, and the word comes off.
+        assert!(state.borrow().work.unsaved.edits.is_empty());
+        assert_eq!(app.get_sync_note(), "");
+        assert_eq!(app.get_status(), "");
+        crate::testing::remove_scratch(state, &dir);
+    }
+
+    /// A frame let go with the list while its save was held by a share
+    /// that stopped answering is said lost; the save landing after all
+    /// takes that word back.
+    #[test]
+    fn a_late_landing_of_a_frame_let_go_takes_back_the_lost_word() {
+        let (app, state, files, dir) = three("single-let-go", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        gate.wait_entered(1);
+        assert!(!finish_leaving(&mut st, Duration::from_millis(200)));
+        assert!(st.work.unsaved.edits.contains(&files[0]));
+        // The list replaced by another folder's, as an open does.
+        st.files.clear();
+        st.sidecars.clear();
+        st.from_row.clear();
+        crate::sidecars::listed(&mut st);
+        assert!(st.work.unsaved.edits.is_empty());
+        assert!(st.work.unsaved.let_go.contains(&files[0]));
+        let word = st.work.unsaved.said_line().expect("said").to_string();
+        assert_eq!(app.get_status(), word.as_str());
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[0]), 0.5);
+        assert!(st.work.unsaved.let_go.is_empty());
+        assert_eq!(app.get_status(), "", "the word that it was lost stood");
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// The word that edits were let go names one whose save failed
+    /// outright and one whose save hung: the hung one landing after all
+    /// leaves the word, the other's edit being lost all the same.
+    #[test]
+    fn the_lost_word_stays_while_another_it_names_is_lost() {
+        let (app, state, files, dir) = three("single-let-go-two", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        crate::sidecars::failed(&mut st, &files[1], Why::Other);
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        gate.wait_entered(1);
+        assert!(!finish_leaving(&mut st, Duration::from_millis(200)));
+        st.files.clear();
+        st.sidecars.clear();
+        st.from_row.clear();
+        crate::sidecars::listed(&mut st);
+        let word = st.work.unsaved.said_line().expect("said").to_string();
+        assert!(word.contains("and 1 other"), "{word}");
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert_eq!(on_disk(&files[0]), 0.5);
+        assert!(st.work.unsaved.let_go.is_empty());
+        assert_eq!(app.get_status(), word.as_str(), "the word came off");
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A save let go with the list that fails when it lands is lost as
+    /// the word said: let go of, and the word stays.
+    #[test]
+    fn a_save_let_go_that_fails_when_it_lands_leaves_the_word() {
+        let (app, state, files, dir) = three("single-let-go-fails", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let gate = slow_where(&files[0], At::Stage);
+        HOLD.set(true);
+        crate::sidecars::save_file(&mut st, 0);
+        gate.wait_entered(1);
+        assert!(!finish_leaving(&mut st, Duration::from_millis(200)));
+        st.files.clear();
+        st.sidecars.clear();
+        st.from_row.clear();
+        crate::sidecars::listed(&mut st);
+        let word = st.work.unsaved.said_line().expect("said").to_string();
+        // The share gone before it answers: the write fails.
+        crate::testing::remove_dir_retry(&dir);
+        gate.release();
+        HOLD.set(false);
+        assert!(finish(&mut st, None));
+        assert!(st.work.unsaved.let_go.is_empty());
+        assert_eq!(app.get_status(), word.as_str());
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A save that joins another writer's save (its meta changed under
+    /// it) leaves no record of what it wrote for the next save to take:
+    /// the next save meets the file for itself.
+    #[test]
+    fn a_join_leaves_no_record_to_carry() {
+        let (_app, state, files, dir) = three("single-join", 0.1, 0.5);
+        let mut st = state.borrow_mut();
+        let mut other = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        other.meta.rating = 5;
+        let mut at = greycard_edit::sync::Stamp::now();
+        at.at += 100;
+        other
+            .save_unchecked_stamped(&files[0], Placement::Beside, &at)
+            .unwrap();
+        assert!(
+            st.work
+                .saves
+                .claims
+                .carried
+                .lock()
+                .unwrap()
+                .contains_key(&files[0])
+        );
+        crate::sidecars::save_file(&mut st, 0);
+        let back = Sidecar::load_as_file(&files[0]).unwrap().unwrap();
+        assert_eq!(back.meta.rating, 5, "joined");
+        assert_eq!(back.current().light.exposure, 0.5);
+        assert!(
+            !st.work
+                .saves
+                .claims
+                .carried
+                .lock()
+                .unwrap()
+                .contains_key(&files[0])
+        );
         drop(st);
         crate::testing::remove_dir_retry(&dir);
     }

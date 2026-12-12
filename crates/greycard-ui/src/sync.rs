@@ -1616,7 +1616,7 @@ fn settle_held(
             crate::rows::held_start(&st, c, &mut theirs);
             st.sidecars[c] = theirs;
             if moved_here {
-                crate::sidecars::save_file(&mut st, c);
+                crate::sidecars::save_file_now(&mut st, c);
             }
             // The copy's versions may not be the cells': one made or
             // deleted on the other machine moves the list once this is
@@ -1679,7 +1679,7 @@ fn settle_held(
                 crate::panel::history::take_current_settled(&mut state.borrow_mut(), app, worker);
                 st = state.borrow_mut();
             } else {
-                crate::sidecars::save_file(&mut st, c);
+                crate::sidecars::save_file_now(&mut st, c);
             }
             // The save failed (the disk gone under the frame, about to
             // follow its copy): the join still goes to the copy from

@@ -35,6 +35,8 @@ design note behind it.
 
 ### Library
 
+- Editing, rating, and undo no longer stutter on a network share: a frame's save is written off the window's thread
+  ([§872](https://github.com/jessolmstead/greycard/blob/master/docs/notes/872-a-frames-save-off-the-windows-thread.md)).
 - A JPEG, TIFF, or DNG shows the title, caption, keywords, rating, and label another program saved inside it
   ([§868](https://github.com/jessolmstead/greycard/blob/master/docs/notes/868-words-read-from-inside-a-picture.md)).
 - Switching between a photo and its versions no longer drops the version's cached pictures mid-settle

@@ -883,3 +883,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§869. A floor under focus peaking's threshold](notes/869-a-floor-under-focus-peakings-threshold.md) (2026-12-12)
 - [§870. The depth model's answer brought to the develop](notes/870-the-depth-models-answer-brought-to-the-develop.md) (2026-12-12)
 - [§871. The generative remove on any unified memory](notes/871-the-generative-remove-on-any-unified-memory.md) (2026-12-12)
+- [§872. A frame's save off the window's thread](notes/872-a-frames-save-off-the-windows-thread.md) (2026-12-12)

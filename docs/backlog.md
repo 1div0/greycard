@@ -589,9 +589,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The develop's base kept on disk, so a frame left and opened
       again on a small card is quick without its neighbors' bases
       held in memory (discussion 59, 2026-11-04)
-- [ ] A single frame's sidecar and XMP written off the window's thread,
-      as a batch is, so a slow network share does not stall editing
-      (issue 470)
 
 ### Platforms, packaging, and code health
 

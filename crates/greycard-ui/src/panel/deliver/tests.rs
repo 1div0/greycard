@@ -5683,6 +5683,45 @@ fn an_unlisted_frame_under_an_offline_root_is_read_for_nothing() {
     crate::testing::remove_scratch(state, &dir);
 }
 
+/// An export of a frame whose save is still being written (a share slow
+/// to answer) takes the window's copy of its sidecar, never the file
+/// the write has yet to replace.
+#[test]
+fn an_export_of_a_frame_whose_save_is_out_reads_the_window_s_copy() {
+    use crate::panel::saves::tests::{HOLD, slow_at};
+    let dir = std::env::temp_dir().join(format!("greycard-export-out-{}", std::process::id()));
+    crate::testing::remove_dir_retry(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let raw = dir.join("IMG_0000.CR3");
+    let app = crate::testing::window(1);
+    let (state, _worker) = crate::testing::state_for(&app, vec![raw.clone()]);
+    let mut st = state.borrow_mut();
+    st.window.write_sidecars = true;
+    st.window.placement = greycard_edit::Placement::Beside;
+    st.sidecars[0].meta.rating = 2;
+    crate::sidecars::write_file(&mut st, 0);
+    let gate = slow_at(&raw);
+    HOLD.set(true);
+    st.sidecars[0].meta.rating = 5;
+    crate::sidecars::write_file(&mut st, 0);
+    gate.wait_entered(1);
+    let on_disk = || {
+        greycard_edit::Sidecar::load_as_file(&raw)
+            .unwrap()
+            .unwrap()
+            .meta
+            .rating
+    };
+    assert_eq!(on_disk(), 2, "still being written");
+    assert_eq!(frame_sidecar(&st, &raw).meta.rating, 5);
+    gate.release();
+    HOLD.set(false);
+    assert!(crate::panel::saves::finish(&mut st, None));
+    assert_eq!(on_disk(), 5);
+    drop(st);
+    crate::testing::remove_scratch(state, &dir);
+}
+
 /// A JPEG the window lists and has not read, with Lightroom's words in
 /// its packet and nothing beside it, standing in from its index row:
 /// its export carries the packet's keywords, title, and caption, as an
