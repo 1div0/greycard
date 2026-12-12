@@ -880,3 +880,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§866. The workspace's own crates cached by sccache](notes/866-the-workspaces-crates-cached-by-sccache.md) (2026-12-11)
 - [§867. Nikon High Efficiency by the stream's own curve](notes/867-nikon-high-efficiency-by-the-streams-own-curve.md) (2026-12-12)
 - [§868. Words read from inside a picture](notes/868-words-read-from-inside-a-picture.md) (2026-12-12)
+- [§869. A floor under focus peaking's threshold](notes/869-a-floor-under-focus-peakings-threshold.md) (2026-12-12)

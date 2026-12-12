@@ -9100,9 +9100,9 @@ fn sharp_and_blurred(w: usize, h: usize) -> WorkingImage {
     }
 }
 
-/// The shader's peaking paints what the CPU reference paints, at 1:1
-/// and at half, over a picture with a sharp half and a blurred one,
-/// and the sharp half alone.
+/// The shader's peaking paints what the CPU reference paints, at 1:1,
+/// at half, and at twice (where the floor falls), over a picture with
+/// a sharp half and a blurred one, and the sharp half alone.
 #[test]
 fn peaking_on_the_device_is_the_cpus() {
     let Some((device, queue)) = device("peaking_on_the_device_is_the_cpus") else {
@@ -9114,7 +9114,7 @@ fn peaking_on_the_device_is_the_cpus() {
     renderer.upload(&Halves::from_image(&image, None));
     // A paint no pixel of the grey picture has.
     let paint = [1.0f32, 0.0, 1.0];
-    for zoom in [1.0f32, 0.5] {
+    for zoom in [1.0f32, 0.5, 2.0] {
         let (vw, vh) = (240u32, 150u32);
         let shot = |r: &mut Renderer, v: &View| {
             let t = r.render(vw, vh, v).0;
@@ -9130,7 +9130,7 @@ fn peaking_on_the_device_is_the_cpus() {
         let on = shot(&mut renderer, &view);
         let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
         let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
-        let want = crate::peaking::reference(&base, vw, vh, &[rect]);
+        let want = crate::peaking::reference(&base, vw, vh, &[rect], &[view.zoom]);
         let got: Vec<bool> = on
             .pixels()
             .zip(off.pixels())
@@ -9598,17 +9598,20 @@ fn peaking_reads_the_clipping_paint_on_the_sharpened_picture() {
     }
 }
 
-/// A frame for the sharpen masks under peaking: a fine checker of a
-/// level or so on the left, in focus, and on the right a ramp of a
-/// fraction of a level, near flat but not flat.
+/// A frame for the sharpen masks under peaking: a checker of single
+/// pixels two levels apart in the shadows on the left, in focus, faint
+/// enough that the output sharpen's mask at its highest threshold is
+/// not seen, and fine and dark enough that its Laplacian clears
+/// peaking's floor; on the right a ramp of a fraction of a level, near
+/// flat but not flat.
 fn faint_checker_and_ramp(w: usize, h: usize) -> WorkingImage {
     let mut data = Vec::with_capacity(w * h * 3);
     for y in 0..h {
         for x in 0..w {
             let v = if x < w / 2 {
-                if (x / 3 + y / 3) % 2 == 0 { 0.2 } else { 0.205 }
+                if (x + y) % 2 == 0 { 0.04 } else { 0.0413 }
             } else {
-                0.2 + 0.002 * (y as f32 / h as f32)
+                0.0406 + 0.0003 * (y as f32 / h as f32)
             };
             data.extend_from_slice(&[v, v, v]);
         }
@@ -9812,6 +9815,55 @@ fn peaking_stays_under_an_adjustment_mask_that_does_not_show() {
     );
 }
 
+/// A picture with nothing sharp in it, a soft wave: the relative rule
+/// alone would paint its crests, and the floor leaves it bare, on the
+/// device as on the CPU, at 1:1 and at twice.
+#[test]
+fn peaking_on_the_device_keeps_the_floor() {
+    let Some((device, queue)) = device("peaking_on_the_device_keeps_the_floor") else {
+        return;
+    };
+    let (w, h) = (256usize, 160usize);
+    let mut data = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let v = 0.2 + 0.05 * (x as f32 * 0.25).sin() * (y as f32 * 0.25).sin();
+            data.extend_from_slice(&[v, v, v]);
+        }
+    }
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data,
+    };
+    let mut renderer = Renderer::new(&device, &queue);
+    renderer.upload(&Halves::from_image(&image, None));
+    let paint = [1.0f32, 0.0, 1.0];
+    let (vw, vh) = (240u32, 150u32);
+    for zoom in [1.0f32, 2.0] {
+        let shot = |r: &mut Renderer, v: &View| {
+            let t = r.render(vw, vh, v).0;
+            r.read_back(&t).unwrap()
+        };
+        let mut view = View::blank();
+        view.zoom = zoom;
+        view.center = (w as f32 / 2.0, h as f32 / 2.0);
+        view.plane = (w as f32, h as f32);
+        view.frame_size = (w as f32, h as f32);
+        let off = shot(&mut renderer, &view);
+        let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
+        let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
+        // The relative rule alone.
+        let relative = crate::peaking::marks(&base, vw, vh, &[rect], &[1]);
+        assert!(relative.iter().any(|&m| m), "zoom {zoom}: today's paint");
+        let want = crate::peaking::reference(&base, vw, vh, &[rect], &[zoom]);
+        assert!(!want.iter().any(|&m| m), "zoom {zoom}: the CPU painted");
+        view.peaking = Some(paint);
+        let on = shot(&mut renderer, &view);
+        assert_eq!(on, off, "zoom {zoom}: the device painted");
+    }
+}
+
 /// In the compare view each tile is measured on its own: the shader's
 /// paint is the CPU's with a rectangle a tile.
 #[test]
@@ -9861,11 +9913,11 @@ fn peaking_measures_each_compare_tile_on_its_own() {
     let on = renderer.render_encoded(vw, vh, [0.0; 3], &tiles, Some([1.0, 0.0, 1.0]));
     let on = renderer.read_back(&on).unwrap();
     let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
-    let rects: Vec<_> = tiles
+    let (rects, zooms): (Vec<_>, Vec<_>) = tiles
         .iter()
-        .filter_map(|t| shown_rect(&t.view, t.rect))
-        .collect();
-    let want = crate::peaking::reference(&base, vw, vh, &rects);
+        .filter_map(|t| shown_rect(&t.view, t.rect).map(|r| (r, t.view.zoom)))
+        .unzip();
+    let want = crate::peaking::reference(&base, vw, vh, &rects, &zooms);
     let got: Vec<bool> = on
         .pixels()
         .zip(off.pixels())

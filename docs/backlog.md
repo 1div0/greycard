@@ -818,8 +818,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A clearer name for the Lens section's From the file, which
       reads as the raw's own corrections (issue 189). The owner's
       wording
-- [ ] Focus peaking with an absolute floor, so a frame with nothing
-      sharp paints nothing (issue 513)
 
 ## Leftovers
 

@@ -8,8 +8,8 @@
 // luminance, its taps clamped to the pixel's rectangle), `blur_rows`
 // and `blur_columns` (the mean over a 2r+1 window cut at the
 // rectangle's edge), `count` (the bins, a set a rectangle), `pick`
-// (each rectangle's threshold, a thread each), then the render pass
-// `vs_paint`/`fs_paint`.
+// (each rectangle's threshold, a thread each, never under its
+// floor), then the render pass `vs_paint`/`fs_paint`.
 
 struct P {
     size: vec2<u32>,
@@ -29,6 +29,8 @@ struct P {
     color: vec4<f32>,
     // Each rectangle: x0, y0, x1, y1, the far edges outside.
     rect: array<vec4<u32>, 4>,
+    // Each rectangle's floor, a bin: the threshold is never under it.
+    floor: vec4<u32>,
 }
 
 @group(0) @binding(0) var<uniform> p: P;
@@ -167,7 +169,7 @@ fn pick(@builtin(workgroup_id) g: vec3<u32>) {
             break;
         }
     }
-    threshold[g.x] = max(max(at, p.below) - p.below, 1u);
+    threshold[g.x] = max(max(max(at, p.below) - p.below, 1u), p.floor[g.x]);
 }
 
 // The paint: one triangle over the target, each pixel the color where

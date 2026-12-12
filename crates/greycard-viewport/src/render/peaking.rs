@@ -20,6 +20,8 @@ struct Params {
     pad: [f32; 2],
     color: [f32; 4],
     rect: [[u32; 4]; 4],
+    /// Each rectangle's floor, as a bin (`reference::floor_bin`).
+    floor: [u32; 4],
 }
 
 /// The most rectangles a target is measured in: the compare view's
@@ -210,18 +212,20 @@ impl Peaking {
         }
     }
 
-    /// Paint the peaks of what `target` holds, inside `rects`, in
-    /// `color` (encoded, as the target holds it).
+    /// Paint the peaks of what `target` holds, inside each of `planes`'
+    /// rectangles, each with the zoom it is shown at (target pixels a
+    /// frame pixel, for its floor), in `color` (encoded, as the target
+    /// holds it).
     pub(super) fn encode(
         &mut self,
         device: &gpu::Device,
         queue: &gpu::Queue,
         encoder: &mut gpu::CommandEncoder,
         target: &gpu::Texture,
-        rects: &[Rect],
+        planes: &[(Rect, f32)],
         color: [f32; 3],
     ) {
-        if rects.is_empty() {
+        if planes.is_empty() {
             return;
         }
         let (w, h) = (target.width(), target.height());
@@ -229,15 +233,17 @@ impl Peaking {
             self.made = Some(self.make(device, target));
         }
         let made = self.made.as_ref().expect("made above");
-        let rects = &rects[..rects.len().min(MOST_RECTS)];
+        let planes = &planes[..planes.len().min(MOST_RECTS)];
         let mut rect = [[0u32; 4]; 4];
-        for (r, from) in rect.iter_mut().zip(rects) {
-            *r = *from;
+        let mut floor = [0u32; 4];
+        for (k, &(from, zoom)) in planes.iter().enumerate() {
+            rect[k] = from;
+            floor[k] = reference::floor_bin(zoom);
         }
         let params = Params {
             size: [w, h],
             radius: reference::RADIUS as u32,
-            rects: rects.len() as u32,
+            rects: planes.len() as u32,
             low: reference::LOW,
             steps: reference::STEPS,
             bins: reference::BINS as u32,
@@ -247,6 +253,7 @@ impl Peaking {
             pad: [0.0; 2],
             color: [color[0], color[1], color[2], 1.0],
             rect,
+            floor,
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
         encoder.clear_buffer(&self.counts, 0, None);
@@ -261,7 +268,7 @@ impl Peaking {
                 pass.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
             }
             pass.set_pipeline(&self.pick);
-            pass.dispatch_workgroups(rects.len() as u32, 1, 1);
+            pass.dispatch_workgroups(planes.len() as u32, 1, 1);
         }
         let shown = target.create_view(&Default::default());
         let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {

@@ -895,3 +895,97 @@ fn a_reduced_picture_draws_each_box_where_the_whole_picture_has_it() {
         }
     }
 }
+
+/// Peaking's floor on a picture gone up reduced: each texel covers
+/// twice the zoom's display pixels, so at 1:1 the floor is the one for
+/// twice (its lowest) and not 1:1's, and the device paints what the
+/// CPU reference paints at that zoom. A soft wave the 1:1 floor would
+/// leave bare paints.
+#[test]
+fn peaking_on_a_reduced_picture_takes_the_texels_spread() {
+    let Some((device, queue)) = small_device("peaking on a reduced picture", 256) else {
+        return;
+    };
+    let (w, h) = (512usize, 320usize);
+    let mut data = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let v = 0.2 + 0.08 * (x as f32 * 0.5).sin() * (y as f32 * 0.5).sin();
+            data.extend_from_slice(&[v, v, v]);
+        }
+    }
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data,
+    };
+    let mut renderer = Renderer::new(&device, &queue);
+    assert!(renderer.upload(&Halves::from_image(&image, None)));
+    assert_eq!(renderer.reduced_by(), 2);
+    let (vw, vh) = (240u32, 150u32);
+    let mut view = view_of(w, h, 1.0, (w as f32 / 2.0, h as f32 / 2.0));
+    let off = renderer.render(vw, vh, &view).0;
+    let off = renderer.read_back(&off).unwrap();
+    view.peaking = Some([1.0, 0.0, 1.0]);
+    let on = renderer.render(vw, vh, &view).0;
+    let on = renderer.read_back(&on).unwrap();
+    let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
+    let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
+    let spread = crate::peaking::reference(&base, vw, vh, &[rect], &[2.0]);
+    let at_one = crate::peaking::reference(&base, vw, vh, &[rect], &[1.0]);
+    let got: Vec<bool> = on
+        .pixels()
+        .zip(off.pixels())
+        .map(|(a, b)| a != b && a.0 == [255, 0, 255, 255])
+        .collect();
+    let painted = got.iter().filter(|&&g| g).count();
+    assert!(painted > 0, "nothing painted");
+    assert!(spread != at_one, "the two floors paint alike here");
+    assert_eq!(
+        spread.iter().zip(&got).filter(|(a, b)| a != b).count(),
+        0,
+        "the device against the CPU at the texels' spread"
+    );
+
+    // The same of the loupe's tile, an encoded picture gone up reduced.
+    let bytes: Vec<u8> = image
+        .data
+        .chunks(3)
+        .flat_map(|c| {
+            let v = (greycard_core::color::srgb_encode(c[0]) * 255.0).round() as u8;
+            [v, v, v, 255]
+        })
+        .collect();
+    let texture = renderer.encoded_texture(w as u32, h as u32, &bytes);
+    assert_eq!(texture.width(), w as u32 / 2);
+    let tile = |view: &View| Tile {
+        texture: &texture,
+        full: (w as u32, h as u32),
+        view: view.clone(),
+        rect: (0, 0, vw, vh),
+    };
+    let view = view_of(w, h, 1.0, (w as f32 / 2.0, h as f32 / 2.0));
+    let off = renderer.render_encoded(vw, vh, [0.0; 3], &[tile(&view)], None);
+    let off = renderer.read_back(&off).unwrap();
+    let on = renderer.render_encoded(vw, vh, [0.0; 3], &[tile(&view)], Some([1.0, 0.0, 1.0]));
+    let on = renderer.read_back(&on).unwrap();
+    let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
+    let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
+    let spread = crate::peaking::reference(&base, vw, vh, &[rect], &[2.0]);
+    let at_one = crate::peaking::reference(&base, vw, vh, &[rect], &[1.0]);
+    let got: Vec<bool> = on
+        .pixels()
+        .zip(off.pixels())
+        .map(|(a, b)| a != b && a.0 == [255, 0, 255, 255])
+        .collect();
+    assert!(got.iter().any(|&g| g), "the tile: nothing painted");
+    assert!(
+        spread != at_one,
+        "the tile: the two floors paint alike here"
+    );
+    assert_eq!(
+        spread.iter().zip(&got).filter(|(a, b)| a != b).count(),
+        0,
+        "the tile: the device against the CPU at the texels' spread"
+    );
+}
