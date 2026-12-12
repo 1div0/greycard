@@ -215,6 +215,8 @@ fn check_fujifilm(
     for (key, name) in [
         ("Exif.Fujifilm.HighlightTone", "Highlight Tone"),
         ("Exif.Fujifilm.ShadowTone", "Shadow Tone"),
+        ("Exif.Fujifilm.ColorChromeEffect", "Color Chrome Effect"),
+        ("Exif.Fujifilm.ColorChromeFXBlue", "Color Chrome FX Blue"),
     ] {
         let moved = kv.get(key).is_some_and(|v| v != "0");
         c.eq(
@@ -223,6 +225,13 @@ fn check_fujifilm(
             moved.then(|| expect(Some(true)).unwrap()),
         );
     }
+    let color_moved = kt.contains_key("Exif.Fujifilm.FilmMode")
+        && kv.get("Exif.Fujifilm.Color").is_some_and(|v| v != "0");
+    c.eq(
+        "Color",
+        find(style, "Color"),
+        color_moved.then(|| expect(Some(true)).unwrap()),
+    );
 }
 
 /// exiv2's name for a value it has no name for: the number in

@@ -27,9 +27,8 @@
 //! as on, marked `known: false`, so a frame is never called fixed on a
 //! guess. What the reader does not see yet: the per-style tweaks that
 //! change the rendering without adapting to the scene, Canon's
-//! Contrast, Saturation and Color tone for the style, Fujifilm's Color
-//! (saturation) beside a film simulation, Color Chrome Effect, Color
-//! Chrome FX Blue and Clarity, a Nikon Picture Control's fixed
+//! Contrast, Saturation and Color tone for the style, Fujifilm's
+//! Clarity, a Nikon Picture Control's fixed
 //! sharpening, contrast, brightness, saturation and hue steps, Sony's
 //! contrast, saturation, sharpness and Creative Look fade, shadows and
 //! highlights, a Panasonic Photo Style's contrast, saturation and
@@ -1218,6 +1217,8 @@ fn canon_from_note(note: &impl TiffReader) -> CameraStyle {
 
 const FUJI_SHADOW_TONE: u16 = 0x1040;
 const FUJI_HIGHLIGHT_TONE: u16 = 0x1041;
+const FUJI_COLOR_CHROME_EFFECT: u16 = 0x1048;
+const FUJI_COLOR_CHROME_FX_BLUE: u16 = 0x104e;
 const FUJI_COLOR: u16 = 0x1003;
 const FUJI_FILM_MODE: u16 = 0x1401;
 const FUJI_DYNAMIC_RANGE_SETTING: u16 = 0x1402;
@@ -1704,6 +1705,7 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
     };
     let get = |tag: u16| ifd.get_entry(tag).and_then(|e| int_first(&e.value));
 
+    let is_color_sim = get(FUJI_FILM_MODE).is_some();
     if let Some(code) = get(FUJI_FILM_MODE) {
         match fujifilm_film_name(code) {
             Some(name) => {
@@ -1766,8 +1768,8 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
         });
     }
 
-    // Signed, in steps of 16; nonzero is a tone tweak on top of the
-    // simulation.
+    // Signed, in steps of 16 (or 8 on half-step bodies); nonzero is a
+    // tone tweak on top of the simulation.
     let tone = |tag| {
         ifd.get_entry(tag)
             .and_then(|e| i32_at(&e.value, 0))
@@ -1778,6 +1780,25 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
     }
     if tone(FUJI_SHADOW_TONE).is_some() {
         style.adaptive.push(Adaptive::known("Shadow Tone", true));
+    }
+
+    // Color (0x1003) names the monochrome simulation when FilmMode is
+    // absent, and saturation (0 normal, nonzero tweaked) when FilmMode
+    // is present. Color Chrome Effect (0x1048) and Color Chrome FX Blue
+    // (0x104e) are 0 Off, 32 Weak, 64 Strong (absent on older bodies);
+    // any nonzero value alters the simulation's colors.
+    if is_color_sim && get(FUJI_COLOR).is_some_and(|v| v != 0) {
+        style.adaptive.push(Adaptive::known("Color", true));
+    }
+    if get(FUJI_COLOR_CHROME_EFFECT).is_some_and(|v| v != 0) {
+        style
+            .adaptive
+            .push(Adaptive::known("Color Chrome Effect", true));
+    }
+    if get(FUJI_COLOR_CHROME_FX_BLUE).is_some_and(|v| v != 0) {
+        style
+            .adaptive
+            .push(Adaptive::known("Color Chrome FX Blue", true));
     }
 
     Ok(style)
@@ -3612,6 +3633,68 @@ pub(crate) mod tests {
             ]
         );
         assert!(!s.is_fixed());
+    }
+
+    #[test]
+    fn fujifilm_color_and_chrome_effects_mark_not_fixed() {
+        // Color = 0, Color Chrome Effect = 0, Color Chrome FX Blue = 0
+        // (or absent on older bodies) leave a color simulation fixed.
+        let neutral = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0),
+            slong(FUJI_COLOR_CHROME_EFFECT, 0),
+            slong(FUJI_COLOR_CHROME_FX_BLUE, 0),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+        ]);
+        assert!(neutral.is_fixed());
+        assert_eq!(neutral.group_key().as_deref(), Some("Fujifilm Astia"));
+
+        // Nonzero Color on a color simulation (verified across X-Pro1,
+        // X-Pro2, and X-H2: +1, +2, +3, -3) marks it not fixed while
+        // keeping its group key.
+        for code in [0x80, 0x100, 0xc0, 0x400] {
+            let s = fuji(&[
+                short(FUJI_FILM_MODE, 0x120),
+                short(FUJI_COLOR, code),
+                short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+            ]);
+            assert!(!s.is_fixed(), "color={code:#x}");
+            assert_eq!(s.group_key().as_deref(), Some("Fujifilm Astia"));
+            assert!(s.adaptive.contains(&Adaptive::known("Color", true)));
+        }
+
+        // Color Chrome Effect (Weak=32, Strong=64, or unknown nonzero)
+        // and Color Chrome FX Blue mark not fixed while keeping the group.
+        for (tag, name) in [
+            (FUJI_COLOR_CHROME_EFFECT, "Color Chrome Effect"),
+            (FUJI_COLOR_CHROME_FX_BLUE, "Color Chrome FX Blue"),
+        ] {
+            for val in [32, 64, 96] {
+                let s = fuji(&[
+                    short(FUJI_FILM_MODE, 0xb00),
+                    slong(tag, val),
+                    short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+                ]);
+                assert!(!s.is_fixed(), "{name}={val}");
+                assert_eq!(s.group_key().as_deref(), Some("Fujifilm Reala Ace"));
+                assert!(s.adaptive.contains(&Adaptive::known(name, true)));
+            }
+        }
+
+        // D-Range Priority frames with Color or Color Chrome on are not
+        // fixed either, keeping their D-Range Priority group key.
+        let drp = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0x100),
+            slong(FUJI_COLOR_CHROME_EFFECT, 32),
+            short(FUJI_D_RANGE_PRIORITY, 1),
+            short(FUJI_D_RANGE_PRIORITY_FIXED, 1),
+        ]);
+        assert!(!drp.is_fixed());
+        assert_eq!(
+            drp.group_key().as_deref(),
+            Some("Fujifilm Astia D-Range Priority Weak")
+        );
     }
 
     #[test]

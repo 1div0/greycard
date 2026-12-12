@@ -125,7 +125,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// [`MIGRATIONS`] holds those, and a library they reach is brought up
 /// in place, its rows marked for the next pass to fill. A newer one
 /// is refused.
-pub const SCHEMA_VERSION: i32 = 29;
+pub const SCHEMA_VERSION: i32 = 30;
 
 /// `taken_at`'s expression, one text for [`SCHEMA`] and the step from
 /// schema 11 both: `taken` moved by `shift` seconds, worked out by
@@ -273,7 +273,11 @@ macro_rules! taken_at {
 /// its folder reads the head of each file nothing of ours rates or
 /// names, once, as schema 23's step did for the stars; the step marks
 /// the rows of raws Lightroom never writes into (none but a DNG) read
-/// for none, where their stars are read already.
+/// for none, where their stars are read already. Schema 30 adds nothing:
+/// the reader now treats nonzero Fujifilm Color (on color simulations),
+/// Color Chrome Effect, and Color Chrome FX Blue as not fixed, so every
+/// `.raf` row with `style_fixed = 1` has `style_read` zeroed and the
+/// next pass over its folder re-reads its maker note.
 const MIGRATIONS: &[(i32, &str)] = &[
     (
         2,
@@ -430,6 +434,13 @@ const MIGRATIONS: &[(i32, &str)] = &[
              AND NOT (lower(name) LIKE '%.jpg' OR lower(name) LIKE '%.jpeg'
                  OR lower(name) LIKE '%.tif' OR lower(name) LIKE '%.tiff'
                  OR lower(name) LIKE '%.dng');",
+    ),
+    // Fujifilm frames with nonzero Color (on color simulations), Color
+    // Chrome Effect, or Color Chrome FX Blue are now marked not fixed;
+    // re-read the maker note on fixed RAF rows without touching lift.
+    (
+        29,
+        "UPDATE files SET style_read = 0 WHERE lower(name) LIKE '%.raf' AND style_fixed = 1;",
     ),
 ];
 
