@@ -1058,12 +1058,10 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
 - [ ] The sharpen's corner radius offset. Waits on a per-lens notion (§21)
 - [ ] Segment highlights' rebuild modes. Waits on a frame that shows the
       need (§13o)
-- [ ] Nikon High Efficiency, after the build feature (§266): Adobe
-      DNG Converter's decode of the eleven frames against ours, which
-      settles the curve above 1000 DN and the 3% magenta midtones;
-      the report on dnglab/dnglab#835; the decoder read against the
-      standard (§176); HE* from a Z8 or Z9. Waits on a Windows or Mac
-      machine for the converter
+- [ ] Nikon High Efficiency, after the stream's own curve (§867):
+      Adobe DNG Converter's decode of our frames against ours, as a
+      check of our own; HE* from a Z8 or Z9. Waits on a Windows or
+      Mac machine for the converter
 - [ ] Nikon High Efficiency in the published builds: the JPEG XS
       patent pool charges per copy and exempts nothing (§176); the
       macOS system decoder is the one way around it, and a slim one:

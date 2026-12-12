@@ -5894,7 +5894,8 @@ mod tests {
         assert_eq!(mosaic, MosaicRead::Mosaic(crate::raw::Mosaic::Bayer));
     }
 
-    /// A body the decoder's table lacks is told by its make and model,
+    /// A body the decoder's table lacks (a made-up one, so that no new
+    /// camera file upstream makes it known) is told by its make and model,
     /// which the directories hold: its row comes from them, its mosaic
     /// unknown, and its samples are never read; its preview still comes
     /// from its directories and strip. Its decode fails as unsupported,
@@ -5902,13 +5903,13 @@ mod tests {
     #[test]
     fn an_unknown_hasselblad_is_indexed_without_its_samples() {
         let dir = Scratch::new("3fr-unknown");
-        let bytes = tfr_like_of("Hasselblad X2D II 100C", (80, 60), 1);
+        let bytes = tfr_like_of("Hasselblad X9D 400C", (80, 60), 1);
         let path = dir.0.join("B.3FR");
         std::fs::write(&path, &bytes).unwrap();
         let len = bytes.len() as u64;
         let ((probe, mosaic, ..), read) = index_read_counted(&path).unwrap();
         assert_eq!(probe.make, "Hasselblad");
-        assert!(probe.model.contains("X2D II 100C"), "{}", probe.model);
+        assert!(probe.model.contains("X9D 400C"), "{}", probe.model);
         assert_eq!(probe.lens_model.as_deref(), Some("XCD 75P"));
         assert_eq!(mosaic, MosaicRead::Unknown);
         assert!(read < len / 2, "{read} of {len}");
@@ -5918,7 +5919,7 @@ mod tests {
         let Err(Error::Unsupported(why)) = RawlerDecoder.decode_bytes(&bytes) else {
             panic!("an unknown body decodes");
         };
-        assert_eq!(why, "Hasselblad X2D II 100C: Unknown camera");
+        assert_eq!(why, "Hasselblad X9D 400C: Unknown camera");
     }
 
     /// An error names the camera by its make and model, the make once

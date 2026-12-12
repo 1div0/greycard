@@ -878,3 +878,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§864. The macOS code linted from Linux](notes/864-the-macos-code-linted-from-linux.md) (2026-12-11)
 - [§865. The frame's turn in the frame menu](notes/865-the-frames-turn-in-the-frame-menu.md) (2026-12-11)
 - [§866. The workspace's own crates cached by sccache](notes/866-the-workspaces-crates-cached-by-sccache.md) (2026-12-11)
+- [§867. Nikon High Efficiency by the stream's own curve](notes/867-nikon-high-efficiency-by-the-streams-own-curve.md) (2026-12-12)

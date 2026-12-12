@@ -99,28 +99,24 @@ winresource = "0.1"
 # (greycard-ui's `i18n::face`).
 slint = { version = "1.19", features = ["unstable-wgpu-30", "unstable-winit-030", "renderer-femtovg-wgpu", "unstable-fontique-012"] }
 
-# The pinned branch, pin-next, is upstream main at e3f7cded (which has
-# dnglab/dnglab#896, Deflate compressed floating point DNGs, and
-# dnglab/dnglab#925, a Panasonic v4 window read within its block) and
-# seven things on top:
+# The pinned branch, nikon-he-exact-pin, is upstream main at 33499b00
+# (which now has the Deflate floating point DNGs, the Panasonic v4
+# window, the Sony ILX-LR1, and an SRW's embedded preview) and five
+# things on top:
 # dnglab/dnglab#929, lenses sharing an id told apart by the EXIF
 # LensSpecification;
 # dnglab/dnglab#937, the Canon EOS R8 Mark II;
-# the Sony ILX-LR1;
 # dnglab/dnglab#1021, a Sony lens id read at the model's offset on the
 # ILCE-7M5 and ILCE-7RM6;
-# an SRW's embedded preview and thumbnail;
 # dnglab/dnglab#621, GoPro GPR's VC-5 compression; and
-# dnglab/dnglab#835, Nikon High Efficiency decoding, behind a `jpegxs`
-# feature that is off unless greycard's `nikon-he` turns it on, with our
-# refit of #835's curve, which continues it below black instead of
-# flooring it at 1050 and lowers its offset to 1018. The offset was
-# measured against the camera's own JPEG between about 45 and 1000 DN
-# above black, and it moves every value above the toe down 32 DN. The
-# patch comes out when a release has both. fuzz/Cargo.toml carries a
-# copy of this line, its workspace being its own; change both.
+# dnglab/dnglab#1023, Nikon High Efficiency decoding, behind a `jpegxs`
+# feature that is off unless greycard's `nikon-he` turns it on. It
+# reads the transfer curve from the stream, where #835 and our refit
+# of it guessed one (§867). The patch comes out when a release has
+# all five. fuzz/Cargo.toml carries a copy of this line, its
+# workspace being its own; change both.
 [patch.crates-io]
-rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "c2832e9b8b4e4f635dc15cf3f09e7334aa2771ae" }
+rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "227dbe575328bcd6dcca7990e2c38657b869734d" }
 # Slint's femtovg renderer, drawing glyph runs from whole pixels (271).
 # slint pins it =1.19.0: past that this stops applying; text_pixel_grid fails.
 i-slint-renderer-femtovg = { path = "vendor/i-slint-renderer-femtovg" }

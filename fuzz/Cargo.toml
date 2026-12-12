@@ -27,7 +27,7 @@ greycard-library = { path = "../crates/greycard-library" }
 # root of the workspace it is in, and this is its own. Kept in step
 # with the root Cargo.toml's, which has the reason.
 [patch.crates-io]
-rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "c2832e9b8b4e4f635dc15cf3f09e7334aa2771ae" }
+rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "227dbe575328bcd6dcca7990e2c38657b869734d" }
 
 [workspace]
 members = ["."]
