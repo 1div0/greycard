@@ -1958,6 +1958,10 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             if exporting(&st, &set) {
                 let line = crate::panel::export_queue::progress_line(&st, &set, index, &name);
                 let (at, total) = crate::panel::export_queue::position(&st, &set, index);
+                if let Some(id) = st.work.jobs.of_set(&set) {
+                    st.work.jobs.progress(id, index, line.clone());
+                    st.work.jobs.show(app);
+                }
                 app.set_export_line(line.into());
                 app.set_export_fraction(share(at, total));
             }
@@ -1982,6 +1986,24 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             }
             let ran = !matches!(done, queue::Done::Canceled);
             let failed = matches!(done, queue::Done::Failed { .. });
+            // Its row on the jobs list: a frame further, the line as
+            // the frame's start said it.
+            if ran {
+                let mut st = state.borrow_mut();
+                if let Some(id) = st.work.jobs.of_set(&set) {
+                    if failed {
+                        st.work.jobs.mark_failed(id);
+                    }
+                    let line = st
+                        .work
+                        .jobs
+                        .get(id)
+                        .map(|j| j.line.clone())
+                        .unwrap_or_default();
+                    st.work.jobs.progress(id, index + 1, line);
+                    st.work.jobs.show(app);
+                }
+            }
             // Its state no longer held for it: recorded below, or not
             // to be.
             state
@@ -2092,6 +2114,10 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 if !queued {
                     ended(&mut st, app, &line, noted || !plain(&tally));
                 }
+            }
+            if let Some(id) = st.work.jobs.of_set(&set) {
+                st.work.jobs.finish(id, set.is_canceled(), line.clone());
+                st.work.jobs.show(app);
             }
             // The queue's entry: what is left of it kept, and the next
             // begun unless the set was stopped.
@@ -2703,6 +2729,12 @@ fn start_set_beside(
     app.set_export_running(true);
     app.set_export_stopping(false);
     st.work.exporting = Some(set.clone());
+    st.work.jobs.start(
+        crate::jobs::export_name(&set),
+        frames.len(),
+        crate::jobs::Of::Export(set.clone()),
+    );
+    st.work.jobs.show(app);
     st.work.export_held.extend(
         frames
             .iter()
@@ -3124,7 +3156,8 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 crate::panel::export_queue::stop_look(&mut state.borrow_mut(), &app);
                 return;
             }
-            if let Some(set) = &state.borrow().work.exporting
+            let mut st = state.borrow_mut();
+            if let Some(set) = st.work.exporting.clone()
                 && !set.is_canceled()
             {
                 set.cancel();
@@ -3132,6 +3165,48 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 // hand finishes.
                 app.set_export_stopping(true);
                 app.set_export_line(tr!("stopping the export after the frame in hand...").into());
+                if let Some(id) = st.work.jobs.of_set(&set) {
+                    st.work.jobs.stopping(id);
+                    st.work.jobs.show(&app);
+                }
+            }
+        });
+    }
+    // A job's row: its Stop is the work's own Stop.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_job_stopped(move |id| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let ours = {
+                let st = state.borrow();
+                st.work
+                    .exporting
+                    .as_ref()
+                    .is_some_and(|set| st.work.jobs.of_set(set) == Some(id))
+            };
+            if ours {
+                app.invoke_export_stop();
+                return;
+            }
+            let kind = state.borrow().work.jobs.kind(id);
+            match kind {
+                Some(crate::jobs::Kind::Import) => app.invoke_import_stop(),
+                Some(crate::jobs::Kind::Match) => app.invoke_match_cancel(),
+                Some(crate::jobs::Kind::Archive) => app.invoke_archive_cancel(),
+                _ => {}
+            }
+        });
+    }
+    // A failed job's ×: off the list, which keeps failures until then.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_job_dismissed(move |id| {
+            if let Some(app) = app_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                st.work.jobs.dismiss(id);
+                st.work.jobs.show(&app);
             }
         });
     }

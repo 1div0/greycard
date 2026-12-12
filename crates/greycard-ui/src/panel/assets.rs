@@ -2122,7 +2122,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             }
             match (fetch, yes) {
                 (Fetch::Model(model) | Fetch::Edge(model), true) => {
-                    crate::panel::models::sheet_fetch(&mut st, model);
+                    crate::panel::models::sheet_fetch(&mut st, &app, model);
                 }
                 (Fetch::Every, yes) => crate::panel::models::answered(&mut st, &app, yes),
                 (Fetch::Edge(_), false) => {

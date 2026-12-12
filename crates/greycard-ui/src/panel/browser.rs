@@ -2593,6 +2593,10 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 // Their own types, which follow what they keep or let
                 // a path that no longer matches go.
                 exporting: _,
+                // Names and lines in words: a root's key is its path
+                // as the pass was asked for, which a move does not
+                // change.
+                jobs: _,
                 export_held: _,
                 export_gathered: _,
                 export_one_line: _,
@@ -2657,6 +2661,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 index_ids: _,
                 index_passed: _,
                 index_generation: _,
+                index_of: _,
                 index_progress: _,
                 index_error: _,
                 index_failed: _,

@@ -152,6 +152,8 @@ run, with the count of frames done and the group under it; while a
 group's look is fitted, the bar holds and the words count the frames
 held out. **Stop** ends the run after the frame in hand, or after the
 group whose look is being fitted; the groups already done are kept.
+The run is also a job on the jobs list at the right of the top bar,
+with the same bar and words; the square on its row is the same Stop.
 
 ### Reading the result
 

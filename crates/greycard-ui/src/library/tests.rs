@@ -3614,6 +3614,32 @@ fn a_facet_row_keeps_the_most_held_when_the_cut_is_a_tie() {
     assert_eq!(chips[0].text, "Harbor");
 }
 
+/// The open folder's pass dropped before its end (the list now the
+/// index's rows) takes its row off the jobs list rather than leave it
+/// turning; a new folder's pass is a row of its own, by its name.
+#[test]
+fn a_dropped_folder_pass_leaves_the_jobs_list() {
+    let dir = crate::testing::scratch_dir("dropped-folder-pass");
+    let app = crate::testing::window(0);
+    let (state, _worker) = crate::testing::state_for(&app, Vec::new());
+    let indexer = Indexer::start(dir.join("library.sqlite"), |_| {}).expect("the indexer starts");
+    let mut st = state.borrow_mut();
+    st.views.index = Some(indexer);
+    st.views.index_of = "Shoot".into();
+    crate::jobs::index_folder_progress(&mut st, &app, 2, 10);
+    assert_eq!(app.get_jobs().row_count(), 1);
+    assert_eq!(
+        app.get_jobs().row_data(0).expect("a row").name,
+        "Index Shoot"
+    );
+    drop_folder_pass(&mut st);
+    assert_eq!(app.get_jobs().row_count(), 0, "no row left turning");
+    assert!(!app.get_jobs_any());
+    st.views.index = None;
+    drop(st);
+    crate::testing::remove_dir_retry(&dir);
+}
+
 /// The timer's tick goes behind the launch pass, and is skipped for
 /// a root whose whole pass is still waiting or stopped partway:
 /// the launch's, or the last tick's.

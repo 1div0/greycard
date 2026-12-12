@@ -30,6 +30,7 @@ mod finder;
 mod gpu_errors;
 mod gpu_lost;
 mod headless;
+mod jobs;
 mod keys;
 #[cfg(target_os = "macos")]
 mod layer_space;
@@ -431,7 +432,8 @@ struct Cli {
     /// rawtherapee-written (the same, written as its Write button
     /// writes it: point it at a scratch folder), sort (the grid's
     /// Sort menu, open; with --grid), keys (the keys sheet, as ?
-    /// opens it), help (the Help menu, open), zoom (the Fit
+    /// opens it), help (the Help menu, open), jobs (the jobs list,
+    /// open over a sample of jobs), zoom (the Fit
     /// button's menu of zooms, open), or wb-presets (the white
     /// balance's presets, open off Auto)
     #[arg(long, value_name = "NAME", value_parser = capture::Shown::sheet, conflicts_with = "tool")]
@@ -909,6 +911,7 @@ impl State {
                 sync: sync::Sync::default(),
                 saves: Default::default(),
                 unsaved: Default::default(),
+                jobs: Default::default(),
             },
             culling: owners::Culling {
                 cull: None,
@@ -963,6 +966,7 @@ impl State {
                 index_ids: vec![None; count],
                 index_passed: vec![true; count],
                 index_generation: 0,
+                index_of: String::new(),
                 index_progress: None,
                 index_path: None,
                 index_error: None,

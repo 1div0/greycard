@@ -3324,9 +3324,9 @@ pub(crate) fn index_open_folder(st: &mut State, ids: Option<Vec<Option<i64>>>) {
             refresh_ids(st);
         }
     }
-    let Some(indexer) = &st.views.index else {
+    if st.views.index.is_none() {
         return;
-    };
+    }
     // The all-roots view's list came from the index: the launch pass
     // and the watcher keep its rows, and a pass over every folder
     // under every root for it would be the launch pass again. A folder
@@ -3336,20 +3336,28 @@ pub(crate) fn index_open_folder(st: &mut State, ids: Option<Vec<Option<i64>>>) {
         drop_folder_pass(st);
         return;
     }
+    crate::jobs::index_folder_dropped(st);
     st.views.index_generation += 1;
     st.views.index_progress = Some((0, st.files.len()));
-    indexer.folders(folders_of(&st.files), st.views.index_generation);
+    let folders = folders_of(&st.files);
+    st.views.index_of = crate::jobs::folders_named(&folders);
+    if let Some(indexer) = &st.views.index {
+        indexer.folders(folders, st.views.index_generation);
+    }
 }
 
 /// A folder pass still running for the list before dropped, by the
 /// generation, so it does not report over a list of the index's rows.
 pub(crate) fn drop_folder_pass(st: &mut State) {
-    let Some(indexer) = &st.views.index else {
+    if st.views.index.is_none() {
         return;
-    };
+    }
+    crate::jobs::index_folder_dropped(st);
     st.views.index_generation += 1;
     st.views.index_progress = None;
-    indexer.folders(Vec::new(), st.views.index_generation);
+    if let Some(indexer) = &st.views.index {
+        indexer.folders(Vec::new(), st.views.index_generation);
+    }
 }
 
 /// A file's sidecar was written: its row is brought up to date on
@@ -4018,6 +4026,7 @@ pub(crate) fn told(app: &App, told: Told) {
             error,
         } => {
             let what = if launch { "root" } else { "change" };
+            crate::jobs::index_root_done(&mut state.borrow_mut(), app, &path, error.as_deref());
             // A root's own walk failing is said by the indexer; a folder gone
             // before its change's pass is the usual case.
             match &error {
@@ -4146,6 +4155,7 @@ pub(crate) fn told(app: &App, told: Told) {
                     if generation != st.views.index_generation {
                         return;
                     }
+                    crate::jobs::index_folder_dropped(&mut st);
                     st.views.index_progress = None;
                     st.launch.awaiting_index = false;
                     st.views.index_error = (!slow).then_some(words);
@@ -4157,6 +4167,7 @@ pub(crate) fn told(app: &App, told: Told) {
                 // index moved, so its rows and facets are not read again
                 // (a dead share is skipped at every tick).
                 None => {
+                    crate::jobs::index_root_dropped(&mut state.borrow_mut(), app, &path);
                     crate::roots::background_done(
                         &state,
                         app,
@@ -4190,6 +4201,7 @@ pub(crate) fn told(app: &App, told: Told) {
             tracing::warn!("no library index: {message}");
             let mut st = state.borrow_mut();
             st.views.index = None;
+            crate::jobs::index_all_dropped(&mut st, app);
             // The view of the roots asked for will not come, and a
             // folder opened meanwhile is recorded as any other. A
             // capture waiting on it ends.
@@ -4221,6 +4233,7 @@ pub(crate) fn told(app: &App, told: Told) {
             if generation != state.borrow().views.index_generation {
                 return;
             }
+            crate::jobs::index_folder_progress(&mut state.borrow_mut(), app, done, total);
             state.borrow_mut().views.index_progress = Some((done, total));
             reread(&state, app, false);
         }
@@ -4241,6 +4254,7 @@ pub(crate) fn told(app: &App, told: Told) {
             if generation != state.borrow().views.index_generation {
                 return;
             }
+            crate::jobs::index_folder_done(&mut state.borrow_mut(), app, error.as_deref());
             tracing::info!(
                 "indexed the folder in {seconds:.2} s: {} added, {} moved, {} changed, \
                  {} meta refreshed, {} unchanged ({} styles read), {} missing{}",

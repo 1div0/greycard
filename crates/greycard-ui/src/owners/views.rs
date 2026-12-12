@@ -94,6 +94,9 @@ pub(crate) struct Views {
     /// The folder pass the window last asked for, so a pass over a
     /// folder since left says nothing.
     pub(crate) index_generation: u64,
+    /// What that pass is over, for its job's name: the folder's name,
+    /// or how many folders.
+    pub(crate) index_of: String,
     /// How far that pass is, while it runs.
     pub(crate) index_progress: Option<(usize, usize)>,
     /// Where the indexer opened the library, for the window's own

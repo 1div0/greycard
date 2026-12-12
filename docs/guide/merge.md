@@ -13,7 +13,8 @@ brightest frame and the highlights of the darkest.
 - Select the bracket's frames, two or more, of one camera and one
   size, and choose **Merge to HDR** on the frame menu. The status line
   says each frame as it is read; a 45-megapixel frame takes a few
-  seconds.
+  seconds. Each merge is a job on the jobs list at the right of the
+  top bar, in the order asked; one asked while another runs waits.
 - The merge is a DNG beside the first frame, named after it:
   `IMG_0001-HDR.dng`, or `IMG_0001-HDR-1.dng` when that name is taken.
   When the frames share one folder and you are not in a collection, it

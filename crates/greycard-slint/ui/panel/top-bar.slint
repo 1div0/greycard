@@ -1,11 +1,110 @@
-// Top bar across the window above the strips and body: update indicator
-// (when a newer release is available) and Help menu on the right.
+// Top bar across the window above the strips and body. At its right,
+// in this order: the jobs running (what they are doing in words, then
+// the ring of how far they have got), a newer release while there is
+// one, and the Help menu. The jobs' list opens under the bar on a
+// click.
 
 import { Theme } from "../theme.slint";
+import { JobRow } from "../structs.slint";
 import { PanelButton } from "../kit/button.slint";
-import { StripIcon } from "sidebars.slint";
+import { ScrollPane } from "../kit/scroll.slint";
+import { StripIcon, StripCard } from "sidebars.slint";
+import { Ring, JobLine } from "jobs.slint";
+
+// The jobs' button: what the jobs are doing in two parts, the second
+// quieter, and the ring, red once a job has failed. The ring is last,
+// so in the right-aligned bar it stays where it is as the words change.
+component JobsButton inherits Rectangle {
+    in property <int> running;
+    in property <bool> failed;
+    in property <float> share;
+    in property <string> label;
+    in property <string> label-more;
+    in property <bool> lit;
+    callback clicked();
+    width: row.preferred-width;
+    height: Theme.strip-button;
+    border-radius: Theme.radius-md;
+    background: root.lit ? Theme.selection : (ta.has-hover ? Theme.hover : transparent);
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    // Jobs: the top bar's jobs button, and how many are running
+    accessible-label: @tr("Jobs: {n} running" | "Jobs: {n} running" % root.running);
+    accessible-description: root.label-more == "" ? root.label
+        : root.label == "" ? root.label-more
+        : root.label + " · " + root.label-more;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: Theme.space-2;
+        padding-right: Theme.space-2;
+        spacing: Theme.space-2;
+        if root.label != "": jobs-words := Text {
+            accessible-role: none;
+            text: root.label;
+            font-size: Theme.font-sm;
+            color: root.failed && root.running == 0 ? Theme.warn-red : Theme.text;
+            vertical-alignment: center;
+        }
+        if root.label-more != "": jobs-words-more := Text {
+            accessible-role: none;
+            text: root.label-more;
+            font-size: Theme.font-sm;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        ring := Ring {
+            y: (parent.height - self.height) / 2;
+            share: root.running > 0 ? root.share : 1;
+            ink: root.running > 0 ? Theme.accent : root.failed ? Theme.warn-red : Theme.text-muted;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.dismissed = true;
+            root.clicked();
+        }
+        changed has-hover => { if (!self.has-hover) { root.dismissed = false; } }
+    }
+    property <bool> dismissed: false;
+    StripCard {
+        // The top bar's jobs button's card
+        label: @tr("Jobs");
+        hovered: ta.has-hover;
+        dismissed: root.dismissed;
+        below: true;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
 
 export component TopBar inherits Rectangle {
+    /// The jobs list, its count running, a failure among it, and the
+    /// share of the running work done (-1 for none).
+    in property <[JobRow]> jobs;
+    in property <int> jobs-running;
+    in property <bool> jobs-failed;
+    in property <float> jobs-share;
+    /// What the jobs are doing, in two parts ("Exporting", "+1 · 2
+    /// pending"), and whether there are any: with none, no button.
+    in property <string> jobs-label;
+    in property <string> jobs-label-more;
+    in property <bool> jobs-any;
+    callback job-stopped(int);
+    callback job-dismissed(int);
+    changed jobs-any => {
+        if (!root.jobs-any) {
+            jobs-list.close();
+        }
+    }
+    /// Set by Rust (`--sheet jobs`) to show the list; cleared at once.
+    in-out property <bool> jobs-shown;
+    changed jobs-shown => {
+        if (self.jobs-shown) {
+            self.jobs-shown = false;
+            jobs-list.show();
+        }
+    }
     /// Help menu item chosen: "keys", "guide", or "report".
     callback help-picked(string);
     /// Fired when the Help button is clicked so the window can focus keys.
@@ -49,6 +148,16 @@ export component TopBar inherits Rectangle {
         // Align the rightmost button's center with the right tool strip.
         padding-right: (Theme.sidebar-strip - Theme.strip-button) / 2;
         spacing: Theme.space-1;
+        if root.jobs-any: jobs-button := JobsButton {
+            y: (parent.height - self.height) / 2;
+            running: root.jobs-running;
+            failed: root.jobs-failed;
+            share: root.jobs-share;
+            label: root.jobs-label;
+            label-more: root.jobs-label-more;
+            lit: jobs-list.is-open;
+            clicked => { jobs-list.show(); }
+        }
         if root.update-version != "": Rectangle {
             y: (parent.height - self.height) / 2;
             width: update-button.width;
@@ -89,6 +198,35 @@ export component TopBar inherits Rectangle {
             chosen => {
                 root.help-opened();
                 help-menu.show({ x: 0, y: 0 });
+            }
+        }
+    }
+    // The jobs' list, under the bar's right end.
+    jobs-list := PopupWindow {
+        width: min(360px, root.width - 2 * Theme.space-2);
+        x: root.width - self.width - Theme.space-2;
+        y: root.height + Theme.space-1;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.raised;
+            border-radius: Theme.radius-lg;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding: Theme.space-3;
+                if root.jobs.length > 0: ScrollPane {
+                    height: min(jobs-rows.preferred-height, 360px);
+                    jobs-rows := VerticalLayout {
+                        spacing: Theme.space-3;
+                        for job in root.jobs: JobLine {
+                            job: job;
+                            stopped(id) => { root.job-stopped(id); }
+                            dismissed(id) => { root.job-dismissed(id); }
+                        }
+                    }
+                }
             }
         }
     }

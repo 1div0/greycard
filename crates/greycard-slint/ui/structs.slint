@@ -616,6 +616,23 @@ export struct ProfileRow {
     indented: bool,
 }
 
+/// One job of the jobs list: its name, the line under it, how far it
+/// has got (0 to 1, or -1 when it cannot say), where it stands
+/// ("running", "stopping", "done", "failed", "stopped"), and what its
+/// row offers.
+export struct JobRow {
+    id: int,
+    name: string,
+    line: string,
+    progress: float,
+    phase: string,
+    can-stop: bool,
+    /// Queued behind another and not begun.
+    waiting: bool,
+    /// Ended failed: it stays until its × takes it off.
+    can-dismiss: bool,
+}
+
 /// One set of the export queue as the export sheet lists it: the
 /// preset it was queued under (the format when none), its frames, and
 /// where it goes; `running` while it is the set the queue is on.

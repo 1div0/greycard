@@ -299,6 +299,11 @@ button becomes **Stop export**. Click it or press Esc to finish the
 frame in hand and leave the rest. In every view, a running export also
 shows on one card, with a bar and its count.
 
+Each export is also a job on the jobs list, at the right of the top
+bar: its frames and where they go, how far it has got, and a square
+that stops it as **Stop export** does. An export where a frame did not
+go stays on the list, in red, until its **×** dismisses it.
+
 If an edit uses something this computer has not got, such as a
 Subject mask whose model is not downloaded, the file is still written
 without it, and the status line says so.

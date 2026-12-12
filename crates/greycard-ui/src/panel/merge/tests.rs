@@ -152,6 +152,20 @@ fn a_bracket_is_merged_named_stacked_and_given_its_reference_edit() {
     assert_eq!(app.get_status(), "merged 3 frames into IMG_0-HDR.dng");
     assert!(out.is_file());
     assert!(!with_queue(|q| q.running));
+    // Its row on the jobs list, ended with the same line.
+    let rows: Vec<(String, String, String)> = app
+        .get_jobs()
+        .iter()
+        .map(|r| (r.name.to_string(), r.phase.to_string(), r.line.to_string()))
+        .collect();
+    assert_eq!(
+        rows,
+        [(
+            "Merge 3 frames to HDR".to_string(),
+            "done".to_string(),
+            "Merged 3 frames into IMG_0-HDR.dng".to_string()
+        )]
+    );
 
     // Its edit: the reference's, less the exposure.
     let sidecar = Sidecar::load_as_file(&out)

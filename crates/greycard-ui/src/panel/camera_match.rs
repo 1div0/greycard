@@ -688,6 +688,14 @@ fn start_run(st: &mut State, app: &App) {
     show(st, app);
     app.set_match_progress(tr!("starting...").into());
     app.set_match_fraction(-1.0);
+    // On the jobs list, by thousandths of the run.
+    st.work.jobs.start_work(
+        tr!("Fit this camera's look"),
+        1000,
+        crate::jobs::Kind::Match,
+        true,
+    );
+    st.work.jobs.show(app);
     let app_weak = app.as_weak();
     // Each message is handled on the window's thread, in order.
     let post = move |message: Message| {
@@ -816,6 +824,18 @@ fn heard(st: &mut State, app: &App, generation: u64, message: Message) {
                 .as_ref()
                 .is_some_and(|c| c.load(Ordering::Relaxed));
             if let Some((fraction, words)) = progress_view(stopped, &p) {
+                if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Match) {
+                    let was = st
+                        .work
+                        .jobs
+                        .get(id)
+                        .map_or((0, String::new()), |j| (j.done, j.line.clone()));
+                    let done =
+                        fraction.map_or(was.0, |f| (f.clamp(0.0, 1.0) * 1000.0).round() as usize);
+                    let line = words.clone().unwrap_or(was.1);
+                    st.work.jobs.progress(id, done, line);
+                    st.work.jobs.show(app);
+                }
                 if let Some(fraction) = fraction {
                     app.set_match_fraction(fraction);
                 }
@@ -827,8 +847,19 @@ fn heard(st: &mut State, app: &App, generation: u64, message: Message) {
         Message::Finished { end, complete } => {
             // Whatever is still on its way is of a run that is over.
             st.camera_match.generation += 1;
-            st.camera_match.cancel = None;
+            let stopped = st
+                .camera_match
+                .cancel
+                .take()
+                .is_some_and(|c| c.load(Ordering::Relaxed));
             st.camera_match.done = complete;
+            if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Match) {
+                if !complete && !stopped {
+                    st.work.jobs.mark_failed(id);
+                }
+                st.work.jobs.finish(id, stopped, end.clone());
+                st.work.jobs.show(app);
+            }
             app.set_match_fraction(-1.0);
             app.set_match_progress(end.into());
             show(st, app);
@@ -935,10 +966,14 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let st = state.borrow();
+            let mut st = state.borrow_mut();
             if let Some(cancel) = &st.camera_match.cancel {
                 cancel.store(true, Ordering::Relaxed);
                 app.set_match_progress(stopping_words(st.camera_match.fitting).into());
+                if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Match) {
+                    st.work.jobs.stopping(id);
+                    st.work.jobs.show(&app);
+                }
             }
         });
     }
@@ -1122,6 +1157,64 @@ mod tests {
         heard(&mut st, &app, 7, fit(7));
         assert_eq!(app.get_match_progress(), "Stopped. 1 written.");
         assert!(st.camera_match.cancel.is_none());
+    }
+
+    /// A run is a row on the jobs list: it moves with the sheet's bar
+    /// and words, its Stop is the sheet's, and it ends stopped, failed
+    /// when it ended short without a stop, or done.
+    #[test]
+    fn a_run_is_a_row_on_the_jobs_list() {
+        use slint::Model as _;
+        let app = crate::testing::window(0);
+        let (state, _worker) = crate::testing::state_for(&app, Vec::new());
+        let row = || app.get_jobs().row_data(0).expect("the run's row");
+        for (complete, stop, phase) in [
+            (true, false, "done"),
+            (false, true, "stopped"),
+            (false, false, "failed"),
+        ] {
+            let mut st = state.borrow_mut();
+            st.work.jobs = Default::default();
+            let cancel = Arc::new(AtomicBool::new(false));
+            st.camera_match.cancel = Some(cancel.clone());
+            st.camera_match.generation = 7;
+            st.work.jobs.start_work(
+                "Fit this camera's look".into(),
+                1000,
+                crate::jobs::Kind::Match,
+                true,
+            );
+            heard(
+                &mut st,
+                &app,
+                7,
+                Message::Progress(Progress::Frame {
+                    group: "g".into(),
+                    index: 5,
+                    of: 10,
+                    done: 5,
+                    total: 10,
+                }),
+            );
+            assert_eq!(row().progress, 0.5);
+            assert_eq!(row().line, app.get_match_progress());
+            drop(st);
+            if stop {
+                app.invoke_match_cancel();
+                assert_eq!(row().phase, "stopping");
+            }
+            heard(
+                &mut state.borrow_mut(),
+                &app,
+                7,
+                Message::Finished {
+                    end: "the end".into(),
+                    complete,
+                },
+            );
+            assert_eq!(row().phase, phase);
+            assert_eq!(row().line, "The end");
+        }
     }
 
     /// A run that goes to its end leaves Fit off, Close the sheet's

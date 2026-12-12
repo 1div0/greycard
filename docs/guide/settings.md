@@ -359,7 +359,9 @@ generative remove is skipped; of the Subject model's two copies, only
 the one this computer uses comes. Where the AI features are off until
 ONNX Runtime for the CPU is downloaded, Download all takes it first.
 If one download fails, its line says why and the rest go on. Each
-model's full license is written beside it in the store. A download
+download is also a job on the jobs list at the right of the top bar
+from the moment it is asked for, by percent once it starts coming.
+Each model's full license is written beside it in the store. A download
 cannot be stopped once it has started. On a Mac, Download all also
 prepares Core ML for Sky and the denoiser, so their first use is as
 quick as the next, and brings the Depth model's Core ML file.

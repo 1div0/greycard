@@ -5781,3 +5781,151 @@ fn an_unread_frame_exports_the_words_inside_its_file() {
     );
     crate::testing::remove_scratch(state, &dir);
 }
+
+/// An export is a job on the jobs list: its row moves a frame at a
+/// time with the card's words, and its Stop is the export's own Stop.
+/// A frame the Stop passed over leaves the bar where it was, and the
+/// stopped job goes from the list by itself.
+#[test]
+fn an_export_is_a_job_whose_stop_is_the_exports() {
+    let app = crate::testing::window(3);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
+    let (set, dir) = export_three(&app, &state, "export-job");
+    let row = || app.get_jobs().row_data(0).expect("a row");
+    assert_eq!(app.get_jobs().row_count(), 1);
+    assert!(
+        row().name.starts_with("Export 3 frames to "),
+        "{}",
+        row().name
+    );
+    assert_eq!(app.get_jobs_label(), "Exporting");
+    assert_eq!(row().progress, 0.0);
+    assert!(row().can_stop);
+    frame_started(&app, &set, 0);
+    frame_back(&app, &state, &set, 0, written(0));
+    frame_started(&app, &set, 1);
+    assert_eq!(row().line, "Exporting 2 of 3: IMG_0001.CR3");
+    assert!((row().progress - 1.0 / 3.0).abs() < 1e-6);
+    app.invoke_job_stopped(row().id);
+    assert!(set.is_canceled(), "the export's own Stop");
+    assert!(app.get_export_stopping());
+    assert_eq!(row().phase, "stopping");
+    assert!(!row().can_stop, "no second press");
+    frame_back(&app, &state, &set, 1, written(1));
+    frame_back(&app, &state, &set, 2, queue::Done::Canceled);
+    assert!((row().progress - 2.0 / 3.0).abs() < 1e-6, "the bar stays");
+    let tally = queue::Tally {
+        exported: 2,
+        canceled: 1,
+        ..queue::Tally::default()
+    };
+    deliver(
+        &app,
+        Outcome::SetDone {
+            set: set.clone(),
+            tally,
+        },
+    );
+    assert_eq!(row().phase, "stopped");
+    assert!(
+        row().line.starts_with("Export stopped: 2 of 3"),
+        "{}",
+        row().line
+    );
+    assert!(!app.get_jobs_failed(), "a stop is no failure");
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A frame that failed makes the export's job a failure: red, with no
+/// Stop, staying on the list until its × dismisses it.
+#[test]
+fn a_failed_frame_makes_the_export_job_fail_until_dismissed() {
+    let app = crate::testing::window(3);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
+    let (set, dir) = export_three(&app, &state, "export-job-failed");
+    for i in 0..3 {
+        frame_started(&app, &set, i);
+        let done = if i == 1 {
+            queue::Done::Failed {
+                message: "disk full".into(),
+            }
+        } else {
+            written(i)
+        };
+        frame_back(&app, &state, &set, i, done);
+    }
+    let tally = queue::Tally {
+        exported: 2,
+        failed: vec![("IMG_0001.CR3".into(), "disk full".into())],
+        ..queue::Tally::default()
+    };
+    deliver(
+        &app,
+        Outcome::SetDone {
+            set: set.clone(),
+            tally,
+        },
+    );
+    let row = app.get_jobs().row_data(0).expect("a row");
+    assert_eq!(row.phase, "failed");
+    assert!(row.can_dismiss && !row.can_stop);
+    assert!(app.get_jobs_failed());
+    assert_eq!(app.get_jobs_label(), "1 failed");
+    i_slint_backend_testing::mock_elapsed_time(crate::jobs::LINGER * 2);
+    state.borrow_mut().work.jobs.show(&app);
+    assert_eq!(app.get_jobs().row_count(), 1, "it stays");
+    app.invoke_job_dismissed(row.id);
+    assert_eq!(app.get_jobs().row_count(), 0);
+    assert!(!app.get_jobs_any());
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// Another kind of work's row reaches its own Stop: an import's, camera
+/// match's and an archive copy's; work that runs to its end (a catalog's
+/// write) has none, and its row stops nothing.
+#[test]
+fn a_rows_stop_is_its_works_own_and_a_catalog_has_none() {
+    use crate::jobs::Kind;
+    let app = crate::testing::window(0);
+    let (state, _worker) = crate::testing::state_for(&app, Vec::new());
+    let stops = Rc::new(std::cell::RefCell::new(Vec::new()));
+    for (what, kind) in [
+        ("import", Kind::Import),
+        ("match", Kind::Match),
+        ("archive", Kind::Archive),
+    ] {
+        let stops = stops.clone();
+        let heard = move || stops.borrow_mut().push(what);
+        match kind {
+            Kind::Import => app.on_import_stop(heard),
+            Kind::Match => app.on_match_cancel(heard),
+            _ => app.on_archive_cancel(heard),
+        }
+    }
+    let ids: Vec<i32> = {
+        let mut st = state.borrow_mut();
+        let ids = [Kind::Import, Kind::Match, Kind::Archive]
+            .into_iter()
+            .map(|k| st.work.jobs.start_work("work".into(), 10, k, true))
+            .collect();
+        st.work.jobs.show(&app);
+        ids
+    };
+    for id in &ids {
+        app.invoke_job_stopped(*id);
+    }
+    assert_eq!(*stops.borrow(), ["import", "match", "archive"]);
+    let catalog = {
+        let mut st = state.borrow_mut();
+        let id = st
+            .work
+            .jobs
+            .start_work("Catalog".into(), 1000, Kind::Lightroom, false);
+        st.work.jobs.show(&app);
+        id
+    };
+    let row = app.get_jobs().row_data(3).expect("the catalog's row");
+    assert!(!row.can_stop);
+    app.invoke_job_stopped(catalog);
+    assert_eq!(stops.borrow().len(), 3, "nothing to stop");
+}

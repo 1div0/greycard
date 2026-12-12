@@ -60,7 +60,9 @@ Each file is read back and checked after it is copied. Back up never
 writes over or deletes a picture on the archive.
 
 The copy runs in the background, with a bar and **Cancel** at the
-foot of the window. **Cancel** stops after the frame in hand. A slow
+foot of the window, and as a job on the jobs list at the right of the
+top bar. **Cancel**, or the square on its row, stops after the frame
+in hand. A slow
 link only slows it; if the archive stops answering for half a minute,
 the copy stops after its current frame and the status line says so.
 Run **Back up** again

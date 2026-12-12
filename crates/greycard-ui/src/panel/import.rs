@@ -687,6 +687,14 @@ pub(crate) fn start(st: &mut State, app: &App) {
     app.set_import_open(false);
     app.set_import_running(true);
     app.set_import_stopping(false);
+    // On the jobs list, a frame at a time.
+    st.work.jobs.start_work(
+        tr!("Import {n} frame" | "Import {n} frames" % scan.items.len()),
+        scan.items.len(),
+        crate::jobs::Kind::Import,
+        true,
+    );
+    st.work.jobs.show(app);
     say(
         app,
         tr!("importing {n} frame..." | "importing {n} frames..." % scan.items.len()),
@@ -702,6 +710,10 @@ pub(crate) fn start(st: &mut State, app: &App) {
                     s.borrow().as_ref().is_some_and(|state| {
                         let mut st = state.borrow_mut();
                         st.import.in_hand = name;
+                        if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Import) {
+                            st.work.jobs.progress(id, i, line.clone());
+                            st.work.jobs.show(&app);
+                        }
                         st.import.closing
                     })
                 });
@@ -768,6 +780,16 @@ pub(crate) fn finished(
     pass_landed(&state.borrow(), landed);
     // After the open, whose own words would stand over these.
     say(app, line.clone());
+    {
+        let mut st = state.borrow_mut();
+        if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Import) {
+            if report.error.is_some() || report.unreadable > 0 {
+                st.work.jobs.mark_failed(id);
+            }
+            st.work.jobs.finish(id, report.canceled, line.clone());
+            st.work.jobs.show(app);
+        }
+    }
     // The grid's pane (or its header, the pane put away) says it for
     // a while and then lets it go; the status plate keeps it until the
     // next words.
@@ -972,10 +994,15 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
         let weak = app.as_weak();
         app.on_import_stop(move || {
             let app = weak.unwrap();
-            if let Some(job) = &state.borrow().import.job {
+            let mut st = state.borrow_mut();
+            if let Some(job) = &st.import.job {
                 job.cancel();
                 app.set_import_stopping(true);
                 say(&app, tr!("stopping the import after the frame in hand..."));
+                if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Import) {
+                    st.work.jobs.stopping(id);
+                    st.work.jobs.show(&app);
+                }
             }
         });
     }
@@ -1558,6 +1585,13 @@ mod tests {
         );
         assert_eq!(app.get_import_count(), 2, "only the frames it reached");
         assert_eq!(app.get_import_note(), "1 folder could not be read");
+        // The import's row on the jobs list, as `start` begins it.
+        state.borrow_mut().work.jobs.start_work(
+            "Import 2 frames".into(),
+            2,
+            crate::jobs::Kind::Import,
+            true,
+        );
         finished(&state, &app, &o, report, &[]);
         assert!(
             app.get_status()
@@ -1565,6 +1599,14 @@ mod tests {
             "{}",
             app.get_status()
         );
+        // A folder it could not read ends the row failed, with the line.
+        let row = {
+            use slint::Model as _;
+            app.get_jobs().row_data(0).expect("the import's row")
+        };
+        assert_eq!(row.phase, "failed");
+        assert!(row.line.starts_with("Imported "), "{}", row.line);
+        assert_eq!(row.line.to_lowercase(), app.get_status().to_lowercase());
         crate::testing::remove_dir_retry(&dir);
     }
 

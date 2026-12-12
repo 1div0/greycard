@@ -13,7 +13,7 @@ export { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
 import { Tips, EdgeArrow, PanelButton, Segmented, Typing, SliderKeys, BrushFeather, ButtonKeys, Folds, ScrollPane, DragEdge, HeldKeys, SectionStack, SectionSlot, SectionDrag, FrameDrag } from "controls.slint";
 // The typed numbers are read on the Rust side (`entry.rs`).
 export { Typing, TypedNumber, SliderKeys, ButtonKeys, Names, Lists, MaskModels } from "controls.slint";
-import { CacheLine, GridHead, GridPlace, StripPlace, StripSpan, LightroomRoot, ReportLine, Pt, ScopeMark, WheelPoint, WheelGuide, Thumb, ThumbCell, MaskBox, MaskPick, PersonBox, CompareTile, FacetChip, RootChip, CollectionChip, CollectionChoice, CollectionHeld, SortMenu, RecentFolder, FolderRow, FolderTile, HistoryRow, SectionResets, LookRow, ProfileRow, MatchGroup, CarryRow, PresetRow, KeyRow, BindRow, ModelLine, KeywordChip, Fact, Renamed, PathLine, PartLine, FrameTexts, FrameMarks, QueueRow, Panes, TabPanes, SidebarEntry } from "structs.slint";
+import { CacheLine, GridHead, GridPlace, StripPlace, StripSpan, LightroomRoot, ReportLine, Pt, ScopeMark, WheelPoint, WheelGuide, Thumb, ThumbCell, MaskBox, MaskPick, PersonBox, CompareTile, FacetChip, RootChip, CollectionChip, CollectionChoice, CollectionHeld, SortMenu, RecentFolder, FolderRow, FolderTile, HistoryRow, SectionResets, LookRow, ProfileRow, MatchGroup, CarryRow, PresetRow, KeyRow, BindRow, ModelLine, KeywordChip, Fact, Renamed, PathLine, PartLine, FrameTexts, FrameMarks, QueueRow, Panes, TabPanes, SidebarEntry, JobRow } from "structs.slint";
 import { CullSection } from "panel/cull.slint";
 import { BesidePane } from "panel/beside.slint";
 import { AdjustmentsList, AdjustmentsSection } from "panel/mask.slint";
@@ -2894,6 +2894,21 @@ export component App inherits Window {
     /// Escape, and the card's Stop all end it.
     out property <bool> export-under-way: root.export-running || root.export-queue-busy;
     callback export-stop();
+    /// The jobs list behind the top bar's jobs button: Rust's rows, the
+    /// count running, a failure among them, the share of the running
+    /// work done (-1 for none), the words beside the ring, and whether
+    /// there are any jobs at all. `jobs-shown` opens the list.
+    in property <[JobRow]> jobs;
+    in property <int> jobs-running;
+    in property <bool> jobs-failed;
+    in property <float> jobs-share: -1;
+    in property <string> jobs-label;
+    in property <string> jobs-label-more;
+    in property <bool> jobs-any;
+    in-out property <bool> jobs-shown;
+    /// A row's Stop, the × of a pass not yet begun, and a failed row's ×.
+    callback job-stopped(int);
+    callback job-dismissed(int);
     /// The export queue: sets waiting to be exported later, counted at
     /// the export sheet's foot, run in order by Export the queue.
     in property <int> export-queue-sets: 0;
@@ -7152,6 +7167,16 @@ export component App inherits Window {
         visible: !root.chrome-away;
         width: root.width;
         height: root.top-h;
+        jobs: root.jobs;
+        jobs-running: root.jobs-running;
+        jobs-failed: root.jobs-failed;
+        jobs-share: root.jobs-share;
+        jobs-label: root.jobs-label;
+        jobs-label-more: root.jobs-label-more;
+        jobs-any: root.jobs-any;
+        jobs-shown <=> root.jobs-shown;
+        job-stopped(id) => { root.job-stopped(id); }
+        job-dismissed(id) => { root.job-dismissed(id); }
         update-version: root.update-version;
         update-open => { root.update-open(); }
         update-dismissed => { root.update-dismissed(); }

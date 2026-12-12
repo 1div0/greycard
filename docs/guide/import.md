@@ -163,8 +163,10 @@ suspect an earlier copy was damaged.
 
 The import runs in the background. Its progress shows under
 **Import...** in the left pane (the button becomes **Stop import**),
-and on the status line in the loupe. **Stop import**, or **Esc** when
-nothing else is using it, finishes the frame in hand and stops. If you
+on the status line in the loupe, and as a job on the jobs list at the
+right of the top bar. **Stop import**, the square on its row in the
+jobs list, or **Esc** when nothing else is using it, finishes the
+frame in hand and stops. If you
 close the window during an import, greycard waits for the frame in
 hand before it closes.
 
@@ -345,8 +347,9 @@ and says so when a catalog is from another version.
    summary says that Lightroom's newest changes may be missing, and
    what to do. **Back** goes back to the folders.
 5. **Write** writes it. It stays off until at least one of the
-   catalog's files is found. The sheet stays up while it writes, and
-   the button in the left pane reads **Importing the catalog...**.
+   catalog's files is found. The sheet stays up while it writes, the
+   button in the left pane reads **Importing the catalog...**, and the
+   write is a job on the jobs list at the right of the top bar.
    When it is done, the sheet says what was written in one line, such
    as "Wrote 1,198 sidecars; 42 frames not found.", with the rest
    under **Details**, and the grid, the folders, and the collections

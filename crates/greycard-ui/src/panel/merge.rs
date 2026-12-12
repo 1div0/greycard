@@ -359,9 +359,49 @@ pub(crate) fn left(app: &App) {
     app.set_merge_again_shown(false);
 }
 
+/// The jobs list's name for a merge.
+fn job_name(job: &Job) -> String {
+    let n = job.frames();
+    match job {
+        Job::Merge(m) => match m.kind {
+            // Jobs list: a merge, by how many frames and what it makes
+            Kind::Hdr => tr!("Merge {n} frame to HDR" | "Merge {n} frames to HDR" % n),
+            Kind::Pano => {
+                tr!("Merge {n} frame to a panorama" | "Merge {n} frames to a panorama" % n)
+            }
+            Kind::Focus => {
+                tr!("Merge {n} frame to a focus stack" | "Merge {n} frames to a focus stack" % n)
+            }
+        },
+        // Jobs list: a merged file made again from its frames
+        Job::Again(_) => tr!("Merge {n} frame again" | "Merge {n} frames again" % n),
+    }
+}
+
+/// The merge in hand's line on the jobs list. A merge cannot say how
+/// far it has got as a share, so its row's bar turns.
+fn job_said(app: &App, line: &str) {
+    let Some(state) = crate::STATE.with(|s| s.borrow().clone()) else {
+        return;
+    };
+    let Ok(mut st) = state.try_borrow_mut() else {
+        return;
+    };
+    if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Merge) {
+        st.work.jobs.progress(id, 0, line.to_string());
+        st.work.jobs.show(app);
+    }
+}
+
 /// `job` run now, or after the merge in hand.
 fn queue(st: &mut State, app: &App, worker: &Worker, job: Job) {
     app.set_merge_running(true);
+    // On the jobs list, a merge to a row, in the order asked; a merge
+    // runs to its end.
+    st.work
+        .jobs
+        .start_work(job_name(&job), 0, crate::jobs::Kind::Merge, false);
+    st.work.jobs.show(app);
     let start = with_queue(|q| {
         if q.running {
             q.waiting.push_back(job);
@@ -785,7 +825,7 @@ fn denoise_models() -> greycard_engine::testing::PlainDenoiser {
 /// The merges on a thread of their own, each landed on the window's as
 /// it is done, the next asked run after it.
 #[cfg(not(test))]
-fn send_off(_st: &mut State, app: &App, _worker: &Worker, job: Job) {
+fn send_off(st: &mut State, app: &App, _worker: &Worker, job: Job) {
     app.set_status(
         tr!(
             "merging frame {index} of {of}",
@@ -805,6 +845,7 @@ fn send_off(_st: &mut State, app: &App, _worker: &Worker, job: Job) {
                     let weak = weak.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(app) = weak.upgrade() {
+                            job_said(&app, &line);
                             app.set_status(line.into());
                         }
                     });
@@ -843,6 +884,13 @@ fn send_off(_st: &mut State, app: &App, _worker: &Worker, job: Job) {
             q.waiting.clear();
         });
         app.set_merge_running(false);
+        // Every merge asked ends on the list, none of them run.
+        let line = tr!("not merged: {why}", why = e.to_string());
+        while let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Merge) {
+            st.work.jobs.mark_failed(id);
+            st.work.jobs.finish(id, false, line.clone());
+        }
+        st.work.jobs.show(app);
     }
 }
 
@@ -864,6 +912,7 @@ fn send_off(st: &mut State, app: &App, _worker: &Worker, job: Job) {
                 heard(&line);
             }
         });
+        job_said(app, &line);
         app.set_status(line.into());
     });
     LANDED.with(|l| l.borrow_mut().push(done));
@@ -898,11 +947,24 @@ fn skipped_words(why: merge::LearnedSkipped) -> String {
 /// A merge done: the file given to the indexer and stacked on top of
 /// its sources, the list read again, the status said.
 fn land(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, done: Done) {
+    // The merge in hand's row ends, however it went.
+    let job_done = |failed: bool, line: &str| {
+        let mut st = state.borrow_mut();
+        if let Some(id) = st.work.jobs.running_of(crate::jobs::Kind::Merge) {
+            if failed {
+                st.work.jobs.mark_failed(id);
+            }
+            st.work.jobs.finish(id, false, line.to_string());
+            st.work.jobs.show(app);
+        }
+    };
     let made = match done.made {
         Ok(made) => made,
         Err(e) => {
             tracing::warn!("merge: {e:#}");
-            app.set_status(tr!("not merged: {why}", why = format!("{e:#}")).into());
+            let line = tr!("not merged: {why}", why = format!("{e:#}"));
+            job_done(true, &line);
+            app.set_status(line.into());
             return;
         }
     };
@@ -920,6 +982,7 @@ fn land(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, done: Done) {
         Some(why) => tr!("{line}; {why}", line = said, why = why),
         None => said,
     };
+    job_done(false, &said);
     // Not a raw tool's result, whatever its name.
     crate::panel::edit_in::wrote(&state.borrow(), &made.out);
     let stack = match done.lands {
