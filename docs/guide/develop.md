@@ -743,6 +743,26 @@ crop and look the same at any export size.
 - **Diffusion**: a mist filter's veil, which spreads all the light a
   little and eases the contrast. **Amount** and **Radius**.
 
+## Lens blur
+
+Blurs the picture by its depth, as a wider aperture would: what is in
+focus stays sharp, and the rest blurs more the farther it is from the
+focus. It needs the Depth model, which is offered the first time. It
+runs on the CPU for now, so a move takes a few seconds on a large
+frame.
+
+- **Amount**: how strong the blur is.
+- **Focus**: the distance kept sharp, near to far. **Auto** takes the
+  camera's focus point where the file has one. Double-click the
+  slider to go back to Auto.
+- **Focus range**: how deep the sharp zone is.
+- **Boost**: how much bright lights open into discs.
+- **Pick focus**: click the picture where it is to be sharp.
+- **Show focus**: shows what is inside the sharp zone.
+
+A sync, a paste, or a preset carries everything but the Focus, which
+goes back to Auto on each frame.
+
 ## Soft proof and monitor
 
 These two sections change what you see on screen, not the edit. See

@@ -227,7 +227,7 @@ pub fn relative_coc(q: f32, focus: &Focus) -> f32 {
 }
 
 /// The widest Focus range, as a relative defocus.
-pub const MAX_RANGE: f32 = 0.9;
+pub const MAX_RANGE: f32 = 1.0;
 
 /// `max(0, x - range)` with its corner rounded: 0 below `range / 2`,
 /// `x - range` above `3 range / 2`, a parabola between that meets both
@@ -593,6 +593,9 @@ pub fn prepare(image: &WorkingImage, q: &[f32], matte: Option<&[f32]>, focus: &F
         |i| if none { parts_at(i).0 } else { parts_at(i).2 },
         half3,
     );
+    // The estimate is the background's alone: let go before the planes
+    // after it are made.
+    drop(estimate);
     // The background's depth, from the background alone: not from a
     // matte's edge, whose depth is the subject's.
     let bg_coc = push_pull(
@@ -1088,16 +1091,21 @@ pub fn blur(image: &WorkingImage, prepared: &Prepared, params: &Blur, out: Rect)
         return result;
     }
     let (boost, clip) = (params.boost, params.clip);
-    // Whether a bin has anything in the window: an empty one adds
-    // nothing, and is skipped.
+    // Whether a bin has anything where the layers read for `out` (its
+    // margin, cut at the frame's edge): an empty one adds nothing, and
+    // is skipped. Read there alone, a strip of a frame whose planes are
+    // all held ([`blur_strips`]) costs no scan of the rest.
     let back = |i: usize| prepared.bg_coc_at(i).min(BINS[NEAREST_BACK]);
     let has = |k: usize,
                weight: &(dyn Fn(f32, usize) -> f32 + Sync),
                coc: &(dyn Fn(usize) -> f32 + Sync),
                scale: &(dyn Fn(usize) -> f32 + Sync)| {
-        (0..win.width * win.height)
-            .into_par_iter()
-            .any(|i| weight(coc(i), k) * scale(i) > 0.0)
+        (ny0..ny1).into_par_iter().any(|y| {
+            (nx0..nx1).any(|x| {
+                let i = local(x, y);
+                weight(coc(i), k) * scale(i) > 0.0
+            })
+        })
     };
     // How crowded the lights are, for Boost, at every pixel a layer
     // reads: the share of a disc around each that is lights, as the
@@ -1214,6 +1222,46 @@ pub fn blur(image: &WorkingImage, prepared: &Prepared, params: &Blur, out: Rect)
         .par_chunks_mut(3)
         .zip(&acc)
         .for_each(|(o, a)| o.copy_from_slice(&a[..3]));
+    result
+}
+
+/// The lens blur of the whole frame from `image` and `prepared`, which
+/// hold all of it, by strips `rows` high, each blurred through its margin
+/// ([`blur`]): the blur's own working planes are held for one strip at a
+/// time, not the frame. The whole's blur to the bit.
+///
+/// # Panics
+///
+/// If `prepared` does not hold the whole frame, or `image` is not it.
+pub fn blur_strips(
+    image: &WorkingImage,
+    prepared: &Prepared,
+    params: &Blur,
+    rows: usize,
+) -> WorkingImage {
+    let (fw, fh) = prepared.frame;
+    assert_eq!(
+        prepared.window,
+        Rect {
+            x: 0,
+            y: 0,
+            width: fw,
+            height: fh,
+        },
+        "the planes hold the whole frame"
+    );
+    let rows = rows.max(1);
+    let mut result = WorkingImage::new(fw, fh);
+    for y in (0..fh).step_by(rows) {
+        let out = Rect {
+            x: 0,
+            y,
+            width: fw,
+            height: rows.min(fh - y),
+        };
+        let strip = blur(image, prepared, params, out);
+        result.data[y * fw * 3..(y + out.height) * fw * 3].copy_from_slice(&strip.data);
+    }
     result
 }
 

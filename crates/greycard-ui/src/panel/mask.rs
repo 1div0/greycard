@@ -1066,6 +1066,11 @@ pub(crate) fn learned_for(st: &mut State, file: &Path) {
     if st.develop.learned_of.as_deref() != Some(file) {
         st.develop.learned.clear();
         st.develop.depth = None;
+        // The lens blur's map and Show focus's overlay are the frame's
+        // too: Pick focus and Show focus wait for the next frame's own.
+        st.develop.lens_depth = None;
+        st.develop.lens_depth_pending = false;
+        st.develop.focus_shown = None;
         st.develop.asked.clear();
         st.develop.masks_failed.clear();
         tries_afresh(st);

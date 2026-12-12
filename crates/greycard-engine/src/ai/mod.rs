@@ -256,6 +256,11 @@ pub struct Ai {
     /// one goes when a later give-back frees the card
     /// ([`Ai::depth_card_freed`]).
     depth_failed: Option<(Print, String, bool)>,
+    /// The AF area of a file at a turn, as fractions of its develop's
+    /// frame, read from its head once (`depth::af_area`) against a map
+    /// of the shape whose aspect's bits it holds: what a lens blur's
+    /// Auto focus is found at.
+    depth_af: Option<(PathBuf, u8, u32, Option<[f32; 4]>)>,
     /// The depth model's session, held for an export set alone
     /// ([`Ai::set_patience`]); the window's runs let it go.
     depth_session: Option<greycard_ai::Depth>,
@@ -545,6 +550,7 @@ impl Ai {
             depth: None,
             depth_answer: None,
             depth_failed: None,
+            depth_af: None,
             depth_session: None,
             depth_lenses: None,
             depth_kept: false,

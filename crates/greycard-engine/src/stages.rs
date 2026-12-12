@@ -611,6 +611,9 @@ pub enum Stage {
     /// Bloom, Halation, and Diffusion: light spread in the scene, its
     /// thresholds read at the finish's exposure.
     Effects(EffectsOptions),
+    /// The lens blur (core's `develop::lens_blur`), with the frame's
+    /// depth it was given: none draws the picture as it is.
+    LensBlur(LensBlurStage),
     /// The capture sharpen, and the delta beside it for the masks'
     /// Sharpen when one asks.
     Sharpen(SharpenOptions, Delta),
@@ -621,6 +624,15 @@ pub enum Stage {
     /// the edit's reads it. Its map, none while it is not to be had.
     #[cfg(any(test, feature = "testing"))]
     DepthProbe(Option<DepthRef>),
+}
+
+/// The lens blur's settings and the depth it reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LensBlurStage {
+    pub options: greycard_edit::lens_blur::Options,
+    /// The frame's depth, given before the walk; none while it is not
+    /// to be had, and the stage leaves the picture as it is.
+    pub depth: Option<DepthRef>,
 }
 
 /// The frame's depth as a develop stage reads it: its disparity
@@ -637,6 +649,11 @@ pub enum Stage {
 pub struct DepthRef {
     pub key: u64,
     pub map: Arc<greycard_ai::Mask>,
+    /// Where the camera focused, `[x, y, w, h]` as fractions of the
+    /// map's frame (the file's AF point at the frame's turn), where the
+    /// file says: what an Auto focus is found at first. Read with the
+    /// map, so the key, which names the file and the turn, covers it.
+    pub af: Option<[f32; 4]>,
 }
 
 impl PartialEq for DepthRef {
@@ -751,6 +768,9 @@ impl Stage {
             // Its grids' blocks are laid from the picture's corner,
             // which a turn moves.
             Stage::Lens(_) | Stage::Defringe(_) | Stage::Reduce(_) | Stage::Effects(_) => false,
+            // A depth map is its turn's own, and the blur's blocks are
+            // laid from the picture's corner.
+            Stage::LensBlur(_) => false,
             // A depth map is its turn's own.
             #[cfg(any(test, feature = "testing"))]
             Stage::DepthProbe(_) => false,
@@ -801,6 +821,7 @@ impl Stage {
             Stage::LocalContrast(_) => "local contrast",
             Stage::Dehaze(_) => "dehaze",
             Stage::Effects(_) => "effects",
+            Stage::LensBlur(_) => "lens blur",
             Stage::Sharpen(..) => "sharpen",
             Stage::Finish(_) => "finish",
             #[cfg(any(test, feature = "testing"))]
@@ -814,7 +835,7 @@ impl Stage {
         if let Stage::DepthProbe(_) = self {
             return true;
         }
-        false
+        matches!(self, Stage::LensBlur(_))
     }
 }
 
@@ -910,6 +931,9 @@ pub enum Keep {
     Base,
     /// The base with its retouch.
     Patched,
+    /// The patched picture with its lens blur, where there is one: what
+    /// a Detail move starts from.
+    Blurred,
     /// The picture before the sharpen.
     PreSharpen,
     /// The developed picture, before its finish.
@@ -1025,14 +1049,14 @@ impl Steps {
     /// The list with `depth` given to each stage that reads the frame's
     /// depth; none leaves each to draw without it.
     pub fn given_depth(&mut self, depth: Option<&DepthRef>) {
-        #[cfg(any(test, feature = "testing"))]
         for step in &mut self.steps {
-            if let Step::Op(Stage::DepthProbe(d)) = step {
-                *d = depth.cloned();
+            match step {
+                #[cfg(any(test, feature = "testing"))]
+                Step::Op(Stage::DepthProbe(d)) => *d = depth.cloned(),
+                Step::Op(Stage::LensBlur(b)) => b.depth = depth.cloned(),
+                _ => {}
             }
         }
-        #[cfg(not(any(test, feature = "testing")))]
-        let _ = depth;
     }
 
     /// Where the list runs the learned highlight fill, if it does.
@@ -1174,7 +1198,7 @@ pub fn needs(edit: &Edit, purpose: &Purpose) -> Needs {
 }
 
 /// Whether a stage of `edit`'s develop for `purpose` reads the frame's
-/// depth: none of the edit's yet, only a test's probe
+/// depth: the lens blur where it acts, or a test's probe
 /// ([`DEPTH_PROBE`]). Never what the models see, which the depth map is
 /// made from, nor a prefetch's base, nor a merge's frame, which end
 /// before any such stage.
@@ -1182,7 +1206,7 @@ pub fn wants_depth(edit: &Edit, purpose: &Purpose) -> bool {
     !matches!(
         purpose,
         Purpose::ModelsSee | Purpose::Prefetch | Purpose::MergeInput(_)
-    ) && depth_probe(edit)
+    ) && (depth_probe(edit) || edit.lens_blur.options().is_some())
 }
 
 /// The name of an adjustment that puts the test's depth probe in a
@@ -1530,8 +1554,20 @@ pub fn stages(
     // map arriving after a first picture walks again from there, and
     // before the Detail section. Its map is given before the walk.
     #[cfg(any(test, feature = "testing"))]
-    if wants_depth(edit, purpose) {
+    if wants_depth(edit, purpose) && depth_probe(edit) {
         s.op(Stage::DepthProbe(None));
+    }
+    // The lens blur, before the Detail section (the owner's decision):
+    // what the Detail section lifts is the picture as the lens drew it.
+    // Kept after, so a Detail move starts from the blurred picture.
+    if wants_depth(edit, purpose)
+        && let Some(options) = edit.lens_blur.options()
+    {
+        s.op(Stage::LensBlur(LensBlurStage {
+            options,
+            depth: None,
+        }));
+        s.keep(Keep::Blurred);
     }
     let wants = greycard_edit::DetailWants {
         sample: false,

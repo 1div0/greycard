@@ -109,6 +109,15 @@ pub const LEVELS: &[Level] = &[
         name: "effects",
         holds: |e| e.effects.has_amount(),
     },
+    // 2026-12-12: the lens blur away from its default with an Amount
+    // over zero, on or off. A build at 19 draws the frame without it
+    // and would drop it. At no Amount it holds no level, though it is
+    // written: what a build at 19 drops of it shows nowhere.
+    Level {
+        level: 20,
+        name: "lens_blur",
+        holds: |e| !e.lens_blur.is_default() && e.lens_blur.has_amount(),
+    },
 ];
 
 /// A level a field outside every state holds: the meta, a line's
@@ -247,6 +256,25 @@ mod tests {
         assert!((LEVELS[8].holds)(&edit));
         edit.effects.enabled = false;
         assert_eq!(write_floor([&edit]), 19);
+    }
+
+    /// A lens blur away from its default with an Amount holds level 20,
+    /// switched off or not; one at no Amount, or at its default (off),
+    /// holds none.
+    #[test]
+    fn a_lens_blur_holds_level_20_on_or_off() {
+        let mut edit = Edit::default();
+        edit.lens_blur.amount = 0.0;
+        edit.lens_blur.range = 0.3;
+        assert_eq!(write_floor([&edit]), VERSION);
+        edit.lens_blur = Default::default();
+        assert_eq!(write_floor([&edit]), VERSION);
+        edit.lens_blur.enabled = true;
+        assert_eq!(write_floor([&edit]), 20);
+        assert!((LEVELS[9].holds)(&edit));
+        edit.lens_blur.boost = 0.9;
+        edit.lens_blur.enabled = false;
+        assert_eq!(write_floor([&edit]), 20);
     }
 
     /// An edit with a Depth shape, switched off or not, holds level 12,

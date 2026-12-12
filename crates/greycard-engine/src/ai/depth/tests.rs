@@ -785,3 +785,28 @@ fn the_develops_depth_keeps_only_failures_that_would_come_again() {
     assert_eq!(bad.develop_depth_missing(&file, &other, 0), None);
     crate::testing::remove_dir_retry(&dir);
 }
+
+/// The AF area is read once a file, turn, and map's shape: a map of
+/// another aspect over the same file and turn reads it again, against
+/// that aspect.
+#[test]
+fn the_af_area_is_kept_by_the_maps_shape() {
+    let (dir, file, _) = frame("depth-af-aspect");
+    let mut ai = ai_on(&dir);
+    let wide = greycard_ai::Mask::new(6, 4, vec![0.5; 24]);
+    let tall = greycard_ai::Mask::new(4, 6, vec![0.5; 24]);
+    let kept = |ai: &Ai| {
+        ai.depth_af
+            .as_ref()
+            .map(|(_, t, a, _)| (*t, f32::from_bits(*a)))
+    };
+    ai.af_of(&file, 0, &wide);
+    assert_eq!(kept(&ai), Some((0, 1.5)));
+    ai.af_of(&file, 0, &tall);
+    assert_eq!(
+        kept(&ai),
+        Some((0, 4.0 / 6.0)),
+        "read again for the other shape"
+    );
+    crate::testing::remove_dir_retry(&dir);
+}

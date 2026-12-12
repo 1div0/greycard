@@ -122,6 +122,7 @@ fn the_probe_reads_the_depth_past_the_patched_picture() {
     let given = |key: u64| DepthRef {
         key,
         map: map.clone(),
+        af: None,
     };
     let without = stages(&edit(true), &Purpose::Viewport, &facts, None);
     let mut with = without.clone();
@@ -131,6 +132,7 @@ fn the_probe_reads_the_depth_past_the_patched_picture() {
     other.given_depth(Some(&DepthRef {
         key: 7,
         map: Arc::new(greycard_ai::Mask::new(1, 1, vec![0.0])),
+        af: None,
     }));
     assert_eq!(with, other, "by the key");
     other.given_depth(Some(&given(8)));
@@ -170,6 +172,7 @@ fn the_map_given_after_walks_again_from_the_patched_picture() {
     let given = DepthRef {
         key: 1,
         map: Arc::new(greycard_ai::Mask::new(4, 3, vec![0.5; 12])),
+        af: None,
     };
     steps.given_depth(Some(&given));
     let second = walk(&steps, &mut kept);
@@ -510,33 +513,32 @@ fn an_export_makes_the_depth_before_its_walk() {
 }
 
 /// The reduced develop reads the map from the cache alone, before the
-/// decode: none wanted without the probe; not cached, not kept (made
-/// on the open, or once a model is fetched); cached, given, and the
-/// picture as without the probe.
+/// decode: none wanted without the probe; not cached, drawn without it
+/// (with the model or not, and the model never run); cached, given, and
+/// the picture as without the probe.
 #[test]
 fn the_reduced_develop_reads_the_depth_from_the_cache_alone() {
+    use crate::reduced::ReducedDepth;
     let (dir, paths) = dngs("depth-reduced", &["a.dng"], 96, 64);
     let path = &paths[0];
     let mut bare = ai_on(&dir, false);
     assert!(matches!(
         crate::reduced::depth_ready(&mut bare, path, &edit(false), 0),
-        Ok(None)
+        ReducedDepth::Off
     ));
     assert!(matches!(
         crate::reduced::depth_ready(&mut bare, path, &edit(true), 0),
-        Err(crate::reduced::Why::NoModel(_))
+        ReducedDepth::Without(why, _) if why.contains("not downloaded")
     ));
     let mut ai = ai_on(&dir, true);
-    assert!(matches!(
-        crate::reduced::depth_ready(&mut ai, path, &edit(true), 0),
-        Err(crate::reduced::Why::OnOpen(_))
-    ));
+    assert!(crate::reduced::depth_ready(&mut ai, path, &edit(true), 0).without());
     assert_eq!(ai.depth_runs(), 0, "never run by the reduced develop");
     ai.develop_depth(path, &edit(true), 0).unwrap();
     let mut reader = ai_on(&dir, false);
-    let depth = crate::reduced::depth_ready(&mut reader, path, &edit(true), 0)
-        .unwrap()
-        .expect("cached");
+    let ReducedDepth::Given(depth) = crate::reduced::depth_ready(&mut reader, path, &edit(true), 0)
+    else {
+        panic!("cached");
+    };
     let with =
         crate::reduced::develop_reading(path, &edit(true), 0, None, (None, Some(&depth)), &NoHold)
             .unwrap();
@@ -603,5 +605,299 @@ fn a_twice_short_round_is_not_asked_again_on_the_next_settle() {
     ai.depth_stayed_short(&paths[0], &edit(true), 0, "short".into());
     ai.forget(Some(paths[0].clone()));
     assert_eq!(ai.develop_depth_missing(&paths[0], &edit(true), 0), None);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// `edit(false)` with the lens blur on at `amount`, focused on the near
+/// plane, or Auto.
+fn blurred(amount: f32, focus: Option<f32>) -> Edit {
+    let mut e = edit(false);
+    e.lens_blur.enabled = true;
+    e.lens_blur.amount = amount;
+    e.lens_blur.focus = focus;
+    e
+}
+
+/// A depth step at the model's size over a 3:2 frame: the left half at
+/// the near plane, the right half five times as far.
+fn step_map() -> DepthRef {
+    let (w, h) = (24, 16);
+    DepthRef {
+        key: 5,
+        map: Arc::new(greycard_ai::Mask::new(
+            w,
+            h,
+            (0..w * h)
+                .map(|i| if i % w < w / 2 { 1.0 } else { 0.2 })
+                .collect(),
+        )),
+        af: None,
+    }
+}
+
+/// The lens blur is a step only where it acts, read as a stage that
+/// reads the depth: off, at no Amount, or at its default, the list is
+/// the one without it, so every existing sidecar develops as before.
+/// On, it sits past the patched picture and the refined masks' picture,
+/// before the Detail section, with the blurred picture kept after it,
+/// in the window's, an export's, and the reduced develop's lists, and
+/// in none of what the models see.
+#[test]
+fn the_lens_blur_is_a_step_only_where_it_acts() {
+    let (dir, paths) = dngs("lens-blur-stages", &["a.dng"], 96, 64);
+    let (input, _) = open(&paths[0]).unwrap();
+    let facts = input.walked().facts(0);
+    let export = Purpose::Export(Box::default());
+    let plain = edit(false);
+    let mut off = blurred(0.8, Some(0.4));
+    off.lens_blur.enabled = false;
+    let none = blurred(0.0, None);
+    for purpose in [
+        Purpose::Viewport,
+        export.clone(),
+        Purpose::Reduced,
+        Purpose::ModelsSee,
+    ] {
+        let want = stages(&plain, &purpose, &facts, None);
+        for e in [&off, &none] {
+            assert_eq!(stages(e, &purpose, &facts, None), want, "{purpose:?}");
+            assert!(!needs(e, &purpose).depth);
+        }
+    }
+    let on = blurred(0.5, None);
+    for purpose in [Purpose::Viewport, export, Purpose::Reduced] {
+        let steps = stages(&on, &purpose, &facts, None);
+        let at = |want: &dyn Fn(&Step) -> bool| steps.steps.iter().position(want);
+        let blur = at(&|s| matches!(s, Step::Op(Stage::LensBlur(b)) if b.depth.is_none()))
+            .expect("the lens blur");
+        let patched = at(&|s| *s == Step::Keep(Keep::Patched)).unwrap();
+        let kept = at(&|s| *s == Step::Keep(Keep::Blurred)).unwrap();
+        let detail = at(&|s| matches!(s, Step::Op(Stage::LocalContrast(_)))).unwrap();
+        assert!(
+            patched < blur && blur + 1 == kept && kept < detail,
+            "{purpose:?}"
+        );
+        assert!(steps.reads_depth() && needs(&on, &purpose).depth);
+        assert_eq!(steps.depth_readers(), ["lens blur"]);
+    }
+    assert!(!wants_depth(&on, &Purpose::ModelsSee));
+    assert!(
+        !stages(&on, &Purpose::ModelsSee, &facts, None)
+            .ops()
+            .any(|s| matches!(s, Stage::LensBlur(_)))
+    );
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The window's walk without the map draws the picture as without the
+/// lens blur, to the bit, and says so; given a depth step, it walks
+/// again from the patched picture: the near half, in focus, is the
+/// patched picture to the bit and the far half is blurred. A Detail move
+/// after walks from the blurred picture.
+#[test]
+fn the_lens_blur_reads_its_depth_and_keeps_the_focus_sharp() {
+    let (dir, paths) = dngs("lens-blur-walk", &["a.dng"], 96, 64);
+    let (input, _) = open(&paths[0]).unwrap();
+    let facts = input.walked().facts(0);
+    let walking = input.walked();
+    let on = blurred(1.0, Some(1.0));
+    let (mut steps, plan) = window_steps(&on, &facts, None, false);
+    let mut kept = crate::walk::Kept::new();
+    let walk = |steps: &crate::stages::Steps,
+                plan: &[crate::walk::Place],
+                kept: &mut crate::walk::Kept| {
+        crate::walk::walk(
+            steps,
+            plan,
+            &walking,
+            kept,
+            &mut crate::walk::NoModels,
+            &mut None,
+            &NoHold,
+        )
+        .unwrap()
+    };
+    let picture = |w: &crate::walk::Walked| match &w.buf {
+        crate::walk::Buf::Working(image) => image.data.clone(),
+        _ => panic!("on the CPU, in memory"),
+    };
+    let first = walk(&steps, &plan, &mut kept);
+    assert_eq!(first.meta.depth, Some(DepthRead::Without));
+    let (plain_steps, plain_plan) = window_steps(&edit(false), &facts, None, false);
+    let plain = walk(&plain_steps, &plain_plan, &mut crate::walk::Kept::new());
+    assert!(picture(&first) == picture(&plain), "no map, no blur");
+
+    let map = step_map();
+    steps.given_depth(Some(&map));
+    let second = walk(&steps, &plan, &mut kept);
+    assert_eq!(second.from, Some(Keep::Patched));
+    assert_eq!(second.meta.depth, Some(DepthRead::Given(map.clone())));
+    let patched = kept.picture(Keep::Patched).unwrap().clone();
+    let blurred = kept.picture(Keep::Blurred).unwrap().clone();
+    let (w, h) = (patched.width, patched.height);
+    let (mut near, mut far) = (0usize, 0f32);
+    for y in 0..h {
+        for x in 0..w {
+            let i = 3 * (y * w + x);
+            let (a, b) = (&patched.data[i..i + 3], &blurred.data[i..i + 3]);
+            if x < w / 2 - 8 {
+                assert_eq!(a, b, "in focus at ({x}, {y})");
+                near += 1;
+            } else if x > w / 2 + 8 {
+                far = far.max((0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f32::max));
+            }
+        }
+    }
+    assert!(near > 0 && far > 1e-3, "far moved by {far}");
+
+    let mut clearer = on.clone();
+    clearer.detail.clarity = 0.6;
+    let (mut moved, plan) = window_steps(&clearer, &facts, None, false);
+    moved.given_depth(Some(&map));
+    let third = walk(&moved, &plan, &mut kept);
+    assert_eq!(third.from, Some(Keep::Blurred));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// An export makes the depth before the walk and blurs with it; without
+/// the model it is written without the blur, its picture the one with
+/// no lens blur, and says so in what was left out, nothing fetched.
+#[test]
+fn an_export_without_the_depth_model_goes_without_the_lens_blur() {
+    let (dir, paths) = dngs("lens-blur-export", &["a.dng"], 96, 64);
+    let (input, _) = open(&paths[0]).unwrap();
+    let deliver: Deliver = Arc::new(|_| {});
+    let settings = greycard_render::export::Settings::default();
+    let export = |ai: &mut Ai, edit: &Edit| {
+        ai.forget(Some(paths[0].clone()));
+        super::export::walk_for_export(
+            input.walked(),
+            edit,
+            0,
+            &mut WorkerModels::new(ai, None, &deliver, 0),
+            None,
+            &settings,
+            &mut crate::walk::Kept::new(),
+            &mut None,
+        )
+        .expect("the export's walk")
+    };
+    let on = blurred(1.0, None);
+    let mut plain_ai = ai_on(&dir.join("plain"), false);
+    let (plain, ..) = export(&mut plain_ai, &edit(false));
+    let mut ai = ai_on(&dir, true);
+    let (with, _, left_out) = export(&mut ai, &on);
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(ai.depth_runs(), 1, "made before the walk");
+    assert!(with.data != plain.data, "blurred");
+    let mut bare = ai_on(&dir.join("bare"), false);
+    let (without, _, left_out) = export(&mut bare, &on);
+    assert_eq!(left_out.len(), 1, "{left_out:?}");
+    assert!(
+        left_out[0].starts_with("the lens blur: the depth map: ")
+            && left_out[0].contains("not downloaded")
+            && left_out[0].ends_with("; written without it"),
+        "{}",
+        left_out[0]
+    );
+    assert!(without.data == plain.data, "as without the lens blur");
+    assert!(!dir.join("bare").join("models").exists(), "nothing fetched");
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The reduced develop with no map cached draws without the lens blur,
+/// its picture as without it, and with the map cached draws it.
+#[test]
+fn the_reduced_develop_draws_the_lens_blur_only_with_the_map_cached() {
+    use crate::reduced::ReducedDepth;
+    let (dir, paths) = dngs("lens-blur-reduced", &["a.dng"], 384, 256);
+    let path = &paths[0];
+    let on = blurred(1.0, None);
+    let mut ai = ai_on(&dir, true);
+    let depth = crate::reduced::depth_ready(&mut ai, path, &on, 0);
+    assert!(depth.without());
+    let without =
+        crate::reduced::develop_reading(path, &on, 0, None, (None, depth.map()), &NoHold).unwrap();
+    let plain = crate::reduced::develop(path, &edit(false), 0, None).unwrap();
+    assert!(without.image.data == plain.image.data);
+    ai.develop_depth(path, &on, 0).unwrap();
+    let ReducedDepth::Given(map) = crate::reduced::depth_ready(&mut ai, path, &on, 0) else {
+        panic!("cached");
+    };
+    let with =
+        crate::reduced::develop_reading(path, &on, 0, None, (None, Some(&map)), &NoHold).unwrap();
+    assert!(with.image.data != plain.image.data, "blurred");
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// An export makes the map of a frame whose thumbnails the reduced
+/// develop made without it: they count as kept no more, and the export
+/// tells their cells, which ask again; the frame is then made with it.
+/// One whose export left the map unmade, or whose lens blur is off,
+/// tells nothing.
+#[test]
+fn an_export_s_map_ends_the_thumbnails_made_without_it() {
+    use crate::edited_pictures::{BIG, Edited, Made, REDUCED_RECIPE, Shows};
+    let (dir, paths) = dngs("lens-blur-thumbs", &["a.dng"], 96, 64);
+    let path = &paths[0];
+    let on = blurred(1.0, None);
+    let cache: ThumbCache = Arc::new(std::sync::Mutex::new(Some(
+        greycard_library::thumbs::Thumbs::at(
+            dir.join("thumbs"),
+            greycard_library::thumbs::DEFAULT_CAP,
+        )
+        .with_previews(BIG, greycard_library::thumbs::DEFAULT_PREVIEW_CAP),
+    )));
+    let edited = Edited::new(cache);
+    let hash = greycard_library::hash_file(path).unwrap();
+    let frame = crate::version_key::Key::file(path);
+    edited.settle_key(&frame, &hash, 7, None);
+    let mut reducer_ai = ai_on(&dir, false);
+    let depth = crate::reduced::depth_ready(&mut reducer_ai, path, &on, 0);
+    let wait = depth.wait().expect("without the map").clone();
+    let picture = |size: u32| greycard_library::thumbs::Thumb {
+        width: size,
+        height: size / 2,
+        rgb: vec![90; (size * (size / 2) * 3) as usize],
+    };
+    let made = Made {
+        big: picture(BIG),
+        thumbs: crate::made::MADE.iter().map(|&s| (s, picture(s))).collect(),
+    };
+    let marked = edited.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+    edited
+        .store_reduced_as(&hash, 7, &made, &marked, Some(&wait))
+        .unwrap();
+    drop(marked);
+    assert!(edited.all_kept(&hash, 7));
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = told.clone();
+    let deliver: Deliver = Arc::new(move |o| {
+        if let Outcome::EditedKept { frame } = o {
+            heard.lock().unwrap().push(frame);
+        }
+    });
+    // No model: the export goes without the map, and tells nothing.
+    let mut bare = ai_on(&dir, false);
+    assert!(bare.develop_depth(path, &on, 0).is_err());
+    super::engine::depth_made(&edited, &bare, (path, &on, 0), &deliver);
+    assert!(told.lock().unwrap().is_empty() && edited.all_kept(&hash, 7));
+    // The export's map made: no longer kept, and the frame told.
+    let mut export_ai = ai_on(&dir, true);
+    export_ai.develop_depth(path, &on, 0).unwrap();
+    assert!(!edited.all_kept(&hash, 7), "stale once the map is cached");
+    assert!(edited.lookup(&hash, BIG, Shows::Edit(7)).is_none());
+    super::engine::depth_made(&edited, &export_ai, (path, &edit(false), 0), &deliver);
+    assert!(
+        told.lock().unwrap().is_empty(),
+        "no lens blur, nothing told"
+    );
+    super::engine::depth_made(&edited, &export_ai, (path, &on, 0), &deliver);
+    assert_eq!(*told.lock().unwrap(), vec![frame]);
+    // The reduced develop's next look finds the map.
+    assert!(matches!(
+        crate::reduced::depth_ready(&mut reducer_ai, path, &on, 0),
+        crate::reduced::ReducedDepth::Given(_)
+    ));
     crate::testing::remove_dir_retry(&dir);
 }

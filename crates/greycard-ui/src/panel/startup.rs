@@ -1669,6 +1669,10 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                     // until it is, the curve editor takes no histogram
                     // of it.
                     let own = crate::panel::viewport::own_develop(st).is_some();
+                    // Show focus: what lies in the lens blur's focus range,
+                    // after the masks.
+                    let focus_shown =
+                        crate::panel::lens_blur::focus_shown(st, &app, &edit, &mut locals);
                     let Some(renderer) = st.develop.renderer.as_mut() else {
                         return;
                     };
@@ -1699,6 +1703,9 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                             lag,
                         },
                     );
+                    if focus_shown.is_some() {
+                        view.show_mask = focus_shown;
+                    }
                     if lit_shape.is_some() {
                         view.show_mask = lit_shape;
                     }

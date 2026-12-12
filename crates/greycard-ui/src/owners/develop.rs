@@ -338,6 +338,16 @@ pub(crate) struct Develop {
     /// for: one there since lets the failed Depth shapes be asked again
     /// (`panel::mask::depth_offered_now`).
     pub(crate) depth_in_store: bool,
+    /// The map the open frame's lens blur was last given
+    /// (`panel::lens_blur`): what Pick focus reads and Show focus draws.
+    pub(crate) lens_depth: Option<greycard_engine::stages::DepthRef>,
+    /// Whether the open frame's last develop said its lens blur's map
+    /// is being made (`DepthReport::Pending`): what a Pick focus before
+    /// the map says.
+    pub(crate) lens_depth_pending: bool,
+    /// Show focus's overlay as last made, by the map's key, the focus
+    /// (Auto as `u32::MAX`), and the range, so a redraw uploads it once.
+    pub(crate) focus_shown: Option<((u64, u32, u32), greycard_render::finish::RasterRef)>,
     /// The shapes asked of the worker and not yet answered.
     pub(crate) asked: HashMap<Key, Shape>,
     /// The shapes the worker answered by failing (no runtime here, a

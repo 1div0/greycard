@@ -933,6 +933,9 @@ pub(crate) fn turn_frames(
     st.develop.rasters.clear();
     st.develop.learned.clear();
     st.develop.depth = None;
+    st.develop.lens_depth = None;
+    st.develop.lens_depth_pending = false;
+    st.develop.focus_shown = None;
     st.develop.asked.clear();
     st.develop.masks_failed.clear();
     crate::panel::mask::tries_afresh(st);
@@ -2870,6 +2873,9 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 planes_wants: _,
                 planes_asked: _,
                 generation: _,
+                lens_depth: _,
+                lens_depth_pending: _,
+                focus_shown: _,
             },
     } = st;
     follow_key(stances, was, to);

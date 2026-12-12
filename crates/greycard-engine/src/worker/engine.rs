@@ -1333,6 +1333,15 @@ pub(super) fn run(
             } else {
                 work()
             };
+            // The frame's depth map, made for its lens blur: the
+            // thumbnails the reduced develop made without it are made
+            // again with it.
+            depth_made(
+                &edited,
+                &ai,
+                (&frame.source, &frame.edit, frame.turn),
+                &deliver,
+            );
             // A device the export's walk let go is gone for the open
             // frame too, as after a prefetch.
             if gpu.is_none()
@@ -2203,6 +2212,15 @@ pub(super) fn run(
                         super::depth::round(&mut ai, &due.edit, turn, &mut |ai| {
                             give_back(ai, [&mut people_ai, &mut set_ai, &mut masks_ai], true, lock);
                         });
+                        // The thumbnails the reduced develop made without
+                        // it are made again with it.
+                        if let Some(file) = ai.open_file().map(std::path::Path::to_path_buf)
+                            && ai.develop_depth_cached(&file, &due.edit, turn).is_some()
+                        {
+                            for frame in edited.depth_arrived(&file) {
+                                deliver(Outcome::EditedKept { frame });
+                            }
+                        }
                     }
                     // The worker's other models, idle on this thread
                     // through the fills, lent to it so what keeps ONNX
@@ -2919,7 +2937,7 @@ impl FillsDue {
         turn: u8,
         round: Round,
         before: Option<usize>,
-        base: Option<&mut FrameKept>,
+        mut base: Option<&mut FrameKept>,
     ) -> Option<Self> {
         let Outcome::Developed {
             generation, fills, ..
@@ -2941,7 +2959,7 @@ impl FillsDue {
                 tracing::info!("{why}");
             }
             fills.pending.clear();
-            if let Some(h) = base {
+            if let Some(h) = base.as_deref_mut() {
                 h.filling = false;
                 h.left_out.extend(left);
                 h.kept.drop_unmade();
@@ -2953,6 +2971,13 @@ impl FillsDue {
         let depth = fills.depth == DepthReport::Pending && before.is_none();
         if fills.depth == DepthReport::Pending && before.is_some() {
             tracing::info!("the depth map: its round ended without it");
+            // The picture is without what reads the depth: not the
+            // edit's, and not kept as it.
+            if let Some(h) = base {
+                h.filling = !fills.pending.is_empty();
+                h.left_out
+                    .push("the depth map: its round ended without it".into());
+            }
         }
         if fills.pending.is_empty() && !fills.highlight_pending && !depth {
             return None;
@@ -3484,4 +3509,26 @@ fn give_back_due(ai: &Ai, others: [&Option<Ai>; 3]) -> bool {
     let mut all: Vec<&Ai> = vec![ai];
     all.extend(others.into_iter().filter_map(Option::as_ref));
     crate::ai::give_back_due(&all)
+}
+
+/// The thumbnails of the file at `source` that the reduced develop made
+/// without the frame's depth, taken out where an export of it under
+/// `edit` at `turn` made the map its lens blur reads, and their cells
+/// told, so they are made again with it ([`Edited::depth_arrived`]).
+pub(super) fn depth_made(
+    edited: &crate::edited_pictures::Edited,
+    ai: &Ai,
+    (source, edit, turn): (&std::path::Path, &Edit, u8),
+    deliver: &Deliver,
+) {
+    if edit.lens_blur.options().is_none()
+        || !ai
+            .develop_depth_file(source, edit, turn % 4)
+            .is_some_and(|p| p.is_file())
+    {
+        return;
+    }
+    for frame in edited.depth_arrived(source) {
+        deliver(Outcome::EditedKept { frame });
+    }
 }

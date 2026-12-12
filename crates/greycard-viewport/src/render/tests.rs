@@ -8652,6 +8652,8 @@ fn case_fields(case: &Case, seen: &mut Moved) {
         // The develop's, before the finish.
         effects: _,
         // The develop's, before the finish.
+        lens_blur: _,
+        // The develop's, before the finish.
         demosaic: _,
         // The develop's, before the finish.
         highlight_fill: _,

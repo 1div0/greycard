@@ -760,6 +760,31 @@ fn read_effects(app: &App, base: &greycard_edit::Effects) -> greycard_edit::Effe
     }
 }
 
+/// The lens blur as the panel holds it, over `base`'s, each slider on
+/// the hundredths it shows ([`read_at`]); the Focus Auto, or the
+/// disparity one less how far the slider says, never below a hundredth.
+fn read_lens_blur(app: &App, base: &greycard_edit::LensBlur) -> greycard_edit::LensBlur {
+    let per = 100.0;
+    let focus = if app.get_lens_blur_auto() {
+        None
+    } else {
+        let far = base.focus.map_or(0.5, |q| 1.0 - q);
+        let far = read_at(app.get_lens_blur_far(), far, per).clamp(0.0, 0.99);
+        Some(match base.focus {
+            Some(q) if (1.0 - q - far).abs() < 1e-6 => q,
+            _ => 1.0 - far,
+        })
+    };
+    greycard_edit::LensBlur {
+        enabled: app.get_lens_blur_enabled(),
+        amount: read_at(app.get_lens_blur_amount(), base.amount, per),
+        focus,
+        range: read_at(app.get_lens_blur_range(), base.range, per),
+        boost: read_at(app.get_lens_blur_boost(), base.boost, per),
+        shape: base.shape,
+    }
+}
+
 pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
     let mut edit = base.clone();
     // A curve the panel holds in order that `base` has out of order,
@@ -870,6 +895,7 @@ pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
             .unwrap_or_default(),
     };
     edit.effects = read_effects(app, &base.effects);
+    edit.lens_blur = read_lens_blur(app, &base.lens_blur);
     edit.output_sharpen = greycard_edit::OutputSharpen {
         enabled: app.get_output_sharpen_enabled(),
         amount: app.get_output_sharpen_amount(),
@@ -1168,6 +1194,15 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     app.set_halation_hue(fx.halation.hue);
     app.set_diffusion_amount(fx.diffusion.amount);
     app.set_diffusion_radius(fx.diffusion.radius);
+    let lb = &edit.lens_blur;
+    app.set_lens_blur_enabled(lb.enabled);
+    app.set_lens_blur_amount(lb.amount);
+    app.set_lens_blur_auto(lb.focus.is_none());
+    if let Some(q) = lb.focus {
+        app.set_lens_blur_far(1.0 - q);
+    }
+    app.set_lens_blur_range(lb.range);
+    app.set_lens_blur_boost(lb.boost);
     app.set_output_sharpen_enabled(edit.output_sharpen.enabled);
     app.set_output_sharpen_amount(edit.output_sharpen.amount);
     app.set_output_sharpen_radius(edit.output_sharpen.radius);
@@ -1346,6 +1381,11 @@ pub(crate) const FOLDS: &[Fold] = &[
         "effects",
         App::get_collapsed_effects,
         App::set_collapsed_effects,
+    ),
+    (
+        "lens-blur",
+        App::get_collapsed_lens_blur,
+        App::set_collapsed_lens_blur,
     ),
     ("proof", App::get_collapsed_proof, App::set_collapsed_proof),
     (

@@ -141,6 +141,18 @@ const RETIRED_RECIPES: [u16; 14] = [
 /// up.
 const EDIT_RECIPES: [u16; 2] = [EDITED_RECIPE, REDUCED_RECIPE];
 
+/// The stamp the reduced develop keeps the pictures of an edit's `key`
+/// under when they were made without the frame's depth, which a stage
+/// of the edit reads (a lens blur; the owner's decision: a thumbnail
+/// shows the blur only once the map is cached). Looked up after the
+/// edit's own, and only while the map they wait on is not cached
+/// ([`Edited::undepthed_stands`]), so once it is the frame is made again
+/// with it.
+pub fn undepthed(key: u64) -> u64 {
+    // "lensblur"
+    key ^ 0x6c65_6e73_626c_7572
+}
+
 /// The long edge of the larger picture, the one the culling loupe and
 /// compare show: the local previews' own.
 pub const BIG: u32 = crate::previews::SIZE;
@@ -303,6 +315,51 @@ pub struct Edited {
     /// written, refitted, renamed or removed since moves it
     /// ([`Edited::files_moved`]).
     made_under: Mutex<String>,
+    /// The pictures kept without the frame's depth ([`undepthed`]), by
+    /// content hash and key, and the file the depth's answer is kept in
+    /// once made, which ends them (none where the depth is kept in no
+    /// file: the window's round alone ends them then,
+    /// [`Edited::depth_arrived`]). Not kept across runs: such a picture
+    /// not known here counts as not kept, and the reduced develop notes
+    /// it again without a decode where its map is still not made.
+    undepthed: Mutex<HashMap<(String, u64), DepthWait>>,
+}
+
+/// What the reduced develop's pictures wait on when they are made
+/// without the frame's depth: the file its answer is kept in once made
+/// (`Ai::develop_depth_file`), if it is kept in one, and that file as
+/// it stood when the cache could not read it, if it was there (damaged,
+/// or half written): only a file that is there and not that one is a
+/// map made, so one that will not read never sends the frame round
+/// again and again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepthWait {
+    file: Option<PathBuf>,
+    unread: Option<(u64, Option<std::time::SystemTime>)>,
+}
+
+impl DepthWait {
+    /// The wait on the answer file `file`, asked just after the cache
+    /// could not read it: as it stands now, if it is there, it is not a
+    /// map made.
+    pub fn on(file: Option<PathBuf>) -> Self {
+        let unread = file.as_deref().and_then(Self::stat);
+        Self { file, unread }
+    }
+
+    fn stat(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
+        let m = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+        Some((m.len(), m.modified().ok()))
+    }
+
+    /// Whether the map waited on is made: its file is there, and not as
+    /// the cache found it unreadable.
+    fn made(&self) -> bool {
+        self.file
+            .as_deref()
+            .and_then(Self::stat)
+            .is_some_and(|now| Some(now) != self.unread)
+    }
 }
 
 type Frame = Option<greycard_core::raw::CameraFrame>;
@@ -510,6 +567,7 @@ impl Edited {
             prefetching: std::sync::atomic::AtomicBool::new(false),
             dirs: Mutex::new(None),
             made_under: Mutex::new(String::new()),
+            undepthed: Mutex::new(HashMap::new()),
         };
         *this.made_under.lock().expect("made under") = this.under_now();
         // The index makes its keys with the same name.
@@ -912,11 +970,24 @@ impl Edited {
             self.wants.try_lock().is_err(),
             "remove_key must run while holding the wants lock"
         );
+        self.undepthed
+            .lock()
+            .expect("undepthed")
+            .remove(&(hash.to_string(), key));
         match self.cache.lock().expect("thumbnail cache").as_mut() {
-            Some(cache) => EDIT_RECIPES
-                .iter()
-                .map(|&recipe| cache.remove_tag(hash, Tag { recipe, stamp: key }))
-                .sum(),
+            Some(cache) => {
+                EDIT_RECIPES
+                    .iter()
+                    .map(|&recipe| cache.remove_tag(hash, Tag { recipe, stamp: key }))
+                    .sum::<usize>()
+                    + cache.remove_tag(
+                        hash,
+                        Tag {
+                            recipe: REDUCED_RECIPE,
+                            stamp: undepthed(key),
+                        },
+                    )
+            }
             None => 0,
         }
     }
@@ -971,6 +1042,11 @@ impl Edited {
     /// frame's develop's picture first, then the reduced develop's. The
     /// JPEG is decoded outside the cache's lock.
     pub fn lookup(&self, hash: &str, size: u32, shows: Shows) -> Option<Thumb> {
+        // Asked outside the cache's lock: it may stat a file.
+        let undepthed_too = match shows {
+            Shows::Edit(k) => self.undepthed_stands(hash, k) != Some(false),
+            _ => false,
+        };
         let (tag, bytes) = {
             let cache = self.cache.lock().expect("thumbnail cache");
             let cache = cache.as_ref().filter(|c| c.cap() > 0)?;
@@ -979,6 +1055,10 @@ impl Edited {
                 Shows::Edit(k) => EDIT_RECIPES
                     .iter()
                     .map(|&recipe| Tag { recipe, stamp: k })
+                    .chain(undepthed_too.then_some(Tag {
+                        recipe: REDUCED_RECIPE,
+                        stamp: undepthed(k),
+                    }))
                     .collect(),
                 Shows::Newest => vec![cache.newest(hash, &EDIT_RECIPES)?],
             };
@@ -994,11 +1074,100 @@ impl Edited {
 
     /// Whether every picture of the edit is kept for `hash` under `key`,
     /// by either develop: a save that changed nothing of the picture (a
-    /// rating) makes none.
+    /// rating) makes none. Those kept without the frame's depth count
+    /// only while the map they wait on is known not to be made
+    /// ([`Edited::undepthed_stands`]).
     pub fn all_kept(&self, hash: &str, key: u64) -> bool {
         EDIT_RECIPES
             .iter()
             .any(|&recipe| self.all_kept_by(hash, key, recipe))
+            || (self.undepthed_stands(hash, key) == Some(true)
+                && self.all_kept_by(hash, undepthed(key), REDUCED_RECIPE))
+    }
+
+    /// Whether the pictures of content `hash` under `key` kept without
+    /// the frame's depth still stand: the map they wait on is not made
+    /// (a stat of its file); none where they are not known this run, and
+    /// a lookup shows them then as it would, but they do not count as
+    /// kept, so the reduced develop looks again.
+    pub fn undepthed_stands(&self, hash: &str, key: u64) -> Option<bool> {
+        let wait = self
+            .undepthed
+            .lock()
+            .expect("undepthed")
+            .get(&(hash.to_string(), key))
+            .cloned()?;
+        Some(!wait.made())
+    }
+
+    /// Whether every picture of content `hash` under `key` is kept
+    /// without the frame's depth, waiting on `wait`, which is noted:
+    /// the reduced develop's look after a run that did not know them,
+    /// the map still not made, so they count as kept without a decode.
+    pub fn note_undepthed(&self, hash: &str, key: u64, wait: &DepthWait) -> bool {
+        if wait.made() || !self.all_kept_by(hash, undepthed(key), REDUCED_RECIPE) {
+            return false;
+        }
+        self.undepthed
+            .lock()
+            .expect("undepthed")
+            .insert((hash.to_string(), key), wait.clone());
+        true
+    }
+
+    /// The pictures of content `hash` under `key` kept without the
+    /// frame's depth taken out, and forgotten; whether there were any.
+    fn drop_undepthed(&self, hash: &str, key: u64) -> bool {
+        self.undepthed
+            .lock()
+            .expect("undepthed")
+            .remove(&(hash.to_string(), key));
+        let tag = Tag {
+            recipe: REDUCED_RECIPE,
+            stamp: undepthed(key),
+        };
+        self.cache
+            .lock()
+            .expect("thumbnail cache")
+            .as_mut()
+            .is_some_and(|c| c.remove_tag(hash, tag) > 0)
+    }
+
+    /// The frame's depth map was made for the file at `path` (by the
+    /// window's round, or an export): the pictures the reduced develop
+    /// kept of its frames without it ([`undepthed`]) are taken out where
+    /// the map they wait on is the one made, or they wait on no file, so
+    /// their cells ask again and they are made with it. The frames whose
+    /// were.
+    pub fn depth_arrived(&self, path: &Path) -> Vec<Key> {
+        let Ok(hash) = greycard_library::hash_file(path) else {
+            return Vec::new();
+        };
+        let keys: Vec<(Key, u64)> = self
+            .wants()
+            .iter()
+            .filter(|(frame, _)| frame.path == path)
+            .filter_map(|(frame, held)| match held.want {
+                Want::Key(k) => Some((frame.clone(), k)),
+                _ => None,
+            })
+            .collect();
+        keys.into_iter()
+            .filter(|(_, k)| {
+                let wait = self
+                    .undepthed
+                    .lock()
+                    .expect("undepthed")
+                    .get(&(hash.clone(), *k))
+                    .cloned();
+                // One waiting on another map (another lens correction
+                // of the same file) stays.
+                wait.is_none_or(|w| w.file.is_none())
+                    || self.undepthed_stands(&hash, *k) == Some(false)
+            })
+            .filter(|(_, k)| self.drop_undepthed(&hash, *k))
+            .map(|(frame, _)| frame)
+            .collect()
     }
 
     /// Whether every picture of the edit is kept for `hash` under `key`
@@ -1168,6 +1337,7 @@ impl Edited {
                 },
             );
         }
+        self.drop_undepthed(hash, key);
         self.settle_key(frame, hash, key, iso);
         Ok(Some(bytes))
     }
@@ -1184,14 +1354,54 @@ impl Edited {
         made: &Made,
         marked: &Marked,
     ) -> std::io::Result<Option<u64>> {
+        self.store_reduced_as(hash, key, made, marked, None)
+    }
+
+    /// [`Edited::store_reduced`], under the [`undepthed`] stamp when
+    /// made without the depth a stage of the edit reads (`without`, what
+    /// they wait on). Made with it, those kept without it go. Made
+    /// without it, and its map made meanwhile (the window's round, or an
+    /// export, between the develop's look at the cache and here), they go
+    /// again at once: the cell asks again, and the frame is made with it.
+    pub fn store_reduced_as(
+        &self,
+        hash: &str,
+        key: u64,
+        made: &Made,
+        marked: &Marked,
+        without: Option<&DepthWait>,
+    ) -> std::io::Result<Option<u64>> {
         if self.all_kept_by(hash, key, EDITED_RECIPE) {
             return Ok(None);
         }
+        let Some(wait) = without else {
+            let tag = Tag {
+                recipe: REDUCED_RECIPE,
+                stamp: key,
+            };
+            let kept = self.put_made(hash, tag, made, marked)?;
+            if kept.is_some() {
+                self.drop_undepthed(hash, key);
+            }
+            return Ok(kept);
+        };
+        self.undepthed
+            .lock()
+            .expect("undepthed")
+            .insert((hash.to_string(), key), wait.clone());
         let tag = Tag {
             recipe: REDUCED_RECIPE,
-            stamp: key,
+            stamp: undepthed(key),
         };
-        self.put_made(hash, tag, made, marked)
+        let kept = self.put_made(hash, tag, made, marked)?;
+        if wait.made() {
+            tracing::info!(
+                "the edit's pictures of {hash}: the depth map was made while they were made \
+                 without it; let go"
+            );
+            self.drop_undepthed(hash, key);
+        }
+        Ok(kept)
     }
 
     /// The pictures of `made` encoded and written under `tag`; the bytes
@@ -2404,6 +2614,147 @@ pub mod tests {
         assert_eq!(edited.key_held(&frame), Some(Some(7)));
         drop(again);
         crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// The reduced develop's pictures made without the frame's depth
+    /// are kept under a stamp of their own: shown for the edit's key and
+    /// counted as kept while the map they wait on is not made, so the
+    /// frame is not made again for nothing. Once its file is there (an
+    /// export made it, the command line's, or the window's round) they
+    /// neither count nor show, though nothing took them out; the window's
+    /// word that the map came takes them out and names the frame. The
+    /// edit's own pictures are not touched.
+    #[test]
+    fn pictures_made_without_the_depth_stand_until_the_map_is_made() {
+        let dir = crate::testing::scratch_dir("edited-undepthed");
+        let edited = Edited::new(undepthed_cache(&dir));
+        let file = dir.join("a.tif");
+        std::fs::write(&file, b"the frame's bytes").unwrap();
+        let hash = greycard_library::hash_file(&file).unwrap();
+        let frame = Key::file(&file);
+        edited.settle_key(&frame, &hash, 7, None);
+        let answer = dir.join("a.answer.png");
+        let wait = DepthWait::on(Some(answer.clone()));
+        let marked = edited.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+        edited
+            .store_reduced_as(&hash, 7, &undepthed_made(), &marked, Some(&wait))
+            .unwrap()
+            .expect("kept");
+        drop(marked);
+        assert!(edited.all_kept(&hash, 7));
+        assert!(!edited.all_kept_by(&hash, 7, REDUCED_RECIPE));
+        assert!(edited.lookup(&hash, BIG, Shows::Edit(7)).is_some());
+        assert!(edited.depth_arrived(&file).is_empty(), "its map not made");
+        // The map made elsewhere: stale at once, untold.
+        std::fs::write(&answer, b"the map").unwrap();
+        assert!(!edited.all_kept(&hash, 7));
+        assert!(edited.lookup(&hash, BIG, Shows::Edit(7)).is_none());
+        // And not taken for kept by the next run, which knows nothing of
+        // them, while the map is there.
+        let next = Edited::new(edited.cache.clone());
+        next.settle_key(&frame, &hash, 7, None);
+        assert!(!next.all_kept(&hash, 7));
+        assert!(!next.note_undepthed(&hash, 7, &wait), "the map is there");
+        assert_eq!(edited.depth_arrived(&dir.join("b.tif")), Vec::<Key>::new());
+        assert_eq!(edited.depth_arrived(&file), vec![frame]);
+        assert!(!edited.all_kept_by(&hash, undepthed(7), REDUCED_RECIPE));
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// The next run knows nothing of the pictures kept without the
+    /// depth: they show, but do not count as kept until the reduced
+    /// develop notes them again, which it does only while their map is
+    /// not made.
+    #[test]
+    fn the_next_run_notes_pictures_without_the_depth_again() {
+        let dir = crate::testing::scratch_dir("edited-undepthed-next");
+        let cache = undepthed_cache(&dir);
+        let file = dir.join("a.tif");
+        std::fs::write(&file, b"the frame's bytes").unwrap();
+        let hash = greycard_library::hash_file(&file).unwrap();
+        let wait = DepthWait::on(Some(dir.join("a.answer.png")));
+        let first = Edited::new(cache.clone());
+        first.settle_key(&Key::file(&file), &hash, 7, None);
+        let marked = first.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+        first
+            .store_reduced_as(&hash, 7, &undepthed_made(), &marked, Some(&wait))
+            .unwrap();
+        drop(marked);
+        let next = Edited::new(cache);
+        next.settle_key(&Key::file(&file), &hash, 7, None);
+        assert!(!next.all_kept(&hash, 7), "not known this run");
+        assert!(next.lookup(&hash, BIG, Shows::Edit(7)).is_some());
+        assert!(!next.note_undepthed(&hash, 8, &wait), "none kept under 8");
+        assert!(next.note_undepthed(&hash, 7, &wait));
+        assert!(next.all_kept(&hash, 7));
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// The map made between the reduced develop's look at the cache and
+    /// its keep: the pictures made without it go at once, so the cell,
+    /// which asks again, finds the frame not kept and it is made with
+    /// the map. Made with it, the pictures kept without it go.
+    #[test]
+    fn a_map_made_while_the_pictures_were_made_lets_them_go() {
+        let dir = crate::testing::scratch_dir("edited-undepthed-race");
+        let edited = Edited::new(undepthed_cache(&dir));
+        let file = dir.join("a.tif");
+        std::fs::write(&file, b"the frame's bytes").unwrap();
+        let hash = greycard_library::hash_file(&file).unwrap();
+        edited.settle_key(&Key::file(&file), &hash, 7, None);
+        let answer = dir.join("a.answer.png");
+        let wait = DepthWait::on(Some(answer.clone()));
+        let marked = edited.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+        // The window's round makes the map while this develop runs.
+        std::fs::write(&answer, b"the map").unwrap();
+        edited
+            .store_reduced_as(&hash, 7, &undepthed_made(), &marked, Some(&wait))
+            .unwrap();
+        drop(marked);
+        assert!(!edited.all_kept(&hash, 7));
+        assert!(
+            !edited.all_kept_by(&hash, undepthed(7), REDUCED_RECIPE),
+            "let go"
+        );
+        assert_eq!(edited.undepthed_stands(&hash, 7), None, "and forgotten");
+        // Kept without it again (the map gone), then made with it.
+        std::fs::remove_file(&answer).unwrap();
+        let marked = edited.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+        edited
+            .store_reduced_as(&hash, 7, &undepthed_made(), &marked, Some(&wait))
+            .unwrap();
+        drop(marked);
+        assert!(edited.all_kept(&hash, 7));
+        let marked = edited.mark(&hash, 7, REDUCED_RECIPE).expect("free");
+        edited
+            .store_reduced_as(&hash, 7, &undepthed_made(), &marked, None)
+            .unwrap();
+        drop(marked);
+        assert!(edited.all_kept_by(&hash, 7, REDUCED_RECIPE));
+        assert!(!edited.all_kept_by(&hash, undepthed(7), REDUCED_RECIPE));
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    fn undepthed_cache(dir: &Path) -> ThumbCache {
+        Arc::new(Mutex::new(Some(
+            greycard_library::thumbs::Thumbs::at(
+                dir.join("thumbs"),
+                greycard_library::thumbs::DEFAULT_CAP,
+            )
+            .with_previews(BIG, greycard_library::thumbs::DEFAULT_PREVIEW_CAP),
+        )))
+    }
+
+    fn undepthed_made() -> Made {
+        let picture = |size: u32| Thumb {
+            width: size,
+            height: size / 2,
+            rgb: vec![90; (size * (size / 2) * 3) as usize],
+        };
+        Made {
+            big: picture(BIG),
+            thumbs: crate::made::MADE.iter().map(|&s| (s, picture(s))).collect(),
+        }
     }
 
     /// A save of the open frame queued while the engine is busy, the

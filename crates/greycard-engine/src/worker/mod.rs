@@ -393,6 +393,9 @@ pub struct FillReport {
     /// Whether a stage of the develop read the frame's depth, and how it
     /// stood ([`DepthReport`]).
     pub depth: DepthReport,
+    /// The map the lens blur was given, where it was: what the window's
+    /// Pick focus reads and Show focus draws.
+    pub depth_given: Option<crate::stages::DepthRef>,
 }
 
 /// The frame's depth, for a develop whose stage reads it

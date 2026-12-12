@@ -254,6 +254,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Bloom on a lamp smaller than a reduced develop's pixel: the
       preview blooms it far less than the export (§874); gather
       before the Threshold, or leave it
+- [ ] Lens blur's leftovers (§875): the Subject matte for hair; the
+      depth made from the filled picture; an Amount-only drag cache;
+      under a mask; blades; a command-line export telling an open
+      window's grid
+- [ ] The LENS BLUR section's words are provisional, and Pick
+      focus's hint gives no instruction as the other droppers do:
+      signed off before 0.15.0 ships (§875)
 - [ ] The EFFECTS section's look and words are provisional: judged
       in the app before 0.15.0 ships (§874)
 - [ ] SHARPEN's Radius past 2, to 3 (discussion 194)

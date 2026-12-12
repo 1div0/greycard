@@ -511,6 +511,7 @@ msgstr "Temperatur"
 msgid "Tint"
 msgstr "Tönung"
 
+#. Lens blur: the focus found on the frame
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Auto"
 msgstr "Auto"
@@ -1616,6 +1617,36 @@ msgstr "Sättigung"
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "Diffusion"
 msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "LENS BLUR"
+msgstr "OBJEKTIV"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Focus"
+msgstr "Schärfe"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Focus range"
+msgstr "Farbbereich"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Boost"
+msgstr ""
+
+#. Lens blur: paint what lies in the focus range
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Show focus"
+msgstr "Schärfe"
+
+#. Lens blur: click the picture where it is to be sharp
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Pick focus"
+msgstr "Farbton aufnehmen"
 
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
@@ -3678,6 +3709,11 @@ msgstr "Körnung"
 #: crates/greycard-ui/src/carry.rs
 msgid "Effects"
 msgstr ""
+
+#: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/panel/viewport.rs
+#, fuzzy
+msgid "Lens blur"
+msgstr "Objektiv"
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"
@@ -6635,10 +6671,20 @@ msgstr[1] "{names} bleiben, wie sie waren, bis das Füllmodell geladen ist"
 msgid "{name} left as it was: the remove needs a GPU"
 msgstr "{name} bleibt, wie es war: das Entfernen braucht eine GPU"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Lens blur needs the Depth model"
+msgstr ""
+
 #. Why is the log's.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "{name} left as it was: the fill model failed"
 msgstr "{name} bleibt, wie es war: das Füllmodell schlug fehl"
+
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Making the depth map…"
+msgstr ""
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "{name} found on {provider} in {seconds} s"
@@ -9819,10 +9865,6 @@ msgstr "Aufnahmezeit"
 #: crates/greycard-ui/src/sort.rs
 msgid "Date edited"
 msgstr "Bearbeitungsdatum"
-
-#: crates/greycard-ui/src/sort.rs
-msgid "Focus"
-msgstr "Schärfe"
 
 #: crates/greycard-ui/src/sync.rs
 msgid "{n} edit waiting for {name}"

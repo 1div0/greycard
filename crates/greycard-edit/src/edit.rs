@@ -8,8 +8,8 @@ use greycard_core::develop::denoise::{DenoiseOptions, Strength};
 
 use crate::{
     BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Effects, Geometry, Grading,
-    Lens, Light, Loader, LocalWhite, LookLut, Mask, Mixer, Noise, OutputSharpen, Result, Sharpen,
-    Tint, VERSION, WhiteBalance, grain, mask, migrate, retouch, vignette,
+    Lens, LensBlur, Light, Loader, LocalWhite, LookLut, Mask, Mixer, Noise, OutputSharpen, Result,
+    Sharpen, Tint, VERSION, WhiteBalance, grain, mask, migrate, retouch, vignette,
 };
 
 /// A development, described.
@@ -89,6 +89,12 @@ pub struct Edit {
     /// before it is unchanged.
     #[serde(skip_serializing_if = "Effects::is_default")]
     pub effects: Effects,
+    /// A shallow depth of field drawn from the frame's depth, after the
+    /// retouch and before the Detail section. Off, and left out of a
+    /// sidecar, at its default, so every sidecar and develop key written
+    /// before it is unchanged.
+    #[serde(skip_serializing_if = "LensBlur::is_default")]
+    pub lens_blur: LensBlur,
     #[serde(deserialize_with = "crate::meta::newer_loose")]
     pub demosaic: Demosaic,
     /// The learned highlight fill, by the name of the version the edit
@@ -676,6 +682,7 @@ impl Default for Edit {
             vignette: vignette::Vignette::default(),
             grain: grain::Grain::default(),
             effects: Effects::default(),
+            lens_blur: LensBlur::default(),
             adjustments: Vec::new(),
             demosaic: Demosaic::default(),
             highlight_fill: None,
@@ -851,6 +858,7 @@ pub fn overlay_changes(before: &Edit, touched: &Edit, onto: &Edit) -> Result<Edi
                 serde_json::to_value(e.output_sharpen)?,
             );
             m.insert("effects".into(), serde_json::to_value(e.effects)?);
+            m.insert("lens_blur".into(), serde_json::to_value(e.lens_blur)?);
         }
         Ok(v)
     };
@@ -1472,6 +1480,16 @@ mod tests {
         let json = glowing.to_json();
         assert!(json.contains("\"effects\""), "{json}");
         assert_eq!(Edit::from_json(&json).unwrap(), glowing);
+        // So is the lens blur, off by default; its Auto focus is written
+        // as none.
+        assert!(!edit.to_json().contains("lens_blur"));
+        let mut blurred = edit.clone();
+        blurred.lens_blur.enabled = true;
+        let json = blurred.to_json();
+        assert!(json.contains("\"lens_blur\""), "{json}");
+        assert_eq!(Edit::from_json(&json).unwrap(), blurred);
+        blurred.lens_blur.focus = Some(0.42);
+        assert_eq!(Edit::from_json(&blurred.to_json()).unwrap(), blurred);
         // An empty document is the default edit, made under the first
         // process, at the sharpen's twenty iterations an edit that
         // leaves them out has; unknown fields are ignored.

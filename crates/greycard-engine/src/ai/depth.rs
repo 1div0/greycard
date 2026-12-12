@@ -493,7 +493,24 @@ impl Ai {
     ) -> Option<crate::stages::DepthRef> {
         let kept = self.depth_answer_cached(file, edit, turn)?;
         self.write_answer(file, turn);
-        Some(depth_ref(&kept))
+        let af = self.af_of(file, turn, &kept.2);
+        Some(depth_ref(&kept, af))
+    }
+
+    /// The AF area of the file at `file` at `turn` over its depth map
+    /// `map`, read once a file, turn, and map's shape ([`af_area`]).
+    fn af_of(&mut self, file: &Path, turn: u8, map: &greycard_ai::Mask) -> Option<[f32; 4]> {
+        let aspect = map.width as f32 / map.height.max(1) as f32;
+        if let Some((f, t, a, af)) = &self.depth_af
+            && f == file
+            && *t == turn % 4
+            && *a == aspect.to_bits()
+        {
+            return *af;
+        }
+        let af = af_area(file, turn, aspect);
+        self.depth_af = Some((file.to_path_buf(), turn % 4, aspect.to_bits(), af));
+        af
     }
 
     /// [`Ai::develop_depth_cached`], made where it is not: the model run
@@ -521,7 +538,10 @@ impl Ai {
             Ok(self.hold_answer(file, key, turn, raw, true))
         };
         match run() {
-            Ok(kept) => Ok(depth_ref(&kept)),
+            Ok(kept) => {
+                let af = self.af_of(file, turn, &kept.2);
+                Ok(depth_ref(&kept, af))
+            }
             Err(why) => {
                 if self.mask_short || self.short.is_some() {
                     tracing::info!("the depth map: {why}; asked again once the card is given back");
@@ -580,6 +600,14 @@ impl Ai {
         let file = crate::mask_base::canonical(file);
         let slot = answer_slot(&file, turn, DEPTH_VERSION);
         Some(root.join(format!("{slot:016x}-{:016x}.answer.png", key.hash)))
+    }
+
+    /// The file the develop's depth of the frame at `file` under `edit`
+    /// at `turn` is kept in once made ([`Ai::develop_depth_cached`] reads
+    /// it), whether or not it is there; none where nothing is kept on
+    /// disk. What a picture made without it waits on.
+    pub fn develop_depth_file(&self, file: &Path, edit: &Edit, turn: u8) -> Option<PathBuf> {
+        self.answer_path(file, Self::depth_key(file, edit, turn), turn)
     }
 
     /// Where the answer of `file` under `edit` is kept: for a test.
@@ -798,11 +826,31 @@ fn answer_slot(file: &Path, turn: u8, version: &str) -> u64 {
 }
 
 /// The develop's depth of a kept answer: its disparity, by its key.
-fn depth_ref(kept: &KeptAnswer) -> crate::stages::DepthRef {
+fn depth_ref(kept: &KeptAnswer, af: Option<[f32; 4]>) -> crate::stages::DepthRef {
     crate::stages::DepthRef {
         key: kept.0.hash,
         map: kept.2.clone(),
+        af,
     }
+}
+
+/// Where the camera at `file` focused, `[x, y, w, h]` as fractions of
+/// the develop's frame at the frame's quarter `turn`s (on the camera's
+/// tag), read from the file's head with no decode; none where the file
+/// does not say, or says it of a picture not of the frame's `aspect`
+/// (width over height, as turned) within 2%.
+pub fn af_area(file: &Path, turn: u8, aspect: f32) -> Option<[f32; 4]> {
+    let (point, tag) = greycard_core::decode::focus_point_path(file).ok()??;
+    let shown = tag.turned(i32::from(turn % 4));
+    let said = point.oriented_aspect(shown);
+    if !(said.is_finite() && aspect.is_finite()) || (said / aspect - 1.0).abs() > 0.02 {
+        tracing::info!(
+            "the AF point of {}: of another shape; not read",
+            file.display()
+        );
+        return None;
+    }
+    Some(point.oriented(shown))
 }
 
 /// A kept answer, if the file is there and is two whole planes of half

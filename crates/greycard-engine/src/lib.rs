@@ -29,6 +29,7 @@ pub mod fit_lightroom;
 pub mod headless;
 pub mod highlight_fill;
 pub mod lens;
+pub mod lens_blur;
 pub mod made;
 pub mod mask_base;
 pub mod match_compare;

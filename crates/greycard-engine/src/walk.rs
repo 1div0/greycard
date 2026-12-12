@@ -3082,6 +3082,14 @@ fn cpu_op(
             });
             st.buf = Buf::Working(Arc::new(image));
         }
+        Stage::LensBlur(stage) => {
+            // Reads the depth it was given; without it the picture is
+            // left as it is, and what it was made with says so.
+            let image = working(&mut st.buf);
+            let blurred = crate::lens_blur::apply(&image, stage, st.meta.clip_level);
+            st.buf = Buf::Working(blurred.map_or(image, Arc::new));
+            st.meta.depth = Some(DepthRead::of(stage.depth.as_ref()));
+        }
         Stage::Effects(options) => {
             // The sharpen's guide, where there is one, is left as it
             // was: the spread light is smooth at the sharpen's scale,

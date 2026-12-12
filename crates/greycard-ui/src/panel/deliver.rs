@@ -1111,6 +1111,29 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                     name = name
                 ));
             }
+            // The lens blur without its depth: the model offered where
+            // it is not here, as the denoiser's is. Why, in the log.
+            let lens_blur = st.develop.edit.lens_blur.options().is_some();
+            if !original {
+                st.develop.lens_depth = fills.depth_given.clone();
+                st.develop.lens_depth_pending =
+                    lens_blur && fills.depth == crate::worker::DepthReport::Pending;
+            }
+            // Said only where the model is what is missing: a run that
+            // failed with it in the store is the log's alone.
+            if lens_blur && let crate::worker::DepthReport::Missing(why) = &fills.depth {
+                tracing::info!("lens blur: the depth map: {why}");
+                let model = &greycard_ai::DEPTH;
+                if !st.develop.store.as_ref().is_some_and(|s| s.have(model)) {
+                    without.push(tr!("Lens blur needs the Depth model"));
+                    if st.sheets.fetch.is_none()
+                        && !st.sheets.fetching
+                        && !st.sheets.declined.contains(&model.id)
+                    {
+                        offer_model(&mut st, app, model, false);
+                    }
+                }
+            }
             // Each Fill that did not run, signed at its row for as long
             // as the develops say so; the Original's develop is not the
             // edit's, and the rows keep what the edit's last said.
@@ -1216,6 +1239,12 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                     .filter(|_| !left && !original)
                     .and_then(|id| st.develop.edit.retouch.patches.iter().find(|p| p.id == *id))
                     .map(|p| filling_words(&p.name(), 0, fills.pending.len(), false));
+                // The lens blur's depth, made after this picture.
+                let depth_next = (lens_blur
+                    && fills.depth == crate::worker::DepthReport::Pending
+                    && !left
+                    && !original)
+                    .then(|| tr!("Making the depth map…"));
                 // A frame whose masks wait on a shape nothing has
                 // measured yet is read-only, and says so first (§724).
                 let read_only = st
@@ -1234,6 +1263,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                         .chain(start.as_deref())
                         .chain(without.as_deref())
                         .chain(fills_next.as_deref())
+                        .chain(depth_next.as_deref())
                         .chain(filling.as_deref())
                         .collect();
                     let status = status.join("; ");

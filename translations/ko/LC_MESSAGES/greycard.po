@@ -509,6 +509,7 @@ msgstr "색온도"
 msgid "Tint"
 msgstr "틴트"
 
+#. Lens blur: the focus found on the frame
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Auto"
 msgstr "자동"
@@ -1617,6 +1618,36 @@ msgstr "채도"
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "Diffusion"
 msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "LENS BLUR"
+msgstr "렌즈"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Focus"
+msgstr "초점"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Focus range"
+msgstr "색상 범위"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Boost"
+msgstr ""
+
+#. Lens blur: paint what lies in the focus range
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Show focus"
+msgstr "초점"
+
+#. Lens blur: click the picture where it is to be sharp
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Pick focus"
+msgstr "색조 선택"
 
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
@@ -3671,6 +3702,11 @@ msgstr "그레인"
 #: crates/greycard-ui/src/carry.rs
 msgid "Effects"
 msgstr ""
+
+#: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/panel/viewport.rs
+#, fuzzy
+msgid "Lens blur"
+msgstr "렌즈"
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"
@@ -6470,11 +6506,21 @@ msgstr[0] "채우기 모델을 받을 때까지 {names}은(는) 그대로입니�
 msgid "{name} left as it was: the remove needs a GPU"
 msgstr "{name}은(는) 그대로입니다: 제거에는 GPU가 필요합니다"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Lens blur needs the Depth model"
+msgstr ""
+
 #. Why is the log's.
 #: crates/greycard-ui/src/panel/deliver.rs
 #, fuzzy
 msgid "{name} left as it was: the fill model failed"
 msgstr "{name}은(는) 그대로입니다: 채우기 모델 실패({why})"
+
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Making the depth map…"
+msgstr ""
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "{name} found on {provider} in {seconds} s"
@@ -9502,10 +9548,6 @@ msgstr "촬영 시간"
 #: crates/greycard-ui/src/sort.rs
 msgid "Date edited"
 msgstr "편집 날짜"
-
-#: crates/greycard-ui/src/sort.rs
-msgid "Focus"
-msgstr "초점"
 
 #: crates/greycard-ui/src/sync.rs
 msgid "{n} edit waiting for {name}"

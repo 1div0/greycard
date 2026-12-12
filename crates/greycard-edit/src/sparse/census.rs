@@ -100,6 +100,8 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("own_render", 17, "null"),
     ("geometry.past_edge", 18, "false"),
     ("effects", 19, "{}"),
+    ("lens_blur", 20, "{}"),
+    ("enum lens_blur::Shape::Round", 20, "variant"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -440,6 +442,7 @@ pub(crate) fn tree(edit: &Edit) -> Value {
         vignette => vignette_tree,
         grain => grain_tree,
         effects => effects_tree,
+        lens_blur => lens_blur_tree,
         demosaic => en_of(demosaic_enum),
         highlight_fill,
         camera => camera_tree,
@@ -724,6 +727,24 @@ fn effects_tree(e: &Effects) -> Value {
         bloom => bloom_tree,
         halation => halation_tree,
         diffusion => diffusion_tree,
+    })
+}
+
+fn lens_blur_tree(b: &crate::LensBlur) -> Value {
+    take!(b, crate::LensBlur {
+        enabled,
+        amount,
+        focus,
+        range,
+        boost,
+        shape => en_of(lens_blur_shape_enum),
+    })
+}
+
+fn lens_blur_shape_enum() -> Enum<crate::lens_blur::Shape> {
+    use crate::lens_blur::Shape;
+    variants!("lens_blur::Shape", Shape {
+        Shape::Round => "Round",
     })
 }
 
@@ -1014,6 +1035,14 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
             amount: 0.5,
             radius: 0.7,
         },
+    };
+    e.lens_blur = crate::LensBlur {
+        enabled: true,
+        amount: 0.7,
+        focus: Some(0.4),
+        range: 0.2,
+        boost: 0.6,
+        shape: crate::lens_blur::Shape::Round,
     };
     e.lens.chosen = LensChoice::Database("A lens".into());
     e.look_lut.lut = LutChoice::Named("A look".into());
@@ -1584,6 +1613,7 @@ fn an_edit_without_a_lift_keeps_its_floor_and_writes_none() {
         e.own_render = None;
         e.geometry.past_edge = false;
         e.effects = Effects::default();
+        e.lens_blur = Default::default();
         assert!(crate::levels::write_floor([&e]) < 13, "{name}");
         let json = serde_json::to_value(&e).unwrap();
         assert!(json.get("lift").is_none(), "{name}");

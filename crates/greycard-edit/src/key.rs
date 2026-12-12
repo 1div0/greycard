@@ -218,6 +218,13 @@ pub const PERSON_EDGE: &str = "person-edge-1";
 /// Raised for any change to those, so every map and every picture
 /// drawn from one is made again.
 pub const DEPTH_VERSION: &str = "depth-2";
+/// The lens blur's op (core's `develop::lens_blur`) and how its depth is
+/// brought to the picture's size (`develop::depth_edge`): raised for any
+/// change to either that moves a pixel. An edit whose lens blur acts
+/// takes it in with [`DEPTH_VERSION`] ([`LENS_BLUR_STAGES`]).
+pub const LENS_BLUR: &str = "lens-blur-1";
+/// What an acting lens blur's key takes in, in order.
+pub const LENS_BLUR_STAGES: &[&str] = &[LENS_BLUR, DEPTH_VERSION];
 
 /// The learned stages `shape`'s raster is made by: Foliage is cut by
 /// the found sky, so takes the sky's too; every People mask takes the
@@ -345,7 +352,7 @@ impl Edit {
         lenses: Option<&str>,
         pipelines: impl Fn(&Shape) -> Vec<String>,
     ) -> u64 {
-        self.develop_key_read(read, lenses, pipelines, Some(LOOK_READ))
+        self.develop_key_read(read, lenses, pipelines, Some(LOOK_READ), LENS_BLUR_STAGES)
     }
 
     /// [`Edit::develop_key_with`] as 0.13.0 made it, before
@@ -363,16 +370,19 @@ impl Edit {
                     .collect()
             },
             None,
+            LENS_BLUR_STAGES,
         )
     }
 
-    /// [`Edit::develop_key_by`] with the look's reading as `look_read`.
+    /// [`Edit::develop_key_by`] with the look's reading as `look_read`
+    /// and an acting lens blur's stages as `lens_blur` names them.
     fn develop_key_read(
         &self,
         read: &[Read],
         lenses: Option<&str>,
         pipelines: impl Fn(&Shape) -> Vec<String>,
         look_read: Option<&str>,
+        lens_blur: &[&str],
     ) -> u64 {
         // What reaches no pixel is taken out: the version the edit was
         // written at, the process it was made under while only one
@@ -455,6 +465,15 @@ impl Edit {
             hasher.update(b"look read\0");
             hasher.update(&(look_read.len() as u64).to_le_bytes());
             hasher.update(look_read.as_bytes());
+        }
+        // The lens blur's op and the depth it reads, while it acts: off,
+        // it takes nothing in, so no key written before it moves.
+        if self.lens_blur.options().is_some() {
+            for stage in lens_blur {
+                hasher.update(b"lens blur\0");
+                hasher.update(&(stage.len() as u64).to_le_bytes());
+                hasher.update(stage.as_bytes());
+            }
         }
         for Read { name, contents } in read {
             hasher.update(&(name.len() as u64).to_le_bytes());
@@ -1056,6 +1075,45 @@ mod tests {
             with(Shape::Sky { picks: Vec::new() }).develop_key_with(&[], None),
             with(Shape::Sky { picks: Vec::new() }).develop_key_by(&[], None, |_| Vec::new()),
         );
+    }
+
+    /// The lens blur's op and the depth's version are in the key of an
+    /// edit whose lens blur acts, and of no other: the default edit and
+    /// one with the blur off or at no Amount keep the key they had with
+    /// nothing of it taken in, and an acting one's moves with either
+    /// version.
+    #[test]
+    fn the_lens_blur_s_versions_key_its_edits_alone() {
+        let key = |edit: &Edit, versions: &[&str]| {
+            edit.develop_key_read(
+                &[],
+                None,
+                |shape| {
+                    mask_pipelines(shape)
+                        .iter()
+                        .map(|v| v.to_string())
+                        .collect()
+                },
+                Some(LOOK_READ),
+                versions,
+            )
+        };
+        let mut off = Edit::default();
+        off.lens_blur.amount = 0.6;
+        let mut none = Edit::default();
+        none.lens_blur.enabled = true;
+        none.lens_blur.amount = 0.0;
+        for edit in [&Edit::default(), &off, &none] {
+            assert_eq!(edit.develop_key_with(&[], None), key(edit, &[]));
+        }
+        let mut on = Edit::default();
+        on.lens_blur.enabled = true;
+        on.lens_blur.amount = 0.6;
+        let now = on.develop_key_with(&[], None);
+        assert_ne!(now, key(&on, &[]), "the versions are in it");
+        assert_eq!(now, key(&on, &[LENS_BLUR, DEPTH_VERSION]));
+        assert_ne!(now, key(&on, &["lens-blur-raised", DEPTH_VERSION]));
+        assert_ne!(now, key(&on, &[LENS_BLUR, "depth-raised"]));
     }
 
     /// The camera's frame takes part in the key of an edit with no

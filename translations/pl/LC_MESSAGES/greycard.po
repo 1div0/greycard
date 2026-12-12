@@ -518,6 +518,7 @@ msgstr "Temperatura"
 msgid "Tint"
 msgstr "Odcień"
 
+#. Lens blur: the focus found on the frame
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Auto"
 msgstr "Auto"
@@ -1636,6 +1637,36 @@ msgstr "Nasycenie"
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "Diffusion"
 msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "LENS BLUR"
+msgstr "OBIEKTYW"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Focus"
+msgstr "Ostrość"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Focus range"
+msgstr "zakres kolorów"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Boost"
+msgstr ""
+
+#. Lens blur: paint what lies in the focus range
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Show focus"
+msgstr "ostrość"
+
+#. Lens blur: click the picture where it is to be sharp
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Pick focus"
+msgstr "Pobierz barwę"
 
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
@@ -3743,6 +3774,11 @@ msgstr "Ziarno"
 #: crates/greycard-ui/src/carry.rs
 msgid "Effects"
 msgstr ""
+
+#: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/panel/viewport.rs
+#, fuzzy
+msgid "Lens blur"
+msgstr "Obiektyw"
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"
@@ -6803,11 +6839,21 @@ msgstr[2] "{names}: bez zmian do czasu pobrania modelu wypełnienia"
 msgid "{name} left as it was: the remove needs a GPU"
 msgstr "{name}: bez zmian, usuwanie wymaga GPU"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Lens blur needs the Depth model"
+msgstr ""
+
 #. Why is the log's.
 #: crates/greycard-ui/src/panel/deliver.rs
 #, fuzzy
 msgid "{name} left as it was: the fill model failed"
 msgstr "{name}: bez zmian, model wypełnienia zawiódł ({why})"
+
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/lens_blur.rs
+msgid "Making the depth map…"
+msgstr ""
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "{name} found on {provider} in {seconds} s"
@@ -10105,10 +10151,6 @@ msgstr "Czas wykonania"
 #: crates/greycard-ui/src/sort.rs
 msgid "Date edited"
 msgstr "Data edycji"
-
-#: crates/greycard-ui/src/sort.rs
-msgid "Focus"
-msgstr "Ostrość"
 
 #: crates/greycard-ui/src/sync.rs
 msgid "{n} edit waiting for {name}"

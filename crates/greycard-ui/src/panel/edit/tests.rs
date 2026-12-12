@@ -293,6 +293,83 @@ fn the_effects_sliders_carry_the_section() {
     assert_eq!(read.effects.bloom.radius, 0.0061);
 }
 
+/// The LENS BLUR section's sliders carry the edit's fields both ways:
+/// the Focus shown far to near over the disparity the edit holds, or
+/// Auto, which a move of the slider leaves and its reset takes back; a
+/// slider brought back to the step its value shows reads the edit's
+/// own value; and every slider is drawn, found by its element id, in
+/// the order the section lists them.
+#[test]
+fn the_lens_blur_sliders_carry_the_section() {
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 4000.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    for (_, _, set) in FOLDS {
+        set(&app, true);
+    }
+    app.set_collapsed_lens_blur(false);
+    crate::testing::settle(&app);
+    let ids = [
+        "lens-blur-amount-slider",
+        "lens-blur-focus-slider",
+        "lens-blur-range-slider",
+        "lens-blur-boost-slider",
+    ];
+    let mut last = f32::MIN;
+    for id in ids {
+        let e = ElementHandle::find_by_element_id(&app, &format!("LensBlurSection::{id}"))
+            .next()
+            .unwrap_or_else(|| panic!("{id} is drawn"));
+        let y = e.absolute_position().y;
+        assert!(y > last, "{id} under the one before");
+        last = y;
+    }
+    let said = |id: &str| {
+        crate::testing::settle(&app);
+        ElementHandle::find_by_element_id(&app, &format!("LensBlurSection::{id}"))
+            .next()
+            .and_then(|e| e.accessible_value())
+            .map(|v| v.to_string())
+    };
+
+    // The default: off, Auto, and nothing read back but the default.
+    let plain = state.borrow().develop.edit.clone();
+    show_edit(&state.borrow(), &plain, &app, Some(0));
+    assert!(!app.get_lens_blur_enabled() && app.get_lens_blur_auto());
+    assert_eq!(said("lens-blur-focus-slider").as_deref(), Some("Auto"));
+    assert_eq!(read_edit(&app, &plain, Some(0)).lens_blur, plain.lens_blur);
+
+    let mut edit = plain.clone();
+    edit.lens_blur = greycard_edit::LensBlur {
+        enabled: true,
+        amount: 0.73,
+        focus: Some(0.374),
+        range: 0.2,
+        boost: 0.4,
+        ..Default::default()
+    };
+    show_edit(&state.borrow(), &edit, &app, Some(0));
+    assert!(app.get_lens_blur_enabled() && !app.get_lens_blur_auto());
+    assert_eq!(said("lens-blur-amount-slider").as_deref(), Some("73"));
+    assert_eq!(said("lens-blur-focus-slider").as_deref(), Some("63"));
+    assert_eq!(said("lens-blur-range-slider").as_deref(), Some("20"));
+    assert_eq!(read_edit(&app, &edit, Some(0)).lens_blur, edit.lens_blur);
+
+    // A move of the Focus is the step it shows, and leaves Auto.
+    app.set_lens_blur_far(0.204);
+    let read = read_edit(&app, &edit, Some(0)).lens_blur;
+    assert!((read.focus.unwrap() - 0.8).abs() < 1e-6, "{read:?}");
+    // Auto again, as the slider's reset sets it.
+    app.set_lens_blur_auto(true);
+    assert_eq!(read_edit(&app, &edit, Some(0)).lens_blur.focus, None);
+    // A drag of the Amount back to the step its value shows.
+    app.set_lens_blur_amount(0.7304);
+    assert_eq!(read_edit(&app, &edit, Some(0)).lens_blur.amount, 0.73);
+}
+
 /// One section open at a time: off, sections open side by side;
 /// on, opening one, by its header or by the settings' restore,
 /// folds the others of the tab and leaves the panes' alone.
@@ -1266,7 +1343,7 @@ fn a_section_opened_at_the_foot_under_one_at_a_time_comes_into_view() {
     // head's kept time line taken, is the panel 1000 was before it.)
     for (w, h, name) in [
         (1500.0, 800.0, "DetailSection"),
-        (1683.0, 1014.0, "CurvesSection"),
+        (1683.0, 1014.0, "MixerSection"),
     ] {
         let app = window(3);
         app.window().set_size(slint::LogicalSize::new(w, h));

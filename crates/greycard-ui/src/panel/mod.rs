@@ -25,6 +25,7 @@ pub(crate) mod handed;
 pub(crate) mod history;
 pub(crate) mod import;
 pub(crate) mod landscape;
+pub(crate) mod lens_blur;
 pub(crate) mod lightroom;
 pub(crate) mod look_preview;
 pub(crate) mod look_remove;

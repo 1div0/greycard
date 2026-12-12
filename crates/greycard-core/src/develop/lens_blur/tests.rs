@@ -389,6 +389,54 @@ fn tiles_are_the_whole_to_the_bit() {
     }
 }
 
+/// The blur by strips of the whole frame's planes is the whole's to the
+/// bit, at every strip height down to one row, with Boost and without.
+#[test]
+fn strips_are_the_whole_to_the_bit() {
+    let (w, h) = (140usize, 96usize);
+    let image = picture(w, h, |x, y| {
+        let v = noise(x, y, 4);
+        if v > 0.99 {
+            [2.5; 3]
+        } else {
+            [v, 0.4, 0.6 * v]
+        }
+    });
+    let q = plane(w, h, |x, y| {
+        if (x as i32 - 50).pow(2) + (y as i32 - 40).pow(2) < 700 {
+            0.5
+        } else if y > 80 {
+            0.95
+        } else {
+            0.04 + 0.003 * x as f32
+        }
+    });
+    let prepared = prepare(&image, &q, None, &FOCUS);
+    // 12 px gathers at full taps up to its widest bin (24 px, a step of
+    // 2); 40 px gathers every bin past 16 px averaged down, by steps of
+    // 2 to 5, which the strips' heights are not multiples of.
+    for (radius, boost) in [(12.0, 0.0), (12.0, 0.7), (40.0, 0.0), (40.0, 0.7)] {
+        assert!(radius < 16.0 || step_of(radius * 2.0) == 5);
+        let params = Blur {
+            radius,
+            boost,
+            clip: 1.0,
+        };
+        let whole = blur(&image, &prepared, &params, prepared.rect());
+        for rows in [1, 7, 33, 95, 96, 500] {
+            let strips = blur_strips(&image, &prepared, &params, rows);
+            assert!(
+                strips
+                    .data
+                    .iter()
+                    .zip(&whole.data)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "radius {radius}, boost {boost}, {rows} rows"
+            );
+        }
+    }
+}
+
 /// Boost raises a lone light at the clip by up to four times where it
 /// is fully out of focus, leaves a value under the knee alone, and
 /// spares a light among many, whose blur would only merge into white.
@@ -829,4 +877,74 @@ fn huge_values_stay_numbers() {
     let at = |x: usize, y: usize| out.data[(y * w + x) * 3 + 1];
     assert!(at(33, 40) > 0.3 && at(87, 40) > 0.3);
     assert!((at(30, 70) - 0.3).abs() < 1e-3 && (at(60, 70) - 0.3).abs() < 1e-6);
+}
+
+/// The time and memory of the stage's work on a synthetic frame, for a
+/// release run (the peak where the system says it, as Linux's
+/// `VmHWM`): `GREYCARD_LB_MP` megapixels at
+/// 3:2 (100), `GREYCARD_LB_ROWS` rows a strip (0, the whole at once),
+/// the depth brought up from the model's size as the stage does.
+#[test]
+#[ignore = "a measurement"]
+fn lens_blur_measured() {
+    let var = |name: &str, or: usize| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(or)
+    };
+    let mp = var("GREYCARD_LB_MP", 100);
+    let rows = var("GREYCARD_LB_ROWS", 0);
+    let h = ((mp as f64 * 1e6 / 1.5).sqrt()) as usize;
+    let w = h * 3 / 2;
+    let image = picture(w, h, |x, y| {
+        let v = noise(x, y, 2);
+        if v > 0.999 {
+            [3.0; 3]
+        } else {
+            [v, 0.5, 0.3 * v]
+        }
+    });
+    let (qw, qh) = (504usize, 336usize);
+    let low = plane(qw, qh, |x, y| {
+        if (x as i32 - 250).pow(2) + (y as i32 - 160).pow(2) < 6000 {
+            0.5
+        } else {
+            0.05 + 0.002 * y as f32
+        }
+    });
+    let started = std::time::Instant::now();
+    let q = super::super::depth_edge::disparity(
+        &low,
+        (qw, qh),
+        &image,
+        &super::super::depth_edge::EdgeParams::default(),
+    )
+    .unwrap();
+    let up = started.elapsed().as_secs_f64();
+    let params = Blur {
+        radius: radius(100.0, w, h),
+        boost: 0.5,
+        clip: 1.0,
+    };
+    let out = if rows == 0 {
+        lens_blur(&image, &q, None, &FOCUS, &params)
+    } else {
+        let prepared = prepare(&image, &q, None, &FOCUS);
+        drop(q);
+        blur_strips(&image, &prepared, &params, rows)
+    };
+    let all = started.elapsed().as_secs_f64();
+    let peak = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmHWM"))
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    eprintln!(
+        "{w}x{h}, rows {rows}: depth up in {up:.2} s, all in {all:.2} s ({}); {peak}",
+        out.data[out.data.len() / 2]
+    );
 }

@@ -441,6 +441,11 @@ fn develop_with(
     // left to the round after.
     let mut steps = steps;
     let depth = super::depth::for_window(&mut steps, ai, edit, turn);
+    // The lens blur's map, for the window's Pick focus and Show focus.
+    let depth_given = steps.ops().find_map(|s| match s {
+        Stage::LensBlur(b) => b.depth.clone(),
+        _ => None,
+    });
     // What the frame says it shows: the fill-off edit, when the fill is
     // left for the next round.
     let off;
@@ -767,6 +772,7 @@ fn develop_with(
     let mut fills = std::mem::take(&mut models.fills);
     fills.regions = slow_regions(edit);
     fills.depth = depth;
+    fills.depth_given = depth_given;
     // What the card keeps from the picture shown, worked out afresh on
     // every develop, one that started past the retouch too.
     let failed: Vec<String> = fills.failed.iter().map(|(n, _)| n.clone()).collect();
@@ -790,7 +796,9 @@ fn develop_with(
         .into_iter()
         .map(|(name, need, have, ..)| (name, need, have))
         .collect();
-    h.filling = !fills.pending.is_empty();
+    // The edit's pictures wait for the depth too: a picture without what
+    // reads it is not the edit's.
+    h.filling = !fills.pending.is_empty() || fills.depth == DepthReport::Pending;
     let mut stages: Stages = walked
         .seconds
         .iter()

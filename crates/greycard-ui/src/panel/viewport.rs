@@ -953,7 +953,7 @@ pub(crate) fn dropper_down(st: &mut State, app: &App) -> bool {
 pub(crate) fn dropper_on_tab(kind: &str, tab: &str, masked: bool) -> bool {
     match kind {
         "White" | "Curve" | "Mixer" => tab == "Develop" || (tab == "Masks" && masked),
-        "Defringe" => tab == "Develop",
+        "Defringe" | "Focus" => tab == "Develop",
         "Range" => tab == "Masks" && masked,
         _ => false,
     }
@@ -1004,6 +1004,7 @@ pub(crate) fn waiting_said(kind: &str) -> String {
         "Curve" => tr!("curve"),
         "Range" => tr!("color range"),
         "Defringe" => tr!("defringe"),
+        "Focus" => tr!("Lens blur"),
         _ => tr!("color mixer"),
     };
     tr!("{what}: wait for the develop", what = what)
@@ -1018,6 +1019,7 @@ pub(crate) fn picking_hint(kind: &str) -> String {
         "Defringe" => {
             tr!("defringe is off while picking; zoom to 1:1 and click a fringe; Esc to finish")
         }
+        "Focus" => tr!("Pick focus"),
         _ => {
             tr!(
                 "click a color for its band, drag up or down for saturation, sideways for hue; Esc to finish"
@@ -2075,6 +2077,20 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             }
             if !dropper_reads_develop(&st) {
                 crate::panel::deliver::show_hint(&app, &mut st, &waiting_said(picking.as_str()));
+                return;
+            }
+            // Pick focus reads the lens blur's map, not the picture: the
+            // Focus set, the tool put down.
+            if picking == "Focus" {
+                if !crate::panel::lens_blur::pick_focus(&st, &app, x, y) {
+                    if let Some(words) = crate::panel::lens_blur::pick_missed(&st) {
+                        crate::panel::deliver::show_hint(&app, &mut st, &words);
+                    }
+                    return;
+                }
+                drop(st);
+                app.invoke_stop_placing();
+                app.invoke_develop_changed();
                 return;
             }
             // The color pick's square is the size chosen beside it;

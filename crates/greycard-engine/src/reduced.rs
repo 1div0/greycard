@@ -619,34 +619,59 @@ pub fn masks_ready(ai: &mut Ai, path: &Path, edit: &Edit, turn: u8) -> Result<()
 }
 
 /// The frame's depth for a stage of `edit`'s reduced develop that reads
-/// it, from the cache alone, asked before anything is decoded: none
-/// where no stage reads it. Not in the cache, the picture is not kept
-/// without it: `Why::NoModel` where its model cannot run here (tried
-/// again when a model is fetched), else `Why::OnOpen`, the map made
-/// when the frame is opened, as a fill the reduced develop cannot make.
-///
-/// Provisional. Decided for L3 (the owner's decision 4): a reduced
-/// develop with no map cached draws without what reads the depth, its
-/// pictures kept under a key that names the depth present or not, so
-/// they are made again once the map exists. That needs the edited
-/// pictures' key (`Edited::key_of`) to read the cache and a frame's
-/// key to move when its map is made, which S1 does not have.
-pub fn depth_ready(
-    ai: &mut Ai,
-    path: &Path,
-    edit: &Edit,
-    turn: u8,
-) -> Result<Option<crate::stages::DepthRef>, Why> {
+/// it, from the cache alone, asked before anything is decoded
+/// ([`ReducedDepth`]). Not in the cache, the develop draws without what
+/// reads it (the owner's decision 4: a thumbnail shows the blur only
+/// once the map is cached), and its pictures are kept under a stamp
+/// that says so (`edited_pictures::undepthed`), taken out when the map
+/// is made, so the frame is made again with it. No model runs here.
+pub fn depth_ready(ai: &mut Ai, path: &Path, edit: &Edit, turn: u8) -> ReducedDepth {
     if !crate::stages::wants_depth(edit, &Purpose::Reduced) {
-        return Ok(None);
+        return ReducedDepth::Off;
     }
     if let Some(depth) = ai.develop_depth_cached(path, edit, turn) {
-        return Ok(Some(depth));
+        return ReducedDepth::Given(depth);
     }
-    Err(match ai.develop_depth_missing(path, edit, turn) {
-        Some(why) => Why::NoModel(vec![format!("the depth map: {why}")]),
-        None => Why::OnOpen(vec!["the depth map".into()]),
-    })
+    let why = ai
+        .develop_depth_missing(path, edit, turn)
+        .unwrap_or_else(|| "not made yet".into());
+    let wait = crate::edited_pictures::DepthWait::on(ai.develop_depth_file(path, edit, turn));
+    ReducedDepth::Without(why, wait)
+}
+
+/// The frame's depth for a reduced develop ([`depth_ready`]).
+#[derive(Debug)]
+pub enum ReducedDepth {
+    /// No stage of the edit reads it.
+    Off,
+    /// From the cache.
+    Given(crate::stages::DepthRef),
+    /// Not cached, and why: the develop draws without it, and its
+    /// pictures wait on the map.
+    Without(String, crate::edited_pictures::DepthWait),
+}
+
+impl ReducedDepth {
+    /// The map to give the walk, if there is one.
+    pub fn map(&self) -> Option<&crate::stages::DepthRef> {
+        match self {
+            ReducedDepth::Given(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// Whether the develop goes without what reads the depth.
+    pub fn without(&self) -> bool {
+        matches!(self, ReducedDepth::Without(..))
+    }
+
+    /// What the pictures made without the depth wait on, if they are.
+    pub fn wait(&self) -> Option<&crate::edited_pictures::DepthWait> {
+        match self {
+            ReducedDepth::Without(_, wait) => Some(wait),
+            _ => None,
+        }
+    }
 }
 
 /// The learned masks `edit` draws, from the mask cache alone, for the
@@ -1268,7 +1293,17 @@ impl Reducer {
         // decode: the look, and the learned masks' rasters or models.
         look_ready(edit)?;
         masks_ready(&mut self.ai(), path, edit, turn)?;
-        let depth = depth_ready(&mut self.ai(), path, edit, turn)?;
+        let depth = depth_ready(&mut self.ai(), path, edit, turn);
+        if let ReducedDepth::Without(why, wait) = &depth {
+            // Kept without it on an earlier run, and its map still not
+            // made: they stand, and nothing is decoded.
+            if edited.note_undepthed(&hash, key, wait) {
+                return Ok(true);
+            }
+            tracing::info!(
+                "the edit's pictures of {name}: without the depth map ({why}); kept as such"
+            );
+        }
         let Some(marked) = edited.mark(&hash, key, crate::edited_pictures::REDUCED_RECIPE) else {
             // Being made by another of these threads (another link to
             // the same content, a copy): its pictures are this frame's
@@ -1299,7 +1334,7 @@ impl Reducer {
                 edit,
                 turn,
                 lenses.as_deref(),
-                (fills.as_ref(), depth.as_ref()),
+                (fills.as_ref(), depth.map()),
                 &aside,
             )
         })?;
@@ -1340,7 +1375,7 @@ impl Reducer {
             _ => String::new(),
         };
         let kept = edited
-            .store_reduced(&hash, key, &made, &marked)
+            .store_reduced_as(&hash, key, &made, &marked, depth.wait())
             .map_err(|e| Why::Failed(e.to_string()))?;
         drop(marked);
         match kept {
@@ -2089,6 +2124,40 @@ mod tests {
         }
         // Each read its file: the decode, and the Sky's size.
         assert_eq!(greycard_core::decode::maps_under(&raws), 0, "raws mapped");
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A lens blur whose depth answer is on disk but will not read
+    /// (damaged, half written): the frame is decoded once and kept
+    /// without the blur, and the next ask finds it kept rather than
+    /// decoding it again, the damaged file not taken for a map made. A
+    /// map written over it ends them.
+    #[test]
+    fn a_damaged_depth_answer_decodes_the_frame_once() {
+        let dir = scratch("damaged-answer");
+        let mut blurred = Edit::for_picture();
+        blurred.lens_blur.enabled = true;
+        blurred.lens_blur.amount = 1.0;
+        let (frame, edited) = frame(&dir, "blur.png", &blurred, None);
+        let store = || greycard_ai::Store::at(dir.join("models"));
+        let answer = Ai::for_test_on_disk(store())
+            .develop_depth_file(&frame.path, &blurred, 0)
+            .expect("kept on disk");
+        std::fs::create_dir_all(answer.parent().unwrap()).unwrap();
+        std::fs::write(&answer, b"not a map").unwrap();
+        let reducer = Reducer::with_ai(Ai::for_test_on_disk(store()));
+        let hash = greycard_library::hash_file(&frame.path).unwrap();
+        let key = edited.key_of(&frame.path, &blurred);
+        assert!(matches!(reducer.make(&edited, &frame), Ok(true)));
+        assert_eq!(reducer.develops(), 1);
+        assert!(edited.all_kept(&hash, key), "kept, not let go");
+        for _ in 0..3 {
+            assert!(matches!(reducer.make(&edited, &frame), Ok(true)));
+        }
+        assert_eq!(reducer.develops(), 1, "decoded once");
+        // Written over (another length): a map made, the pictures stale.
+        std::fs::write(&answer, b"another map's bytes").unwrap();
+        assert!(!edited.all_kept(&hash, key));
         crate::testing::remove_dir_retry(&dir);
     }
 
