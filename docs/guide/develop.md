@@ -747,9 +747,9 @@ crop and look the same at any export size.
 
 Blurs the picture by its depth, as a wider aperture would: what is in
 focus stays sharp, and the rest blurs more the farther it is from the
-focus. It needs the Depth model, which is offered the first time. It
-runs on the CPU for now, so a move takes a few seconds on a large
-frame.
+focus. It needs the Depth model, which is offered the first time.
+Without a graphics card it runs on the CPU, where a move takes a few
+seconds on a large frame.
 
 - **Amount**: how strong the blur is.
 - **Focus**: the distance kept sharp, near to far. **Auto** takes the

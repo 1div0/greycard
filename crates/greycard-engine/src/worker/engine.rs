@@ -2681,6 +2681,9 @@ pub(super) fn run(
             && lock.lock().expect("worker queue").develop.is_none()
         {
             g.at_rest();
+            if let Some(b) = base.as_mut() {
+                b.kept.at_rest(g);
+            }
         }
     }
 }

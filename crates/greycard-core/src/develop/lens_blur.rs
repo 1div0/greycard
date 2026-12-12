@@ -233,7 +233,7 @@ pub const MAX_RANGE: f32 = 1.0;
 /// `x - range` above `3 range / 2`, a parabola between that meets both
 /// in value and slope, so the blur leaves the range with no line.
 #[inline]
-fn hinge(x: f32, range: f32) -> f32 {
+pub fn hinge(x: f32, range: f32) -> f32 {
     let h = 0.5 * range;
     if x <= range - h {
         0.0
@@ -452,6 +452,14 @@ impl Prepared {
     /// The in-focus alpha of pixel `i` of the window.
     pub fn alpha(&self, i: usize) -> f32 {
         self.parts_at(i).0
+    }
+
+    /// The kept planes at pixel `i` of the window: the background's
+    /// color, its circle of confusion, and what the front hides. For a
+    /// twin's tests.
+    #[doc(hidden)]
+    pub fn planes_at(&self, i: usize) -> ([f32; 3], f32, [f32; 4]) {
+        (self.bg_at(i), self.bg_coc_at(i), self.under_at(i))
     }
 
     #[inline]
@@ -852,7 +860,7 @@ pub fn margin(radius: f32) -> usize {
 }
 
 /// How far past a rectangle one disc of `r` pixels reads its layer.
-fn layer_margin(r: f32) -> usize {
+pub fn layer_margin(r: f32) -> usize {
     if r < 0.5 {
         return 0;
     }

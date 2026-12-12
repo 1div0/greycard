@@ -888,3 +888,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§874. Bloom, Halation, and Diffusion](notes/874-bloom-halation-and-diffusion.md) (2026-12-12)
 - [§875. Lens blur in the develop](notes/875-lens-blur-in-the-develop.md) (2026-12-12)
 - [§876. The camera's number in a name](notes/876-the-cameras-number-in-a-name.md) (2026-12-12)
+- [§877. Lens blur on the GPU](notes/877-lens-blur-on-the-gpu.md) (2026-12-12)

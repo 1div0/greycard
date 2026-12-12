@@ -708,13 +708,14 @@ impl PartialEq for ProfileRef {
 impl Stage {
     /// Whether the stage has a device version a plan can place on the
     /// GPU: the CA, the profiled denoise, the lens when it moves a
-    /// pixel, the defringe, the local contrast, the dehaze, and the
-    /// sharpen.
+    /// pixel, the defringe, the lens blur, the local contrast, the
+    /// dehaze, the effects, and the sharpen.
     pub fn device(&self) -> bool {
         match self {
             Stage::Ca(_)
             | Stage::Denoise(_)
             | Stage::Defringe(_)
+            | Stage::LensBlur(_)
             | Stage::LocalContrast(_)
             | Stage::Dehaze(_)
             | Stage::Effects(_)
@@ -726,12 +727,16 @@ impl Stage {
 
     /// Whether the stage has a device version that takes a picture in
     /// memory and hands one back: the CA, the profiled denoise, the lens
-    /// when it moves a pixel, the defringe, and a demosaic with a device
-    /// version. Every walk with a device runs these there
-    /// ([`crate::walk::plan`]).
+    /// when it moves a pixel, the defringe, the lens blur, and a
+    /// demosaic with a device version. Every walk with a device runs
+    /// these there ([`crate::walk::plan`]).
     pub fn in_memory_on_device(&self) -> bool {
         match self {
-            Stage::Ca(_) | Stage::Denoise(_) | Stage::Lens(_) | Stage::Defringe(_) => self.device(),
+            Stage::Ca(_)
+            | Stage::Denoise(_)
+            | Stage::Lens(_)
+            | Stage::Defringe(_)
+            | Stage::LensBlur(_) => self.device(),
             _ => self.demosaics_on_device(),
         }
     }

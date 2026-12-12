@@ -12,6 +12,17 @@
 //! The while doubles each time the card is short again soon after,
 //! up to [`MOST_WAIT`], and starts again at [`FIRST_WAIT`] once the
 //! card has gone a while without.
+//!
+//! The lens blur keeps a shortage of its own
+//! ([`Context::lens_blur_short_of_memory`]): its prepare holds about 69
+//! bytes a pixel, several times any other op's working set, so the card
+//! running short for it says nothing of the rest. While it holds, the
+//! lens blur alone is declined at that size; the other ops keep the
+//! card. A third, of the same shape, is for the planes a caller keeps
+//! for an Amount drag ([`Context::lens_blur_planes_dropped`]): a walk
+//! that had to let them go to fit keeps none at that size for the
+//! while, so a tight card does not make them, run short, and make them
+//! again on every frame of a drag.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -50,14 +61,23 @@ pub fn declined_for_room(why: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Short {
     held: Shortage,
+    /// The lens blur's own.
+    lens_blur: Shortage,
+    /// The lens blur's kept planes'.
+    lens_blur_keep: Shortage,
     /// The pixels of the picture an op last asked room for: what a
     /// shortage the test makes is weighed against.
     asked: AtomicU64,
     /// A test's limit, in pixels: an op on a picture at least this
     /// large fails as a card out of memory does; none at zero.
     fail_from: AtomicU64,
-    /// How many ops that limit failed.
+    /// A test's count: the next this many ops fail as a card out of
+    /// memory does, whatever their size.
+    fail_next: AtomicU64,
+    /// How many ops that limit or that count failed.
     failed: AtomicU64,
+    /// What the last op they failed was making.
+    last_failed: Mutex<Option<&'static str>>,
 }
 
 /// A picture size the card had no room for, and until when a picture
@@ -150,13 +170,31 @@ impl Short {
         }
     }
 
+    /// Whether a `width` by `height` picture's lens blur may be asked
+    /// of the card: as [`Short::room`], by the lens blur's own shortage.
+    pub(crate) fn lens_blur_room(&self, width: usize, height: usize) -> Result<()> {
+        match self.lens_blur.left(width as u64 * height as u64) {
+            Some(left) => Err(Error::Unsupported(format!(
+                "{NO_ROOM_LATELY}; a {width}x{height} one's lens blur is the CPU's for {:.0} s \
+                 more",
+                left.as_secs_f64().ceil()
+            ))),
+            None => Ok(()),
+        }
+    }
+
     /// The test's shortage, inside an op's scope: what `what` made
     /// fails as the card out of memory fails it, where the picture
     /// last asked for is at the test's limit or past it.
     pub(crate) fn injected(&self, what: &'static str) -> Result<()> {
         let from = self.fail_from.load(Ordering::Relaxed);
-        if from > 0 && self.asked.load(Ordering::Relaxed) >= from {
+        let next = self
+            .fail_next
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_ok();
+        if next || from > 0 && self.asked.load(Ordering::Relaxed) >= from {
             self.failed.fetch_add(1, Ordering::Relaxed);
+            *self.last_failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
             return Err(Error::OutOfMemory {
                 what,
                 error: "Out of Memory, as a test asked".into(),
@@ -179,6 +217,36 @@ impl Context {
     pub fn short_of_memory(&self, width: usize, height: usize) -> Duration {
         self.memory
             .note(width as u64 * height as u64, Instant::now())
+    }
+
+    /// The card had no room for the lens blur of a `width` by `height`
+    /// picture, even after what was kept on it was let go: the lens
+    /// blur of a picture at least as large is declined, the CPU's, for
+    /// the while this returns, and the other ops are asked as before.
+    pub fn lens_blur_short_of_memory(&self, width: usize, height: usize) -> Duration {
+        self.memory
+            .lens_blur
+            .note_at(width as u64 * height as u64, Instant::now())
+    }
+
+    /// A walk had to let go of the lens blur's planes kept for a `width`
+    /// by `height` picture to fit the rest of its work on the card: a
+    /// caller keeps none for a picture at least as large for the while
+    /// this returns ([`Context::may_keep_lens_blur_planes`]).
+    pub fn lens_blur_planes_dropped(&self, width: usize, height: usize) -> Duration {
+        self.memory
+            .lens_blur_keep
+            .note_at(width as u64 * height as u64, Instant::now())
+    }
+
+    /// Whether a caller may keep the lens blur's planes for a `width` by
+    /// `height` picture: not while a walk lately had to let go of
+    /// planes as large to fit ([`Context::lens_blur_planes_dropped`]).
+    pub fn may_keep_lens_blur_planes(&self, width: usize, height: usize) -> bool {
+        self.memory
+            .lens_blur_keep
+            .left(width as u64 * height as u64)
+            .is_none()
     }
 
     /// Let go of the working sets the ops keep between runs and wait
@@ -205,14 +273,38 @@ impl Context {
             .store(pixels.unwrap_or(0), Ordering::Relaxed);
     }
 
-    /// Keep the card's shortage from running out ([`Shortage::hold`]):
-    /// for the tests of what a walk does while it holds.
+    /// Fail the next `ops` ops as a card out of memory fails them, from
+    /// inside their scopes, whatever their size: for the tests of a
+    /// shortage that a retry gets past.
+    #[doc(hidden)]
+    pub fn fail_memory_next(&self, ops: u64) {
+        self.memory.fail_next.store(ops, Ordering::Relaxed);
+    }
+
+    /// Keep the card's shortage, and the lens blur's, from running out
+    /// ([`Shortage::hold`]): for the tests of what a walk does while
+    /// they hold.
     #[doc(hidden)]
     pub fn hold_shortage(&self) {
         self.memory.held.hold();
+        self.memory.lens_blur.hold();
+        self.memory.lens_blur_keep.hold();
     }
 
-    /// How many ops [`Context::fail_memory_from`] has failed.
+    /// What the last op [`Context::fail_memory_from`] or
+    /// [`Context::fail_memory_next`] failed was making: its scope's
+    /// name.
+    #[doc(hidden)]
+    pub fn memory_failed_last(&self) -> Option<&'static str> {
+        *self
+            .memory
+            .last_failed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// How many ops [`Context::fail_memory_from`] and
+    /// [`Context::fail_memory_next`] have failed.
     #[doc(hidden)]
     pub fn memory_failures(&self) -> u64 {
         self.memory.failed.load(Ordering::Relaxed)
@@ -245,6 +337,33 @@ mod tests {
         // Long after the last while: the first again.
         let later = now + MOST_WAIT * 3;
         assert_eq!(short.note(100 * 100, later), FIRST_WAIT);
+    }
+
+    /// The lens blur's shortage declines its lens blur alone, the
+    /// card's declines both.
+    #[test]
+    fn the_lens_blurs_shortage_is_its_own() {
+        let short = Short::default();
+        let now = Instant::now();
+        assert_eq!(short.lens_blur.note_at(100 * 100, now), FIRST_WAIT);
+        let declined = short.lens_blur_room(100, 100).unwrap_err();
+        assert!(declined.declined_for_room());
+        assert!(short.lens_blur_room(99, 100).is_ok());
+        assert!(short.room(100, 100).is_ok(), "the other ops keep the card");
+        short.note(100 * 100, now);
+        assert!(short.room(100, 100).is_err());
+    }
+
+    /// Planes let go to fit are not kept at that size or larger for a
+    /// while; smaller ones are.
+    #[test]
+    fn planes_let_go_to_fit_are_not_kept_for_a_while() {
+        let short = Short::default();
+        assert!(short.lens_blur_keep.left(100 * 100).is_none());
+        assert_eq!(short.lens_blur_keep.note(100 * 100), FIRST_WAIT);
+        assert!(short.lens_blur_keep.left(100 * 100).is_some());
+        assert!(short.lens_blur_keep.left(99 * 100).is_none());
+        assert!(short.room(100, 100).is_ok() && short.lens_blur_room(100, 100).is_ok());
     }
 
     #[test]

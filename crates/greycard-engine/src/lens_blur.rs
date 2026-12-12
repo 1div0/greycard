@@ -2,7 +2,10 @@
 //! (§870) brought to the picture's size by `depth_edge` and handed to
 //! core's reference (`develop::lens_blur`, §873) with the edit's
 //! settings, the focus found on the frame where the edit leaves it
-//! Auto. CPU only until its GPU twin.
+//! Auto. On a device its GPU twin (`greycard_gpu::Context::lens_blur_of`)
+//! does the same from the same map, the upsample included
+//! ([`apply_on_device`]); short of room, the walk steps down to the
+//! CPU's ([`apply`]) by the card's memory policy (§851).
 //!
 //! **Auto focus.** The camera's AF point, where the file says where it
 //! focused: the median disparity over its area. Else the nearest tenth
@@ -14,6 +17,8 @@
 use greycard_core::develop::depth_edge::{self, EdgeParams};
 use greycard_core::develop::lens_blur as op;
 use greycard_core::image::WorkingImage;
+
+use std::sync::Arc;
 
 use crate::stages::{DepthRef, LensBlurStage};
 
@@ -173,6 +178,134 @@ pub fn apply(image: &WorkingImage, stage: &LensBlurStage, clip: f32) -> Option<W
     Some(out)
 }
 
+/// What the device's prepare made for a picture, kept between a
+/// viewport's walks: an Amount or Boost drag resumes from the kept
+/// picture before the blur, the very one, and blurs again from these
+/// planes alone. 32 bytes a pixel on the card (the upload and the
+/// planes), let go with what else the walk keeps there, and off a
+/// discrete card once the picture rests ([`crate::walk::Kept::at_rest`]).
+#[derive(Clone)]
+pub(crate) struct Prepared {
+    input: Arc<WorkingImage>,
+    /// The map's key, and the focus's bits.
+    key: (u64, u32, u32),
+    image: Arc<greycard_gpu::Image>,
+    planes: Arc<greycard_gpu::LensBlurPlanes>,
+}
+
+impl Prepared {
+    /// The picture's size.
+    pub(crate) fn size(&self) -> (usize, usize) {
+        (self.input.width, self.input.height)
+    }
+
+    /// Whether these were made from `image`.
+    pub(crate) fn made_from(&self, image: &Arc<WorkingImage>) -> bool {
+        Arc::ptr_eq(&self.input, image)
+    }
+
+    /// The planes' address, for the tests of what an Amount move keeps.
+    #[cfg(test)]
+    pub(crate) fn planes_ptr(&self) -> usize {
+        Arc::as_ptr(&self.planes) as usize
+    }
+
+    /// Whether `held` says a kept point holds the picture these were
+    /// made from: once none does, a walk cannot resume at it.
+    pub(crate) fn held_by(&self, held: &dyn Fn(&Arc<WorkingImage>) -> bool) -> bool {
+        held(&self.input)
+    }
+}
+
+/// [`apply`] on the device: the same picture as the reference's within
+/// its twin's tolerance (`greycard-gpu`'s `tests/lens_blur.rs`), by
+/// strips of the same size. `kept`, where given, holds what the prepare
+/// made for the next walk, and is read first: a move of the Amount or
+/// the Boost blurs again from it. Any error is the device's, for the
+/// walk to step down by.
+pub(crate) fn apply_on_device(
+    ctx: &greycard_gpu::Context,
+    image: &Arc<WorkingImage>,
+    stage: &LensBlurStage,
+    clip: f32,
+    mut kept: Option<&mut Option<Prepared>>,
+) -> greycard_gpu::Result<Option<WorkingImage>> {
+    let Some(depth) = stage.depth.as_ref() else {
+        return Ok(None);
+    };
+    let (w, h) = (image.width, image.height);
+    let blur = op::Blur {
+        radius: op::radius(stage.options.amount, w, h),
+        boost: stage.options.boost,
+        clip,
+    };
+    let map = &depth.map;
+    if op::BINS.iter().all(|b| blur.radius * b.abs() < 0.5)
+        || map.width == 0
+        || map.height == 0
+        || map.data.len() != map.width * map.height
+    {
+        return Ok(None);
+    }
+    // Too wide for its row sums, or held back for room: said before
+    // anything is made on the card.
+    ctx.lens_blur_fits(w, h)?;
+    let started = std::time::Instant::now();
+    let focus = stage.options.focus_at(focus_of(stage, depth));
+    let key = (depth.key, focus.disparity.to_bits(), focus.range.to_bits());
+    let held = kept
+        .as_deref()
+        .and_then(|k| k.as_ref())
+        .filter(|k| k.made_from(image) && k.key == key)
+        .cloned();
+    let made = held.is_none();
+    let prepared = match held {
+        Some(p) => p,
+        None => {
+            // What an earlier focus made goes before this one's is made.
+            if let Some(k) = kept.as_deref_mut() {
+                *k = None;
+            }
+            let uploaded = Arc::new(ctx.upload(image)?);
+            let planes = ctx.lens_blur_prepare(
+                &uploaded,
+                image,
+                greycard_gpu::LensBlurDepth::Low {
+                    q: &map.data,
+                    size: (map.width, map.height),
+                    params: EdgeParams::default(),
+                },
+                &focus,
+            )?;
+            Prepared {
+                input: image.clone(),
+                key,
+                image: uploaded,
+                planes: Arc::new(planes),
+            }
+        }
+    };
+    let prepare = started.elapsed().as_secs_f64();
+    let rows = if w * h > STRIP_PIXELS {
+        (STRIP_PIXELS / w.max(1)).max(1)
+    } else {
+        h
+    };
+    let out = ctx.lens_blur_apply(&prepared.image, &prepared.planes, &blur, rows)?;
+    tracing::info!(
+        "lens blur on the GPU {w}x{h}: focus {:.3}, radius {:.1} px; {} in {prepare:.2} s, \
+         blurred in {:.2} s",
+        focus.disparity,
+        blur.radius,
+        if made { "prepared" } else { "planes kept" },
+        started.elapsed().as_secs_f64() - prepare
+    );
+    if let Some(k) = kept {
+        *k = Some(prepared);
+    }
+    Ok(Some(out))
+}
+
 /// `image` blurred with its full-resolution disparity `q`, which is let
 /// go once the planes are made from it: the core's `lens_blur`, by
 /// strips of `strip` pixels on a frame past that ([`STRIP_PIXELS`]).
@@ -196,7 +329,6 @@ fn blurred(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn map(w: usize, h: usize, f: impl Fn(usize, usize) -> f32) -> greycard_ai::Mask {
         let mut data = Vec::with_capacity(w * h);
