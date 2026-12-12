@@ -660,8 +660,8 @@ struct Cli {
     #[arg(long, value_name = "DIR")]
     backup: Option<PathBuf>,
     /// The names --import gives, a pattern of {date}, {yyyy}, {mm},
-    /// {dd}, {hours}, {mins}, {secs}, {ms}, {name}, {camera}, {seq}
-    /// and {folder} with any text
+    /// {dd}, {hours}, {mins}, {secs}, {ms}, {name}, {num}, {camera},
+    /// {seq} and {folder} with any text
     /// between; {name} without it
     #[arg(long, value_name = "PATTERN")]
     name: Option<String>,

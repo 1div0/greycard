@@ -47,9 +47,9 @@ pub struct Sheet {
     /// one folder the sheet's Folder row shows.
     #[serde(rename = "export_subfolder")]
     pub subfolder: String,
-    /// The pattern each file is named by: `{name}`, `{seq}`, `{date}`,
-    /// `{yyyy}`, `{mm}`, `{dd}`, `{hours}`, `{mins}`, `{secs}`, `{ms}`,
-    /// and `{camera}` among literal text.
+    /// The pattern each file is named by: `{name}`, `{num}`, `{seq}`,
+    /// `{date}`, `{yyyy}`, `{mm}`, `{dd}`, `{hours}`, `{mins}`, `{secs}`,
+    /// `{ms}`, and `{camera}` among literal text.
     #[serde(rename = "export_name")]
     pub name: String,
     /// All, No edit or None.

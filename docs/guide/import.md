@@ -80,6 +80,7 @@ them:
 | `{hours}` `{mins}` `{secs}` | The capture time's hour, minute and second, each two digits |
 | `{ms}` | The capture time's milliseconds, three digits; `000` when not recorded |
 | `{name}` | The camera's file name, without its extension |
+| `{num}` | The last number in the camera's file name, `0042` of `IMG_0042`; nothing for a name with no digits |
 | `{camera}` | The camera model, or "Unknown camera" |
 | `{seq}` | The frame's place in this import, `0001`, `0002`, … |
 | `{seq:N}` `{date:FMT}` | The count from `N`, and the day by `%Y`, `%y`, `%m`, and `%d` and the time by `%H`, `%M`, and `%S`, as an [export's Name](export.md#the-files-name) takes them |
@@ -91,8 +92,11 @@ source's subfolders as they are, and `{date}/{folder}` puts them
 under the day. In **Name**, its `/` becomes `_`. For a frame directly
 in **From**, `{folder}` is empty and takes a `-`, `_`, space, `.` or
 `/` beside it with it, so `{folder}-{name}` gives `IMG_0001.CR3`
-there. The extension is always kept, so a pattern like `{date}-{seq}`
-gives `2026-09-24-0001.CR3`.
+there. `{date}-{num}` names `IMG_0042.CR3` `2026-09-24-0042.CR3`,
+and an empty `{num}` takes its separator with it the same way, so a
+file with no digits in its name is `2026-09-24`. The extension is
+always kept, so a pattern like `{date}-{seq}` gives
+`2026-09-24-0001.CR3`.
 
 If a pattern has a typo, such as an unknown token, the preview says
 "Not a pattern" and the import button stays off.

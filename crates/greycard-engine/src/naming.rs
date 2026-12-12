@@ -90,18 +90,18 @@ pub struct Fields {
 }
 
 /// The tokens a pattern may hold, for the sheet's hint and the error.
-pub const TOKENS: [&str; 12] = [
-    "{date}", "{yyyy}", "{mm}", "{dd}", "{hours}", "{mins}", "{secs}", "{ms}", "{name}",
+pub const TOKENS: [&str; 13] = [
+    "{date}", "{yyyy}", "{mm}", "{dd}", "{hours}", "{mins}", "{secs}", "{ms}", "{name}", "{num}",
     "{camera}", "{seq}", "{folder}",
 ];
 
 /// The tokens an export's Name may hold.
-pub const EXPORT_TOKENS: [&str; 11] = [
-    "{name}", "{seq}", "{date}", "{yyyy}", "{mm}", "{dd}", "{hours}", "{mins}", "{secs}", "{ms}",
-    "{camera}",
+pub const EXPORT_TOKENS: [&str; 12] = [
+    "{name}", "{num}", "{seq}", "{date}", "{yyyy}", "{mm}", "{dd}", "{hours}", "{mins}", "{secs}",
+    "{ms}", "{camera}",
 ];
 
-/// What an empty `{folder}` takes with it from beside it: the
+/// What an empty `{folder}` or `{num}` takes with it from beside it: the
 /// characters a pattern puts between its parts.
 const JOINERS: [char; 6] = ['-', '_', ' ', '.', '/', '\\'];
 
@@ -198,6 +198,11 @@ fn fill(
             return Err(PatternError::Unknown(token.to_string()));
         }
         let unknown = || PatternError::Unknown(token.to_string());
+        let blank = match word {
+            "folder" => f.folder.is_empty(),
+            "num" => number(&f.name).is_empty(),
+            _ => false,
+        };
         let value = match (word, argument) {
             ("seq", argument) => {
                 let start = match argument {
@@ -227,14 +232,16 @@ fn fill(
                 "secs" => format!("{:02}", f.day.second),
                 "ms" => format!("{:03}", f.milliseconds),
                 "name" => f.name.clone(),
+                "num" if !blank => number(&f.name).to_string(),
                 "camera" if f.camera.trim().is_empty() => "Unknown camera".into(),
                 "camera" => f.camera.trim().to_string(),
                 // Its levels are `/` alone (`import::folder_under` joins
                 // them so on every platform); a `\` is a character of a
                 // folder's name on Linux, and refused as any other is.
                 // Empty, it takes a separator beside it with it, so
-                // `{folder}-{name}` in the source itself is `{name}`.
-                "folder" if f.folder.is_empty() => {
+                // `{folder}-{name}` in the source itself is `{name}`. A
+                // `{num}` of a name with no digits does the same.
+                "folder" | "num" if blank => {
                     rest = &after[close + 1..];
                     match rest.chars().next() {
                         Some(c) if JOINERS.contains(&c) => rest = &rest[c.len_utf8()..],
@@ -263,6 +270,20 @@ fn fill(
     }
     out.push_str(rest);
     Ok(out)
+}
+
+/// The last run of digits in a file's name, as the camera wrote it:
+/// `0042` of `IMG_0042`, `5` of `IMG_0042-5`; empty when it has none.
+fn number(name: &str) -> &str {
+    let end = name
+        .rfind(|c: char| c.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    let run = name[..end]
+        .bytes()
+        .rev()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    &name[end - run..end]
 }
 
 /// How many digits `n` is written in.
@@ -458,6 +479,7 @@ mod tests {
         assert_eq!(expand("{mm}", &f).unwrap(), "09");
         assert_eq!(expand("{dd}", &f).unwrap(), "04");
         assert_eq!(expand("{name}", &f).unwrap(), "IMG_0042");
+        assert_eq!(expand("{num}", &f).unwrap(), "0042");
         assert_eq!(expand("{camera}", &f).unwrap(), "Canon EOS R5");
         assert_eq!(expand("{seq}", &f).unwrap(), "0007");
         // Literal text between them, as it is.
@@ -587,6 +609,76 @@ mod tests {
         assert_eq!(
             expand("{date:%h}", &f),
             Err(PatternError::Unknown("date:%h".into()))
+        );
+    }
+
+    /// `{num}` is the last number in the camera's name, much as
+    /// Lightroom's original number suffix; a name with none takes a
+    /// separator beside it with it, as an empty `{folder}` does.
+    #[test]
+    fn the_num_token_keeps_the_cameras_number() {
+        let named = |name: &str| Fields {
+            name: name.into(),
+            ..fields()
+        };
+        for (name, num) in [
+            // Canon.
+            ("IMG_0042", "0042"),
+            ("_MG_7731", "7731"),
+            // Nikon, a prefix set in the camera too.
+            ("DSC_0042", "0042"),
+            ("_DSC0042", "0042"),
+            ("Z9A_1234", "1234"),
+            ("_Z9A1234", "1234"),
+            // Sony.
+            ("DSC01234", "01234"),
+            // Fujifilm.
+            ("DSCF1234", "1234"),
+            ("_DSF1234", "1234"),
+            // Pentax.
+            ("IMGP0042", "0042"),
+            ("_IGP0042", "0042"),
+            // Sigma, Ricoh, Leica.
+            ("SDIM0042", "0042"),
+            ("R0000042", "0000042"),
+            ("L1000042", "1000042"),
+            // DJI, a letter after the number.
+            ("DJI_20260924143005_0042_D", "0042"),
+            // Olympus, the date before the number; Panasonic, the folder.
+            ("P9240042", "9240042"),
+            ("PA240042", "240042"),
+            ("P1000123", "1000123"),
+            // Copies, a name all digits, and one not in ASCII.
+            ("IMG_0042-5", "5"),
+            ("P1000123 copy", "1000123"),
+            ("7", "7"),
+            ("été2026", "2026"),
+        ] {
+            assert_eq!(expand("{num}", &named(name)).unwrap(), num, "{name}");
+        }
+        assert_eq!(
+            file_name("{date}-{num}", &fields(), "CR3").unwrap(),
+            "2026-09-04-0042.CR3"
+        );
+        assert_eq!(
+            export_stem("Trip {num}", &fields(), 1).unwrap(),
+            "Trip 0042"
+        );
+        let none = named("sunset");
+        assert_eq!(
+            file_name("{date}-{num}", &none, "JPG").unwrap(),
+            "2026-09-04.JPG"
+        );
+        assert_eq!(
+            file_name("{num}_{date}", &none, "JPG").unwrap(),
+            "2026-09-04.JPG"
+        );
+        // Alone, it falls back to the camera's name as any empty
+        // pattern does.
+        assert_eq!(file_name("{num}", &none, "JPG").unwrap(), "sunset.JPG");
+        assert_eq!(
+            expand("{num:4}", &fields()),
+            Err(PatternError::Unknown("num:4".into()))
         );
     }
 

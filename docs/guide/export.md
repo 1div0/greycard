@@ -189,6 +189,7 @@ pattern, text with these tokens in it:
 | Token | Becomes |
 |---|---|
 | `{name}` | the source file's name, without its extension |
+| `{num}` | the last number in the source file's name, `0042` of `IMG_0042`; nothing for a name with no digits, and a `-`, `_`, space, or `.` beside it goes too |
 | `{seq}` | the frame's number in the export, from 1, as wide as the last number needs (`01` to `12` for twelve frames) |
 | `{seq:101}` | the same from 101; `{seq:0001}` is at least four digits wide |
 | `{date}` | the day it was taken, as `2026-10-31`; with no capture date, the day the file was last written, and with no file, today |
