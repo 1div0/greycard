@@ -1399,3 +1399,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       header carries a copy of `Section`'s (§699)
 - [ ] The clipping warning under focus peaking reads the picture
       before the output sharpen (§663)
+- [ ] Focus peaking measured once on the full-size picture, against
+      the frame's own noise, and shown at any zoom: at Fit a blurred
+      frame still paints, ISO 3200 speckles, and a soft-lit face
+      paints thinly (§881; issue 513)
+- [ ] While the camera's picture stands in, the pointer maps by the
+      raw center, under half a pixel off the drawn one (§881)

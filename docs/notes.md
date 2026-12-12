@@ -892,3 +892,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§878. A film simulation: the plan and the data reader](notes/878-a-film-simulation-the-plan-and-the-data-reader.md) (2026-12-12)
 - [§879. Fujifilm Color, Color Chrome Effect, and Color Chrome FX Blue are not fixed](notes/879-fujifilm-color-settings-are-not-fixed.md) (2026-12-12)
 - [§880. `--all` with `--version-name` leaves out the frames without it](notes/880-all-with-a-version-name-leaves-out-the-rest.md) (2026-12-12)
+- [§881. Focus peaking on the pixel grid, at a fixed level](notes/881-focus-peaking-on-the-pixel-grid-at-a-fixed-level.md) (2026-12-12)
+- [§882. Several values in a number term](notes/882-several-values-in-a-number-term.md) (2026-12-12)

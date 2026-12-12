@@ -7,8 +7,10 @@ design note behind it.
 
 ### Interface
 
-- Focus peaking paints little or nothing on a frame with nothing sharp in it, where it painted the least blurred parts
-  ([§869](https://github.com/jessolmstead/greycard/blob/master/docs/notes/869-a-floor-under-focus-peakings-threshold.md)).
+- Focus peaking paints little or nothing on a frame with nothing sharp in it, and its paint holds still as the picture is panned
+  ([§881](https://github.com/jessolmstead/greycard/blob/master/docs/notes/881-focus-peaking-on-the-pixel-grid-at-a-fixed-level.md)).
+- The picture is drawn on the screen's pixel grid, so 1:1 shows the frame's own pixels and a pan moves by whole pixels
+  ([§881](https://github.com/jessolmstead/greycard/blob/master/docs/notes/881-focus-peaking-on-the-pixel-grid-at-a-fixed-level.md)).
 - Library, Develop, and Settings are on a strip at the left, the Develop tools on one at the right, and Help in a top bar
   ([§858](https://github.com/jessolmstead/greycard/blob/master/docs/notes/858-strips-and-a-top-bar-around-the-workspace.md)).
 - Metadata has a place of its own, **Info** (**I**), with a card for the frame in hand, in Develop and beside the grid
@@ -40,6 +42,8 @@ design note behind it.
 
 ### Library
 
+- A number term in the filter takes several values, as in `focal:35,85` or `iso:400,800,1600`, and `!=` for none of them
+  ([§882](https://github.com/jessolmstead/greycard/blob/master/docs/notes/882-several-values-in-a-number-term.md)).
 - Editing, rating, and undo no longer stutter on a network share: a frame's save is written off the window's thread
   ([§872](https://github.com/jessolmstead/greycard/blob/master/docs/notes/872-a-frames-save-off-the-windows-thread.md)).
 - A JPEG, TIFF, or DNG shows the title, caption, keywords, rating, and label another program saved inside it

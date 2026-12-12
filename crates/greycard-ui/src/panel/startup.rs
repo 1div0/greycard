@@ -3025,6 +3025,7 @@ pub(crate) fn develop_view(app: &App, edit: &Edit, d: Drawn) -> View {
         pixel: 1.0,
         blocks: app.get_actual_pixels(),
         center: d.center,
+        on_grid: true,
         light,
         mixer,
         color,

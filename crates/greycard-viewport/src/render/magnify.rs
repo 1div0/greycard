@@ -24,7 +24,10 @@
 //! The zoom is the window's: `zoom` is target pixels, which are
 //! physical pixels, per frame pixel, so 100% is one picture pixel a
 //! physical pixel at any UI scale, and a whole zoom is whole in
-//! physical pixels. The rest is the shader's reference, for the tests.
+//! physical pixels. At every zoom the view is drawn with the source's
+//! pixel grid put on the target's ([`aligned_center`]), so a pan moves
+//! the picture by whole target pixels. The rest is the shader's
+//! reference, for the tests.
 
 /// What a product a hair over one still counts as one. The loupe
 /// divides its zoom by its copy's scale and the view multiplies it
@@ -60,6 +63,70 @@ pub fn whole_zoom(zoom: f32, pixel: f32) -> bool {
 /// else is the bilinear.
 pub fn blocked(zoom: f32, pixel: f32, asked: bool) -> bool {
     asked && magnified(zoom, pixel) && whole_zoom(zoom, pixel)
+}
+
+/// The center `v` is drawn about in `tile` (x, y, width, height of
+/// the target): its own, moved by under half a target pixel so the
+/// source's pixel grid lands on the target's at the same offset
+/// wherever the view is panned. A pan is then a shift of the target by
+/// whole pixels and draws every picture pixel as before, so what is
+/// measured on the drawn pixels (focus peaking) moves with the picture
+/// and with nothing else. Without it the bilinear's phase moved with
+/// each pan: at 1:1 half a pixel off reads every pixel as the mean of
+/// four, which hides most of a frame's grain and some of its focus,
+/// and a whole pixel shows them (issue 513).
+///
+/// It is the source position the shader samples, `center` plus the
+/// frame's origin, that is put on the grid, not the center: a crop's
+/// origin is almost never whole, and a center on the grid would leave
+/// a cropped frame's pixels between the target's, each the mean of its
+/// neighbors. With the phase on the grid a source pixel's edge lands on
+/// a target pixel's edge, so 1:1 shows the source's pixels themselves
+/// in any crop, under any quarter turn or flip (a signed permutation
+/// of whole sizes keeps a whole position whole). Under a straighten or
+/// a perspective no shift can land every source pixel on a target
+/// pixel; the same rule still moves the picture by whole target pixels
+/// as it pans, which is all it can give there.
+///
+/// Only for a view `on_grid` (the window's), never a draw that reads
+/// between pixels on purpose (`pixel` 0, the scopes' analysis), nor a
+/// zoom that is no number.
+pub fn aligned_center(v: &super::View, tile: (u32, u32, u32, u32)) -> (f32, f32) {
+    if !v.on_grid || v.pixel <= 0.0 {
+        return v.center;
+    }
+    grid_center(v.center, v.frame_origin, v.zoom, tile)
+}
+
+/// [`aligned_center`] of a center, the frame's origin, and a zoom
+/// (target pixels a frame pixel) alone: for the window's hit testing,
+/// which must map a pointer through the center the picture is drawn
+/// about, not the one a drag left. A zoom that is no number leaves the
+/// center as it is.
+pub fn grid_center(
+    center: (f32, f32),
+    origin: (f32, f32),
+    zoom: f32,
+    tile: (u32, u32, u32, u32),
+) -> (f32, f32) {
+    let z = zoom;
+    if !z.is_finite() || z <= 0.0 {
+        return center;
+    }
+    let (ox, oy, tw, th) = tile;
+    // The target position of the source's origin, o + t/2 - (c + f) z
+    // for a frame at f, put on a whole pixel, a tie up: `round` takes a
+    // tie away from zero, so a negative position (a view panned to the
+    // frame's far edge) and a positive one would round apart, and the
+    // far edge leave a strip.
+    let at = |o: u32, t: u32, c: f32, f: f32| {
+        let mid = o as f32 + t as f32 / 2.0;
+        (mid - (mid - (c + f) * z + 0.5).floor()) / z - f
+    };
+    (
+        at(ox, tw, center.0, origin.0),
+        at(oy, th, center.1, origin.1),
+    )
 }
 
 /// The center of the picture pixel holding frame position `q`, the
@@ -223,5 +290,105 @@ mod tests {
         let got = drawn(&image, (1.5, 1.5), 1.0, 1.0, true, false, one, |q| q);
         let (a, b) = (image.pixel(1, 1), image.pixel(2, 1));
         assert!((got[0] - (a[0] + b[0]) / 2.0).abs() < 1e-6, "{got:?}");
+    }
+
+    /// Where the frame's origin lands in the target for a view drawn
+    /// about `center` at `zoom` in `tile`, as the shader places it.
+    fn origin(center: (f32, f32), zoom: f32, tile: (u32, u32, u32, u32)) -> (f32, f32) {
+        let (ox, oy, tw, th) = tile;
+        (
+            ox as f32 + tw as f32 / 2.0 - center.0 * zoom,
+            oy as f32 + th as f32 / 2.0 - center.1 * zoom,
+        )
+    }
+
+    /// The center drawn puts the source's origin on a whole target
+    /// pixel, under half a pixel from where the center a drag left
+    /// puts it, for tiles of an odd and an even size, at an offset or
+    /// none, at whole and fractional zooms, uncropped and under crops
+    /// whose origin falls between pixels.
+    #[test]
+    fn the_aligned_center_puts_the_source_on_the_targets_grid() {
+        let view = |center, frame_origin, zoom| super::super::View {
+            center,
+            frame_origin,
+            zoom,
+            on_grid: true,
+            ..super::super::View::blank()
+        };
+        let source = |c: (f32, f32), f: (f32, f32)| (c.0 + f.0, c.1 + f.1);
+        for tile in [
+            (0, 0, 800, 600),
+            (0, 0, 801, 601),
+            (37, 11, 400, 300),
+            (600, 5, 333, 251),
+        ] {
+            for zoom in [0.237f32, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0] {
+                for (center, f) in [
+                    ((1000.0f32, 700.0f32), (0.0f32, 0.0f32)),
+                    ((1000.37, 700.71), (0.0, 0.0)),
+                    ((999.5, 333.25), (0.0, 0.0)),
+                    ((1000.0, 700.0), (37.3, 121.62)),
+                    ((1000.37, 700.71), (0.5, 3.999)),
+                ] {
+                    let c = aligned_center(&view(center, f, zoom), tile);
+                    let (gx, gy) = origin(source(c, f), zoom, tile);
+                    let (wx, wy) = origin(source(center, f), zoom, tile);
+                    for (got, was) in [(gx, wx), (gy, wy)] {
+                        assert!(
+                            (got - got.round()).abs() < 2e-3,
+                            "{tile:?} at {zoom}, {center:?}: origin {got}"
+                        );
+                        assert!(
+                            (got - was).abs() <= 0.5 + 2e-3,
+                            "{tile:?} at {zoom}, {center:?}: moved {}",
+                            got - was
+                        );
+                    }
+                    // Put on the grid twice is put on it once.
+                    let again = aligned_center(&view(c, f, zoom), tile);
+                    assert!((again.0 - c.0).abs() < 1e-3 && (again.1 - c.1).abs() < 1e-3);
+                }
+            }
+        }
+        // Off the grid, a draw between pixels, or no zoom: as it is.
+        let mut v = view((10.3, 20.7), (0.4, 0.6), 1.5);
+        v.on_grid = false;
+        assert_eq!(aligned_center(&v, (0, 0, 100, 100)), (10.3, 20.7));
+        let mut v = view((10.3, 20.7), (0.4, 0.6), 1.5);
+        v.pixel = 0.0;
+        assert_eq!(aligned_center(&v, (0, 0, 100, 100)), (10.3, 20.7));
+        assert_eq!(
+            grid_center((10.3, 20.7), (0.0, 0.0), f32::NAN, (0, 0, 100, 100)),
+            (10.3, 20.7)
+        );
+        assert_eq!(
+            grid_center((10.3, 20.7), (0.0, 0.0), 0.0, (0, 0, 100, 100)),
+            (10.3, 20.7)
+        );
+    }
+
+    /// A tie goes up, whichever side of nought it falls: a frame of
+    /// 1001 at 1.5x in a view of even width, panned to its right edge
+    /// (its origin at the view's width less 1501.5), is put half a
+    /// pixel right and covers the view to its last pixel, where a tie
+    /// away from nought put it half a pixel left and left that pixel
+    /// canvas; panned to its left edge (origin nought) it stays.
+    #[test]
+    fn a_tie_at_the_pan_limit_leaves_no_canvas_strip() {
+        let (fw, zoom) = (1001.0f32, 1.5f32);
+        for vw in [800u32, 1000, 1200] {
+            let right = fw - vw as f32 / (2.0 * zoom);
+            let c = grid_center((right, 100.0), (0.0, 0.0), zoom, (0, 0, vw, 200));
+            let (ox, _) = origin(c, zoom, (0, 0, vw, 200));
+            // The frame's right edge in the target.
+            let edge = ox + fw * zoom;
+            assert!(edge >= vw as f32, "view {vw}: the frame ends at {edge}");
+            assert!((ox - ox.round()).abs() < 1e-3, "view {vw}: origin {ox}");
+            let left = vw as f32 / (2.0 * zoom);
+            let c = grid_center((left, 100.0), (0.0, 0.0), zoom, (0, 0, vw, 200));
+            let (ox, _) = origin(c, zoom, (0, 0, vw, 200));
+            assert!(ox.abs() < 1e-3, "view {vw}: the left edge at {ox}");
+        }
     }
 }

@@ -1,35 +1,31 @@
 // Focus peaking over the viewport's target, after its draw: the map
-// of `greycard_core::sharpness` on the pixels as displayed, the
-// frame's threshold from a count of the map in bins, and the paint.
-// `peaking.rs` is the reference, and every constant comes from it
-// through `P`.
+// of `greycard_core::sharpness` on the pixels as displayed, their log
+// luminance smoothed first, and the paint where it reaches a fixed
+// level. `peaking.rs` is the reference, and every constant comes from
+// it through `P`.
 //
-// The passes, in order: `energy` (the squared Laplacian of the log
-// luminance, its taps clamped to the pixel's rectangle), `blur_rows`
-// and `blur_columns` (the mean over a 2r+1 window cut at the
-// rectangle's edge), `count` (the bins, a set a rectangle), `pick`
-// (each rectangle's threshold, a thread each, never under its
-// floor), then the render pass `vs_paint`/`fs_paint`.
+// The passes, in order: `smooth_rows` and `smooth_columns` (the log
+// luminance under the binomial 1 2 1, its taps clamped to the pixel's
+// rectangle), `energy` (the squared Laplacian of that, clamped
+// alike), `blur_rows` and `blur_columns` (the mean over a 2r+1 window
+// cut at the rectangle's edge), then the render pass
+// `vs_paint`/`fs_paint`, which paints where the map's bin reaches the
+// rectangle's level.
 
 struct P {
     size: vec2<u32>,
     radius: u32,
     rects: u32,
-    // The bins: the first's log2, steps an octave, how many; then the
-    // quantile and how many bins under it still paint.
+    // The bins: the first's log2, steps an octave, how many.
     low: f32,
     steps: f32,
     bins: u32,
-    below: u32,
-    quantile: f32,
     // The light added under the log, linear.
     shadow: f32,
-    pad0: f32,
-    pad1: f32,
     color: vec4<f32>,
     // Each rectangle: x0, y0, x1, y1, the far edges outside.
     rect: array<vec4<u32>, 4>,
-    // Each rectangle's floor, a bin: the threshold is never under it.
+    // Each rectangle's level, a bin: what reaches it paints.
     floor: vec4<u32>,
 }
 
@@ -37,8 +33,6 @@ struct P {
 @group(0) @binding(1) var shown: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> a: array<f32>;
 @group(0) @binding(3) var<storage, read_write> b: array<f32>;
-@group(0) @binding(4) var<storage, read_write> counts: array<atomic<u32>>;
-@group(0) @binding(5) var<storage, read_write> threshold: array<u32>;
 
 // The rectangle holding a pixel, or 4 for none.
 fn rect_of(x: u32, y: u32) -> u32 {
@@ -66,6 +60,50 @@ fn log_lum(x: u32, y: u32) -> f32 {
     return log2(lum + p.shadow);
 }
 
+// The binomial's three taps, as `peaking::smooth` sums them.
+fn binomial(l: f32, m: f32, r: f32) -> f32 {
+    return (l + 2.0 * m + r) * 0.25;
+}
+
+@compute @workgroup_size(16, 16)
+fn smooth_rows(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.size.x || id.y >= p.size.y) {
+        return;
+    }
+    let i = id.y * p.size.x + id.x;
+    let k = rect_of(id.x, id.y);
+    if (k == 4u) {
+        a[i] = 0.0;
+        return;
+    }
+    let r = p.rect[k];
+    let left = log_lum(max(id.x, r.x + 1u) - 1u, id.y);
+    let right = log_lum(min(id.x + 1u, r.z - 1u), id.y);
+    a[i] = binomial(left, log_lum(id.x, id.y), right);
+}
+
+@compute @workgroup_size(16, 16)
+fn smooth_columns(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.size.x || id.y >= p.size.y) {
+        return;
+    }
+    let i = id.y * p.size.x + id.x;
+    let k = rect_of(id.x, id.y);
+    if (k == 4u) {
+        b[i] = 0.0;
+        return;
+    }
+    let r = p.rect[k];
+    let up = a[(max(id.y, r.y + 1u) - 1u) * p.size.x + id.x];
+    let down = a[min(id.y + 1u, r.w - 1u) * p.size.x + id.x];
+    b[i] = binomial(up, a[i], down);
+}
+
+// The smoothed log luminance at a pixel, from `smooth_columns`.
+fn smoothed(x: u32, y: u32) -> f32 {
+    return b[y * p.size.x + x];
+}
+
 @compute @workgroup_size(16, 16)
 fn energy(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.size.x || id.y >= p.size.y) {
@@ -78,11 +116,11 @@ fn energy(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let r = p.rect[k];
-    let mid = log_lum(id.x, id.y);
-    let left = log_lum(max(id.x, r.x + 1u) - 1u, id.y);
-    let right = log_lum(min(id.x + 1u, r.z - 1u), id.y);
-    let up = log_lum(id.x, max(id.y, r.y + 1u) - 1u);
-    let down = log_lum(id.x, min(id.y + 1u, r.w - 1u));
+    let mid = smoothed(id.x, id.y);
+    let left = smoothed(max(id.x, r.x + 1u) - 1u, id.y);
+    let right = smoothed(min(id.x + 1u, r.z - 1u), id.y);
+    let up = smoothed(id.x, max(id.y, r.y + 1u) - 1u);
+    let down = smoothed(id.x, min(id.y + 1u, r.w - 1u));
     let lap = 4.0 * mid - left - right - up - down;
     a[i] = lap * lap;
 }
@@ -137,50 +175,13 @@ fn bin(e: f32) -> u32 {
     return u32(clamp(v, 0.0, f32(p.bins - 1u)));
 }
 
-@compute @workgroup_size(16, 16)
-fn count(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x >= p.size.x || id.y >= p.size.y) {
-        return;
-    }
-    let r = rect_of(id.x, id.y);
-    if (r == 4u) {
-        return;
-    }
-    atomicAdd(&counts[r * p.bins + bin(a[id.y * p.size.x + id.x])], 1u);
-}
-
-// One workgroup a rectangle.
-@compute @workgroup_size(1)
-fn pick(@builtin(workgroup_id) g: vec3<u32>) {
-    let base = g.x * p.bins;
-    var total = 0u;
-    for (var k = 0u; k < p.bins; k = k + 1u) {
-        total = total + atomicLoad(&counts[base + k]);
-    }
-    // As `peaking::threshold`: less a thousandth, so the rounding of
-    // the share cannot ask for one count more.
-    let want = max(u32(ceil(f32(total) * p.quantile - 1e-3)), 1u);
-    var seen = 0u;
-    var at = p.bins - 1u;
-    for (var k = 0u; k < p.bins; k = k + 1u) {
-        seen = seen + atomicLoad(&counts[base + k]);
-        if (seen >= want) {
-            at = k;
-            break;
-        }
-    }
-    threshold[g.x] = max(max(max(at, p.below) - p.below, 1u), p.floor[g.x]);
-}
-
 // The paint: one triangle over the target, each pixel the color where
 // it peaks and left as it is elsewhere. Its pipeline's layout has the
-// uniform, the map and the thresholds alone, since the target is what
-// it draws into and cannot be read in the same pass, and the two
-// buffers read only, as every backend takes them in a fragment
-// shader: the same bindings as `a` and `threshold`, which no entry
-// point uses beside these.
+// uniform and the map alone, since the target is what it draws into
+// and cannot be read in the same pass, and the map read only, as every
+// backend takes it in a fragment shader: the same binding as `a`,
+// which no entry point uses beside these.
 @group(0) @binding(2) var<storage, read> peaks: array<f32>;
-@group(0) @binding(5) var<storage, read> from_bin: array<u32>;
 
 @vertex
 fn vs_paint(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -194,7 +195,7 @@ fn fs_paint(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let x = u32(pos.x);
     let y = u32(pos.y);
     let r = rect_of(x, y);
-    if (r == 4u || bin(peaks[y * p.size.x + x]) < from_bin[r]) {
+    if (r == 4u || bin(peaks[y * p.size.x + x]) < p.floor[r]) {
         discard;
     }
     return vec4<f32>(p.color.rgb, 1.0);

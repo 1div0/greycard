@@ -1,4 +1,4 @@
-# Several values in a number term
+# §882. Several values in a number term
 
 A range answers "from here to there". It cannot pick two primes out of
 a shoot, or the three ISOs a flash was used at. So a number term that

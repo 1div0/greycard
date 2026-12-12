@@ -9105,8 +9105,10 @@ fn sharp_and_blurred(w: usize, h: usize) -> WorkingImage {
 }
 
 /// The shader's peaking paints what the CPU reference paints, at 1:1,
-/// at half, and at twice (where the floor falls), over a picture with
-/// a sharp half and a blurred one, and the sharp half alone.
+/// at half, and at twice and four times (where the floor falls), by
+/// the bilinear and as blocks (where it falls its own way), over a
+/// picture with a sharp half and a blurred one, and the sharp half
+/// alone.
 #[test]
 fn peaking_on_the_device_is_the_cpus() {
     let Some((device, queue)) = device("peaking_on_the_device_is_the_cpus") else {
@@ -9118,7 +9120,13 @@ fn peaking_on_the_device_is_the_cpus() {
     renderer.upload(&Halves::from_image(&image, None));
     // A paint no pixel of the grey picture has.
     let paint = [1.0f32, 0.0, 1.0];
-    for zoom in [1.0f32, 0.5, 2.0] {
+    for (zoom, blocks) in [
+        (1.0f32, false),
+        (0.5, false),
+        (2.0, false),
+        (2.0, true),
+        (4.0, true),
+    ] {
         let (vw, vh) = (240u32, 150u32);
         let shot = |r: &mut Renderer, v: &View| {
             let t = r.render(vw, vh, v).0;
@@ -9126,6 +9134,7 @@ fn peaking_on_the_device_is_the_cpus() {
         };
         let mut view = View::blank();
         view.zoom = zoom;
+        view.blocks = blocks;
         view.center = (w as f32 / 2.0, h as f32 / 2.0);
         view.plane = (w as f32, h as f32);
         view.frame_size = (w as f32, h as f32);
@@ -9134,7 +9143,7 @@ fn peaking_on_the_device_is_the_cpus() {
         let on = shot(&mut renderer, &view);
         let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
         let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
-        let want = crate::peaking::reference(&base, vw, vh, &[rect], &[view.zoom]);
+        let want = crate::peaking::reference_shown(&base, vw, vh, &[rect], &[(view.zoom, blocks)]);
         let got: Vec<bool> = on
             .pixels()
             .zip(off.pixels())
@@ -9151,7 +9160,7 @@ fn peaking_on_the_device_is_the_cpus() {
         let blurred = got
             .iter()
             .enumerate()
-            .filter(|(i, g)| **g && (*i as u32 % vw) as f32 > seam + 4.0)
+            .filter(|(i, g)| **g && (*i as u32 % vw) as f32 > seam + 4.0 + zoom)
             .count();
         assert_eq!(blurred, 0, "zoom {zoom}: the blurred half painted");
         // Off again, the picture as it was.
@@ -9602,18 +9611,21 @@ fn peaking_reads_the_clipping_paint_on_the_sharpened_picture() {
     }
 }
 
-/// A frame for the sharpen masks under peaking: a checker of single
-/// pixels two levels apart in the shadows on the left, in focus, faint
-/// enough that the output sharpen's mask at its highest threshold is
-/// not seen, and fine and dark enough that its Laplacian clears
-/// peaking's floor; on the right a ramp of a fraction of a level, near
-/// flat but not flat.
-fn faint_checker_and_ramp(w: usize, h: usize) -> WorkingImage {
+/// A frame for the masks under peaking: a wave across the shadows on
+/// the left, about six pixels a period and 2 stops deep, in focus,
+/// fine enough that its Laplacian clears peaking's level with room; on
+/// the right a ramp of a fraction of a level, near flat but not flat.
+/// (A checker of single pixels, as faint as a mask's red must stay
+/// unseen over, is at the grain's own scale, which peaking smooths
+/// away.)
+fn faint_wave_and_ramp(w: usize, h: usize) -> WorkingImage {
     let mut data = Vec::with_capacity(w * h * 3);
     for y in 0..h {
         for x in 0..w {
             let v = if x < w / 2 {
-                if (x + y) % 2 == 0 { 0.04 } else { 0.0413 }
+                // Tapered to nothing at the ramp, so the seam is no edge.
+                let depth = WAVE_DEPTH * ((w / 2 - x) as f32 / 8.0).min(1.0);
+                0.045 * (depth * (x as f32 * WAVE_STEP).sin()).exp2()
             } else {
                 0.0406 + 0.0003 * (y as f32 / h as f32)
             };
@@ -9626,6 +9638,10 @@ fn faint_checker_and_ramp(w: usize, h: usize) -> WorkingImage {
         data,
     }
 }
+
+/// The wave's depth, stops each way, and its step, radians a pixel.
+const WAVE_DEPTH: f32 = 1.0;
+const WAVE_STEP: f32 = 1.0;
 
 /// The pixels where two shots differ, `(x, y, a, b)`.
 fn differing(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<(u32, u32, [u8; 4], [u8; 4])> {
@@ -9640,8 +9656,11 @@ fn differing(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<(u32, u32, [u8; 
 /// red cannot be seen on keeps its peaking paint. Both masks are above
 /// zero nearly everywhere: the output sharpen's knee passes a little of
 /// any difference, at its highest threshold too, and the capture
-/// sharpen's sigmoid never reaches zero. Over a faint, in-focus checker
-/// the red is under half a level, so the picture is the same with the
+/// sharpen's sigmoid never reaches zero. Over an in-focus wave the
+/// output sharpen's red is seen on its steepest parts alone, and every
+/// pixel its mask is under half a level on keeps its paint, a good
+/// share of the wave's; the capture sharpen's red is
+/// under half a level everywhere, so the picture is the same with the
 /// mask on or off, peaking on or off.
 #[test]
 fn peaking_stays_under_a_sharpen_mask_that_does_not_show() {
@@ -9650,7 +9669,7 @@ fn peaking_stays_under_a_sharpen_mask_that_does_not_show() {
         return;
     };
     let (w, h) = (128usize, 64usize);
-    let image = faint_checker_and_ramp(w, h);
+    let image = faint_wave_and_ramp(w, h);
     let (vw, vh) = (w as u32, h as u32);
     let shot = |r: &mut Renderer, v: &View| {
         let t = r.render(vw, vh, v).0;
@@ -9658,12 +9677,13 @@ fn peaking_stays_under_a_sharpen_mask_that_does_not_show() {
     };
     let magenta = [255u8, 0, 255, 255];
     let peaking = Some([1.0, 0.0, 1.0]);
-    // The output sharpen's, at its highest threshold.
+    // The output sharpen's, at its smallest radius and highest
+    // threshold.
     let mut renderer = Renderer::new(&device, &queue);
     renderer.upload(&Halves::from_image(&image, None));
     let mut edit = greycard_edit::Edit::default();
     edit.output_sharpen.amount = 1.0;
-    edit.output_sharpen.radius = 1.0;
+    edit.output_sharpen.radius = greycard_edit::output_sharpen::RADIUS_MIN;
     edit.output_sharpen.threshold = greycard_edit::output_sharpen::THRESHOLD_MAX;
     let mut view = View {
         center: (w as f32 / 2.0, h as f32 / 2.0),
@@ -9671,31 +9691,36 @@ fn peaking_stays_under_a_sharpen_mask_that_does_not_show() {
         frame_size: (w as f32, h as f32),
         ..View::with_look(&edit)
     };
-    let sharp = shot(&mut renderer, &view);
     view.show_output_sharpen = true;
-    let shown = shot(&mut renderer, &view);
-    let most = differing(&shown, &sharp)
-        .iter()
-        .map(|(.., p, q)| p.iter().zip(q).map(|(a, b)| a.abs_diff(*b)).max().unwrap())
-        .max();
-    assert!(
-        most <= Some(1),
-        "the output sharpen's red is not seen: {most:?} levels"
-    );
+    // The mask alone, as grey: where it is under half an eight-bit
+    // level its red, at most `SHOWN_RED` of it, is under half a level
+    // too and not seen; the wave's steepest parts, where the knee
+    // passes the most, are over it.
+    view.mask_alone = true;
+    let alone = shot(&mut renderer, &view);
+    view.mask_alone = false;
+    let seen: Vec<bool> = alone.pixels().map(|p| p.0[0] > 0).collect();
+    assert!(seen.iter().any(|&s| !s), "the mask is somewhere unseen");
     view.peaking = peaking;
     let both = shot(&mut renderer, &view);
     view.show_output_sharpen = false;
     let peaks = shot(&mut renderer, &view);
+    let unseen_paint = peaks
+        .enumerate_pixels()
+        .filter(|&(x, y, p)| p.0 == magenta && !seen[(y * vw + x) as usize])
+        .count();
+    // A share of the wave's half paints where no red is seen.
     assert!(
-        peaks
-            .enumerate_pixels()
-            .any(|(x, _, p)| p.0 == magenta && (x as usize) < w / 2),
-        "the checker peaks"
+        unseen_paint > w * h / 2 / 16,
+        "the wave peaks where the red is not seen: {unseen_paint} pixels"
     );
-    let off = differing(&both, &peaks);
+    let off: Vec<_> = differing(&both, &peaks)
+        .into_iter()
+        .filter(|&(x, y, ..)| !seen[(y * vw + x) as usize])
+        .collect();
     assert!(
         off.is_empty(),
-        "the peaks under the output sharpen's mask: {} differ, first {:?}",
+        "the peaks under the output sharpen's mask where it is not seen: {} differ, first {:?}",
         off.len(),
         off.first()
     );
@@ -9723,7 +9748,7 @@ fn peaking_stays_under_a_sharpen_mask_that_does_not_show() {
     let both = shot(&mut renderer, &view);
     view.show_sharpen = false;
     let peaks = shot(&mut renderer, &view);
-    assert!(peaks.pixels().any(|p| p.0 == magenta), "the checker peaks");
+    assert!(peaks.pixels().any(|p| p.0 == magenta), "the wave peaks");
     let off = differing(&both, &peaks);
     assert!(
         off.is_empty(),
@@ -9745,7 +9770,7 @@ fn peaking_stays_under_an_adjustment_mask_that_does_not_show() {
         return;
     };
     let (w, h) = (128usize, 64usize);
-    let image = faint_checker_and_ramp(w, h);
+    let image = faint_wave_and_ramp(w, h);
     let (vw, vh) = (w as u32, h as u32);
     let shot = |r: &mut Renderer, v: &View| {
         let t = r.render(vw, vh, v).0;
@@ -9789,7 +9814,7 @@ fn peaking_stays_under_an_adjustment_mask_that_does_not_show() {
         peaks
             .enumerate_pixels()
             .any(|(x, _, p)| p.0 == magenta && (x as usize) < w / 2),
-        "the checker peaks"
+        "the wave peaks"
     );
     let off = differing(&both, &peaks);
     assert!(
@@ -9819,9 +9844,9 @@ fn peaking_stays_under_an_adjustment_mask_that_does_not_show() {
     );
 }
 
-/// A picture with nothing sharp in it, a soft wave: the relative rule
-/// alone would paint its crests, and the floor leaves it bare, on the
-/// device as on the CPU, at 1:1 and at twice.
+/// A picture with nothing sharp in it, a soft wave: it has a measure
+/// (any level above nothing paints its crests), and the floor leaves it
+/// bare, on the device as on the CPU, at 1:1 and at twice.
 #[test]
 fn peaking_on_the_device_keeps_the_floor() {
     let Some((device, queue)) = device("peaking_on_the_device_keeps_the_floor") else {
@@ -9857,9 +9882,9 @@ fn peaking_on_the_device_keeps_the_floor() {
         let off = shot(&mut renderer, &view);
         let base: Vec<[u8; 4]> = off.pixels().map(|p| p.0).collect();
         let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
-        // The relative rule alone.
-        let relative = crate::peaking::marks(&base, vw, vh, &[rect], &[1]);
-        assert!(relative.iter().any(|&m| m), "zoom {zoom}: today's paint");
+        // Any level above nothing.
+        let any = crate::peaking::marks(&base, vw, vh, &[rect], &[1]);
+        assert!(any.iter().any(|&m| m), "zoom {zoom}: no measure");
         let want = crate::peaking::reference(&base, vw, vh, &[rect], &[zoom]);
         assert!(!want.iter().any(|&m| m), "zoom {zoom}: the CPU painted");
         view.peaking = Some(paint);
@@ -9868,15 +9893,222 @@ fn peaking_on_the_device_keeps_the_floor() {
     }
 }
 
-/// In the compare view each tile is measured on its own: the shader's
-/// paint is the CPU's with a rectangle a tile.
+/// A textured frame under grain: a sharp patch on its left, a missed
+/// focus over the rest, linear light with a grain of about two codes
+/// at mid-grey once shown.
+fn grained_scene(w: usize, h: usize) -> WorkingImage {
+    let mut s = 0x5eed_u64;
+    let mut u = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f32 / (1u64 << 53) as f32
+    };
+    let raw: Vec<f32> = (0..w * h).map(|_| 0.03 + 0.5 * u()).collect();
+    // The missed focus: a box blur of 7 run three times.
+    let mut soft = raw.clone();
+    for _ in 0..3 {
+        soft = greycard_core::sharpness::box_blur(&soft, w, h, 3);
+    }
+    let mut data = Vec::with_capacity(w * h * 3);
+    for i in 0..w * h {
+        let v = if i % w < w / 3 { raw[i] } else { soft[i] };
+        let grain = (u() + u() + u() - 1.5) * 0.024;
+        let v = (v + grain).max(0.0);
+        data.extend_from_slice(&[v, v, v]);
+    }
+    WorkingImage {
+        width: w,
+        height: h,
+        data,
+    }
+}
+
+/// Focus peaking paints a picture pixel alike wherever the view is
+/// panned, at the fit, 1:1, 1.5x, and twice: two views of one frame, their centers
+/// a fraction of a pixel apart as a drag leaves them and one of them
+/// clear of the sharp patch, paint their overlap pixel for pixel
+/// (issue 513), but for the smoothing's reach of each view's edge.
+/// Uncropped, and under a crop whose origin falls between pixels.
+#[test]
+fn peaking_paints_a_picture_pixel_alike_wherever_the_view_is_panned() {
+    let Some((device, queue)) = device("peaking pans") else {
+        return;
+    };
+    let (w, h) = (420usize, 260usize);
+    let mut renderer = Renderer::new(&device, &queue);
+    renderer.upload(&Halves::from_image(&grained_scene(w, h), None));
+    let (vw, vh) = (200u32, 140u32);
+    let magenta = [255u8, 0, 255, 255];
+    let reach = (crate::peaking::RADIUS + 3) as i64;
+    // The fit, 1:1, between whole zooms, and twice.
+    let fit = (vw as f32 / w as f32).min(vh as f32 / h as f32);
+    let crops = [
+        ((0.0f32, 0.0f32), (w as f32, h as f32)),
+        ((7.3, 5.62), (w as f32 - 20.0, h as f32 - 15.0)),
+    ];
+    for (zoom, (origin, size)) in [fit, 1.0f32, 1.5, 2.0]
+        .into_iter()
+        .flat_map(|z| crops.map(|c| (z, c)))
+    {
+        // The paint of a view, by the picture's own lattice of target
+        // pixels: target pixel x of the view is lattice point x - n,
+        // where the view's (aligned) center puts the frame's origin.
+        let paint_of = |r: &mut Renderer, center: (f32, f32)| {
+            let mut view = View::blank();
+            view.zoom = zoom;
+            view.center = center;
+            view.on_grid = true;
+            view.plane = (w as f32, h as f32);
+            view.frame_origin = origin;
+            view.frame_size = size;
+            let t = r.render(vw, vh, &view).0;
+            let off = r.read_back(&t).unwrap();
+            view.peaking = Some([1.0, 0.0, 1.0]);
+            let t = r.render(vw, vh, &view).0;
+            let on = r.read_back(&t).unwrap();
+            let rect = shown_rect(&view, (0, 0, vw, vh)).expect("the picture is shown");
+            let c = magnify::aligned_center(&view, (0, 0, vw, vh));
+            let n = |t: u32, c: f32| (t as f32 / 2.0 - c * zoom).round() as i64;
+            let (nx, ny) = (n(vw, c.0 + origin.0), n(vh, c.1 + origin.1));
+            let mut out = std::collections::HashMap::new();
+            for y in rect[1] as i64 + reach..rect[3] as i64 - reach {
+                for x in rect[0] as i64 + reach..rect[2] as i64 - reach {
+                    let (a, b) = (
+                        on.get_pixel(x as u32, y as u32),
+                        off.get_pixel(x as u32, y as u32),
+                    );
+                    out.insert((x - nx, y - ny), a != b && a.0 == magenta);
+                }
+            }
+            out
+        };
+        let one = paint_of(&mut renderer, (165.0, 130.0));
+        // Right and down by a fraction of a pixel and then some, the
+        // sharp patch left behind.
+        let two = paint_of(&mut renderer, (165.0 + 101.37 / zoom, 130.0 + 11.81 / zoom));
+        let mut both = 0;
+        let mut differ = 0;
+        let mut painted = 0;
+        for (k, a) in &one {
+            if let Some(b) = two.get(k) {
+                both += 1;
+                differ += usize::from(a != b);
+                painted += usize::from(*a);
+            }
+        }
+        eprintln!(
+            "zoom {zoom}, crop at {origin:?}: {both} shared, {painted} painted, {differ} differ"
+        );
+        assert!(both > 5000, "zoom {zoom}: the views overlap");
+        assert!(
+            one.values().any(|&p| p),
+            "zoom {zoom}: the sharp patch paints"
+        );
+        assert_eq!(
+            differ, 0,
+            "zoom {zoom}: the overlap's paint moved with the pan"
+        );
+    }
+}
+
+/// At 1:1 a cropped frame shows the source's own pixels, whatever its
+/// crop's origin: the source position under each target pixel's center
+/// is a source pixel's center, and the pixel drawn there is the one an
+/// uncropped view draws of that source pixel, to the byte. A crop's
+/// origin is almost never whole, and a view whose center alone was put
+/// on the grid read each of its pixels as the mean of four (issue 513).
+/// Uncropped, cropped between pixels, and cropped and turned a quarter.
+#[test]
+fn a_cropped_frame_at_1_to_1_shows_the_sources_own_pixels() {
+    let Some((device, queue)) = device("cropped 1:1") else {
+        return;
+    };
+    let (w, h) = (200usize, 150usize);
+    let mut renderer = Renderer::new(&device, &queue);
+    renderer.upload(&Halves::from_image(&grained_scene(w, h), None));
+    // The whole source at 1:1 in a target its size: target pixel (x, y)
+    // is source pixel (x, y).
+    let mut whole = View::blank();
+    whole.zoom = 1.0;
+    whole.center = (w as f32 / 2.0, h as f32 / 2.0);
+    whole.on_grid = true;
+    whole.plane = (w as f32, h as f32);
+    whole.frame_size = (w as f32, h as f32);
+    let t = renderer.render(w as u32, h as u32, &whole).0;
+    let own = renderer.read_back(&t).unwrap();
+    let (vw, vh) = (64u32, 48u32);
+    let quarter = [[0.0f32, 1.0], [-1.0, 0.0]];
+    for (name, origin, matrix, plane) in [
+        (
+            "uncropped",
+            (0.0f32, 0.0f32),
+            [[1.0f32, 0.0], [0.0, 1.0]],
+            (w, h),
+        ),
+        ("cropped", (37.3, 21.62), [[1.0, 0.0], [0.0, 1.0]], (w, h)),
+        ("turned", (19.71, 40.4), quarter, (h, w)),
+    ] {
+        let mut view = View::blank();
+        view.zoom = 1.0;
+        view.center = (40.37, 30.81);
+        view.on_grid = true;
+        view.matrix = matrix;
+        view.plane = (plane.0 as f32, plane.1 as f32);
+        view.frame_origin = origin;
+        view.frame_size = (100.0, 80.0);
+        let t = renderer.render(vw, vh, &view).0;
+        let got = renderer.read_back(&t).unwrap();
+        let c = magnify::aligned_center(&view, (0, 0, vw, vh));
+        let mut seen = 0;
+        for y in 0..vh {
+            for x in 0..vw {
+                // The source position under the target pixel's center,
+                // as the shader maps it.
+                let q = (
+                    x as f32 + 0.5 - vw as f32 / 2.0 + c.0,
+                    y as f32 + 0.5 - vh as f32 / 2.0 + c.1,
+                );
+                let r = (
+                    origin.0 + q.0 - view.plane.0 / 2.0,
+                    origin.1 + q.1 - view.plane.1 / 2.0,
+                );
+                let s = (
+                    w as f32 / 2.0 + matrix[0][0] * r.0 + matrix[0][1] * r.1,
+                    h as f32 / 2.0 + matrix[1][0] * r.0 + matrix[1][1] * r.1,
+                );
+                for v in [s.0, s.1] {
+                    assert!(
+                        (v - 0.5 - (v - 0.5).round()).abs() < 1e-3,
+                        "{name}: target ({x}, {y}) reads source {s:?}, between pixels"
+                    );
+                }
+                let (sx, sy) = (s.0.floor() as u32, s.1.floor() as u32);
+                assert_eq!(
+                    got.get_pixel(x, y),
+                    own.get_pixel(sx, sy),
+                    "{name}: target ({x}, {y}) is not source ({sx}, {sy})"
+                );
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, vw * vh);
+    }
+}
+
+/// In the compare view each tile is measured on its own: a plane of
+/// its own, so the loud tile's edge is no detail of its neighbor's,
+/// and at its own zoom, so a tile magnified twice takes the level of
+/// twice. The shader's paint is the CPU's with a rectangle and a zoom
+/// a tile.
 #[test]
 fn peaking_measures_each_compare_tile_on_its_own() {
     let Some((device, queue)) = device("peaking_measures_each_compare_tile_on_its_own") else {
         return;
     };
     let (w, h) = (160u32, 120u32);
-    // One tile the checker at full contrast, the other at a tenth.
+    // A checker in a ramp of contrast, at full contrast and at a
+    // fraction.
     let tile_picture = |contrast: f32| -> Vec<u8> {
         (0..w * h)
             .flat_map(|i| {
@@ -9889,10 +10121,11 @@ fn peaking_measures_each_compare_tile_on_its_own() {
     };
     let mut renderer = Renderer::new(&device, &queue);
     let loud = renderer.encoded_texture(w, h, &tile_picture(1.0));
-    let soft = renderer.encoded_texture(w, h, &tile_picture(0.1));
+    let soft = renderer.encoded_texture(w, h, &tile_picture(SOFT_TILE));
     let (vw, vh) = (2 * w, h);
-    let view = {
+    let view = |zoom: f32| {
         let mut v = View::blank();
+        v.zoom = zoom;
         v.center = (w as f32 / 2.0, h as f32 / 2.0);
         v.plane = (w as f32, h as f32);
         v.frame_size = (w as f32, h as f32);
@@ -9902,13 +10135,13 @@ fn peaking_measures_each_compare_tile_on_its_own() {
         Tile {
             texture: &loud,
             full: (w, h),
-            view: view.clone(),
+            view: view(1.0),
             rect: (0, 0, w, h),
         },
         Tile {
             texture: &soft,
             full: (w, h),
-            view: view.clone(),
+            view: view(2.0),
             rect: (w, 0, w, h),
         },
     ];
@@ -9928,13 +10161,34 @@ fn peaking_measures_each_compare_tile_on_its_own() {
         .map(|(a, b)| a != b && a.0 == [255, 0, 255, 255])
         .collect();
     assert_eq!(want.iter().zip(&got).filter(|(a, b)| a != b).count(), 0);
-    let soft_painted = got
-        .iter()
-        .enumerate()
-        .filter(|(i, g)| **g && *i as u32 % vw >= w)
-        .count();
-    assert!(soft_painted > 0, "the soft tile paints by its own top");
+    let right = |m: &[bool]| {
+        m.iter()
+            .enumerate()
+            .filter(|(i, g)| **g && *i as u32 % vw >= w)
+            .count()
+    };
+    assert!(
+        right(&got) > 0,
+        "the soft tile paints at its own zoom's level"
+    );
+    // At the left tile's zoom the soft tile is under the level: it is
+    // its own zoom that paints it.
+    let at_one = crate::peaking::reference(&base, vw, vh, &rects, &[1.0, 1.0]);
+    assert_eq!(right(&at_one), 0, "the soft tile at 1:1's level");
+    // One plane over both: the loud tile's edge reaches over the seam.
+    let seam = |m: &[bool]| {
+        (0..vh)
+            .filter(|&y| (w..w + 3).any(|x| m[(y * vw + x) as usize]))
+            .count()
+    };
+    assert_eq!(seam(&got), 0, "nothing at the soft tile's edge");
+    let one_plane = crate::peaking::reference(&base, vw, vh, &[[1, 1, vw - 1, vh - 1]], &[2.0]);
+    assert!(seam(&one_plane) > 0, "one plane would paint the seam");
 }
+
+/// The soft compare tile's contrast: under the level at 1:1, over it
+/// magnified twice.
+const SOFT_TILE: f32 = 0.25;
 
 /// The rectangle a view's picture covers, a pixel in from its edges,
 /// and none for a view of nothing.

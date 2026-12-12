@@ -1767,12 +1767,23 @@ fn the_view_maps_onto_the_frame_the_scopes_cover() {
             );
         };
         let at = |x: f32, y: f32| view_to_frame(&state.borrow(), &app, x, y).map(|(at, _)| at);
-        near(at(mx, my), (0.5, 0.5), "the fit's middle");
+        // The middle of the frame as drawn, put on the view's pixel
+        // grid: under half a view pixel from its own middle.
+        let drawn_middle = || {
+            let st = state.borrow();
+            let (vw, vh) = (
+                app.get_view_width().max(1) as u32,
+                app.get_view_height().max(1) as u32,
+            );
+            let c = drawn_center(&st, vw, vh);
+            (c.0 / 6000.0, c.1 / 4000.0)
+        };
+        near(at(mx, my), drawn_middle(), "the fit's middle");
 
         // Small in the view: grey all about it.
         state.borrow_mut().develop.zoom = 0.05;
         assert_eq!(at(2.0, 2.0), None, "the grey at {scale}");
-        near(at(mx, my), (0.5, 0.5), "the small picture's middle");
+        near(at(mx, my), drawn_middle(), "the small picture's middle");
 
         // At 1:1 off the frame's middle: a logical pixel is `scale`
         // of the frame's.
@@ -6055,4 +6066,217 @@ fn the_output_sharpens_show_mask_reaches_the_view() {
     assert!(app.get_show_output_sharpen_mask(), "the toggle kept");
     app.set_output_sharpen_enabled(true);
     assert!(view(&app));
+}
+
+/// A pointer over a view pixel maps to the source position the
+/// renderer draws there, so a pick near a pixel's edge takes that pixel
+/// and not its neighbor: the hit testing goes through the center the
+/// picture is drawn about (`magnify::aligned_center`), not the one a
+/// drag left between pixels. At 1:1, 1.5x, 2x, and the fit, frames of
+/// an even and an odd size, a center a drag left at a fraction,
+/// uncropped and under a crop whose origin falls between pixels, where
+/// the source position, the center plus the crop's origin, is what is
+/// put on the grid.
+#[test]
+fn a_pointer_maps_to_the_frame_pixel_drawn_under_it() {
+    use greycard_viewport::render::{View, magnify};
+    let (app, state, _worker) = hover_frame(1.0);
+    let (vw, vh) = (
+        app.get_view_width().max(1) as u32,
+        app.get_view_height().max(1) as u32,
+    );
+    let crops = [None, Some((0.1234567f32, 0.2345678f32, 0.6f32, 0.5f32))];
+    for crop in crops {
+        app.set_geo_has_crop(crop.is_some());
+        if let Some((x, y, w, h)) = crop {
+            app.set_geo_crop_x(x);
+            app.set_geo_crop_y(y);
+            app.set_geo_crop_w(w);
+            app.set_geo_crop_h(h);
+        }
+        for size in [(6000u32, 4000u32), (6001, 4001)] {
+            let (sw, sh) = (size.0 as f32, size.1 as f32);
+            let geometry = crate::panel::crop::read_geometry(&app);
+            assert_eq!(
+                geometry.crop.is_some(),
+                crop.is_some(),
+                "{crop:?}: the crop is read"
+            );
+            let frame = geometry.frame(sw, sh, None);
+            if crop.is_some() {
+                assert!(
+                    frame.origin.0.fract() != 0.0 && frame.origin.1.fract() != 0.0,
+                    "{size:?}: the crop's origin {:?} is between pixels",
+                    frame.origin
+                );
+            }
+            for zoom in [1.0f32, 1.5, 2.0, 0.0] {
+                {
+                    let mut st = state.borrow_mut();
+                    st.develop.shown_size = size;
+                    st.develop.source_size = size;
+                    st.develop.image_size = (frame.size.0 as u32, frame.size.1 as u32);
+                    st.develop.zoom = zoom;
+                    st.develop.center = (2345.37, 1777.71);
+                    st.develop.laid = Some(crate::owners::Laid {
+                        of: None,
+                        geometry: geometry.clone(),
+                        source: (sw, sh),
+                        turn: 0,
+                        frame,
+                    });
+                }
+                let st = state.borrow();
+                let z = effective_zoom(&st, vw, vh);
+                let view = View {
+                    zoom: z,
+                    center: st.develop.center,
+                    frame_origin: frame.origin,
+                    on_grid: true,
+                    ..View::blank()
+                };
+                let drawn = magnify::aligned_center(&view, (0, 0, vw, vh));
+                let mut checked = 0;
+                for k in 0..97u32 {
+                    let (i, j) = ((k * 37) % vw, (k * 53) % vh);
+                    let (x, y) = (i as f32 + 0.5, j as f32 + 0.5);
+                    // The shader's source position at that pixel's
+                    // center.
+                    let want = (
+                        (x - vw as f32 / 2.0) / z + drawn.0 + frame.origin.0,
+                        (y - vh as f32 / 2.0) / z + drawn.1 + frame.origin.1,
+                    );
+                    if want.0 < 0.0 || want.1 < 0.0 {
+                        continue;
+                    }
+                    let got = view_to_source(&st, &app, x, y);
+                    let got = (got.0 * sw, got.1 * sw);
+                    assert!(
+                        (got.0 - want.0).abs() < 2e-3 && (got.1 - want.1).abs() < 2e-3,
+                        "{crop:?} {size:?} at {zoom}: pixel ({i}, {j}) maps to {got:?}, drawn {want:?}"
+                    );
+                    // The source pixel, but on a pixel's very edge,
+                    // which the bilinear reads both sides of.
+                    let edge = |v: f32| (v - v.round()).abs() < 1e-2;
+                    if !edge(want.0) && !edge(want.1) {
+                        assert_eq!(
+                            (got.0.floor(), got.1.floor()),
+                            (want.0.floor(), want.1.floor()),
+                            "{crop:?} {size:?} at {zoom}: pixel ({i}, {j})"
+                        );
+                    }
+                    checked += 1;
+                }
+                assert!(checked > 50, "{crop:?} {size:?} at {zoom}");
+                // At 1:1 every pixel's center reads a source pixel's
+                // center: the source's own pixels, cropped or not.
+                if zoom == 1.0 {
+                    let at = view_to_source(&st, &app, 100.5, 70.5);
+                    for v in [at.0 * sw, at.1 * sw] {
+                        assert!(
+                            (v - 0.5 - (v - 0.5).round()).abs() < 2e-3,
+                            "{crop:?} {size:?}: 1:1 reads {v}, between pixels"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A click within half a pixel of the picture's edge, on the picture as
+/// drawn but off it where the center a drag left would put it, zooms as
+/// a press there pans (`picture_at`): a click to fit and a middle click
+/// to 200% test the drawn center too.
+#[test]
+fn a_click_at_the_drawn_edge_zooms_as_a_press_there_pans() {
+    let (app, state, _worker) = hover_frame(1.0);
+    let (vw, vh) = (
+        app.get_view_width().max(1) as u32,
+        app.get_view_height().max(1) as u32,
+    );
+    // At 1.5x the frame's left edge falls at 10.4 by the center as it
+    // is, and at 10 drawn: a click at 10.2 is on the drawn picture.
+    let zoom = 1.5f32;
+    let center = ((vw as f32 / 2.0 - 10.4) / zoom, 2000.0);
+    let (x, y) = (10.2f32, vh as f32 / 2.0);
+    let set = || {
+        let mut st = state.borrow_mut();
+        st.develop.zoom = zoom;
+        st.develop.zoom_back = None;
+        st.develop.center = center;
+    };
+    set();
+    {
+        let st = state.borrow();
+        assert!(picture_at(&st, &app, x, y), "a press there pans");
+        assert!(
+            !zoom::on_picture((x, y), (vw, vh), zoom, center, st.develop.image_size),
+            "off the picture by the center as it is"
+        );
+    }
+    app.invoke_toggle_zoom(x, y);
+    assert_eq!(state.borrow().develop.zoom, 0.0, "a click goes to fit");
+    set();
+    app.invoke_toggle_zoom_200(x, y);
+    assert_eq!(state.borrow().develop.zoom, 2.0, "a middle click to 200%");
+}
+
+/// A zoom about the pointer keeps the frame pixel drawn under it under
+/// it, to within half a view pixel: a click from the fit to 1:1, then a
+/// wheel from 1:1 to twice. The view is drawn about its center put on
+/// the grid, up to half a view pixel from the center a drag left, which
+/// at a fit of a fifth is two and a half frame pixels; anchored on the
+/// center as it is, a click to 1:1 landed that far off.
+#[test]
+fn a_zoom_about_the_pointer_keeps_the_pixel_drawn_under_it() {
+    let (app, state, _worker) = hover_frame(1.0);
+    let (vw, vh) = (
+        app.get_view_width().max(1) as u32,
+        app.get_view_height().max(1) as u32,
+    );
+    // The frame position drawn under view point `p`, and the zoom.
+    let under = |p: (f32, f32)| {
+        let st = state.borrow();
+        let z = effective_zoom(&st, vw, vh);
+        let c = drawn_center(&st, vw, vh);
+        (
+            (
+                (p.0 - vw as f32 / 2.0) / z + c.0,
+                (p.1 - vh as f32 / 2.0) / z + c.1,
+            ),
+            z,
+        )
+    };
+    let fit = {
+        let mut st = state.borrow_mut();
+        st.develop.zoom = 0.0;
+        effective_zoom(&st, vw, vh)
+    };
+    assert!(fit < 0.5, "a fit of {fit}");
+    // A center a drag left 0.45 of a view pixel off the grid.
+    let off = |t: u32, c: f32| {
+        let k = (t as f32 / 2.0 - c * fit).round();
+        (t as f32 / 2.0 - (k + 0.45)) / fit
+    };
+    state.borrow_mut().develop.center = (off(vw, 3000.0), off(vh, 2000.0));
+    let p = (vw as f32 * 0.3 + 0.37, vh as f32 * 0.6 + 0.21);
+    for (what, go) in [
+        ("a click from the fit to 1:1", 0usize),
+        ("a wheel from 1:1 to twice", 1),
+    ] {
+        let (before, _) = under(p);
+        match go {
+            0 => app.invoke_zoom_to(1.0, p.0, p.1),
+            _ => app.invoke_zoom(2.0, p.0, p.1),
+        }
+        let (after, z) = under(p);
+        assert!(z > fit, "{what}: zoomed to {z}");
+        let moved = ((after.0 - before.0) * z, (after.1 - before.1) * z);
+        assert!(
+            moved.0.abs() <= 0.5 + 1e-3 && moved.1.abs() <= 0.5 + 1e-3,
+            "{what}: the pixel under the pointer moved {moved:?} view pixels"
+        );
+    }
+    assert_eq!(state.borrow().develop.zoom, 2.0);
 }

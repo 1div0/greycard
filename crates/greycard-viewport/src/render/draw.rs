@@ -496,7 +496,10 @@ impl Renderer {
         let params = Params {
             view: [tw as f32, th as f32],
             image,
-            center: [v.center.0, v.center.1],
+            center: {
+                let c = magnify::aligned_center(v, (ox, oy, tw, th));
+                [c.0, c.1]
+            },
             frame_origin: [v.frame_origin.0, v.frame_origin.1],
             frame_size: [v.frame_size.0, v.frame_size.1],
             plane: [v.plane.0, v.plane.1],
@@ -1114,7 +1117,8 @@ impl Renderer {
                 .iter()
                 .filter_map(|t| {
                     let zoom = t.view.zoom * self.factor_of(t.texture, t.full) as f32;
-                    shown_rect(&t.view, t.rect).map(|r| (r, zoom))
+                    let blocks = magnify::blocked(t.view.zoom, t.view.pixel, t.view.blocks);
+                    shown_rect(&t.view, t.rect).map(|r| (r, zoom, blocks))
                 })
                 .take(MOST_RECTS)
                 .collect();
@@ -1130,7 +1134,7 @@ impl Renderer {
         &mut self,
         encoder: &mut gpu::CommandEncoder,
         target: &gpu::Texture,
-        planes: &[(crate::peaking::Rect, f32)],
+        planes: &[(crate::peaking::Rect, f32, bool)],
         color: [f32; 3],
     ) {
         let device = self.device.clone();
@@ -1493,6 +1497,7 @@ impl Renderer {
                         pixel,
                         blocks,
                         center,
+                        on_grid,
                         light,
                         mixer,
                         color,
@@ -1559,8 +1564,9 @@ impl Renderer {
             // gone up reduced spreads each texel over its factor times
             // the zoom.
             let k = self.shown().map_or(1, |(s, full)| self.factor_of(s, full));
+            let blocks = magnify::blocked(v.zoom, v.pixel, v.blocks);
             let planes: Vec<_> = shown_rect(v, (0, 0, width, height))
-                .map(|r| (r, v.zoom * k as f32))
+                .map(|r| (r, v.zoom * k as f32, blocks))
                 .into_iter()
                 .collect();
             self.peak(&mut encoder, &target, &planes, color);

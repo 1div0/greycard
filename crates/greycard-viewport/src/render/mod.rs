@@ -126,6 +126,11 @@ pub struct View {
     /// the bilinear, as below it.
     pub blocks: bool,
     pub center: (f32, f32),
+    /// Whether the center is drawn put on the target's pixel grid
+    /// (`magnify::aligned_center`), so a pan moves the picture by whole
+    /// target pixels: the window's views. Off, the center is drawn
+    /// where it is, between pixels as it falls.
+    pub on_grid: bool,
     pub light: Light,
     pub mixer: Mixer,
     /// Global vibrance and saturation, in the same pass as the mixer.
@@ -253,6 +258,7 @@ impl View {
             pixel: 1.0,
             blocks: false,
             center: (0.0, 0.0),
+            on_grid: false,
             light: Light::default(),
             mixer: Mixer::default(),
             color: Color::default(),

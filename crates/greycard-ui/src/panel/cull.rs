@@ -1568,6 +1568,7 @@ fn tile_view(
         pixel: scale,
         blocks: how.blocks,
         center: (center.0 * scale, center.1 * scale),
+        on_grid: true,
         matrix: geometry.matrix(),
         plane: geometry.plane_size(tw, th),
         frame_origin: frame.origin,

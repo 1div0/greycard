@@ -2,6 +2,7 @@
 //! target after its draw, held to [`crate::peaking`]. Nothing is made
 //! until peaking is first on, and nothing runs while it is off.
 
+use super::magnify::aligned_center;
 use super::*;
 use crate::peaking::{self as reference, Rect};
 
@@ -14,13 +15,10 @@ struct Params {
     low: f32,
     steps: f32,
     bins: u32,
-    below: u32,
-    quantile: f32,
     shadow: f32,
-    pad: [f32; 2],
     color: [f32; 4],
     rect: [[u32; 4]; 4],
-    /// Each rectangle's floor, as a bin (`reference::floor_bin`).
+    /// Each rectangle's level, as a bin (`reference::floor_bin`).
     floor: [u32; 4],
 }
 
@@ -40,23 +38,20 @@ pub fn shown_rect(v: &View, tile: (u32, u32, u32, u32)) -> Option<Rect> {
         let c = o as f32 + t as f32 / 2.0 + (at - center) * v.zoom;
         (c - 0.5).ceil().clamp(o as f32, (o + t) as f32) as u32
     };
-    let x0 = edge(ox, tw, v.center.0, 0.0) + 1;
-    let x1 = edge(ox, tw, v.center.0, v.frame_size.0).saturating_sub(1);
-    let y0 = edge(oy, th, v.center.1, 0.0) + 1;
-    let y1 = edge(oy, th, v.center.1, v.frame_size.1).saturating_sub(1);
+    let center = aligned_center(v, tile);
+    let x0 = edge(ox, tw, center.0, 0.0) + 1;
+    let x1 = edge(ox, tw, center.0, v.frame_size.0).saturating_sub(1);
+    let y0 = edge(oy, th, center.1, 0.0) + 1;
+    let y1 = edge(oy, th, center.1, v.frame_size.1).saturating_sub(1);
     (x1 > x0 + 2 && y1 > y0 + 2).then_some([x0, y0, x1, y1])
 }
 
 pub(super) struct Peaking {
     compute_layout: gpu::BindGroupLayout,
     paint_layout: gpu::BindGroupLayout,
-    passes: [gpu::ComputePipeline; 4],
-    pick: gpu::ComputePipeline,
+    passes: [gpu::ComputePipeline; 5],
     paint: gpu::RenderPipeline,
-    /// The counts and the thresholds, a set a rectangle, and the
-    /// uniform, written each frame.
-    counts: gpu::Buffer,
-    threshold: gpu::Buffer,
+    /// The uniform, written each frame.
     uniform: gpu::Buffer,
     /// What is made for one target: kept while the target is.
     made: Option<Made>,
@@ -123,18 +118,12 @@ impl Peaking {
                 },
                 storage_entry(2, compute, false),
                 storage_entry(3, compute, false),
-                storage_entry(4, compute, false),
-                storage_entry(5, compute, false),
             ],
         });
         let fragment = gpu::ShaderStages::FRAGMENT;
         let paint_layout = device.create_bind_group_layout(&gpu::BindGroupLayoutDescriptor {
             label: Some("peaking paint"),
-            entries: &[
-                uniform_entry(fragment),
-                storage_entry(2, fragment, true),
-                storage_entry(5, fragment, true),
-            ],
+            entries: &[uniform_entry(fragment), storage_entry(2, fragment, true)],
         });
         let compute_pipeline_layout =
             device.create_pipeline_layout(&gpu::PipelineLayoutDescriptor {
@@ -153,12 +142,12 @@ impl Peaking {
             })
         };
         let passes = [
+            pass("smooth_rows"),
+            pass("smooth_columns"),
             pass("energy"),
             pass("blur_rows"),
             pass("blur_columns"),
-            pass("count"),
         ];
-        let pick = pass("pick");
         let paint_pipeline_layout = device.create_pipeline_layout(&gpu::PipelineLayoutDescriptor {
             label: Some("peaking paint"),
             bind_group_layouts: &[Some(&paint_layout)],
@@ -185,14 +174,6 @@ impl Peaking {
             multiview_mask: None,
             cache: None,
         });
-        let small = |label: &str, size: u64| {
-            device.create_buffer(&gpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage: gpu::BufferUsages::STORAGE | gpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
         let uniform = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("peaking params"),
             size: std::mem::size_of::<Params>() as u64,
@@ -203,26 +184,23 @@ impl Peaking {
             compute_layout,
             paint_layout,
             passes,
-            pick,
             paint,
-            counts: small("peaking counts", (reference::BINS * MOST_RECTS * 4) as u64),
-            threshold: small("peaking thresholds", (MOST_RECTS * 4) as u64),
             uniform,
             made: None,
         }
     }
 
     /// Paint the peaks of what `target` holds, inside each of `planes`'
-    /// rectangles, each with the zoom it is shown at (target pixels a
-    /// frame pixel, for its floor), in `color` (encoded, as the target
-    /// holds it).
+    /// rectangles, each with the zoom its texels are shown at (display
+    /// pixels a texel) and whether as blocks, for its floor, in `color`
+    /// (encoded, as the target holds it).
     pub(super) fn encode(
         &mut self,
         device: &gpu::Device,
         queue: &gpu::Queue,
         encoder: &mut gpu::CommandEncoder,
         target: &gpu::Texture,
-        planes: &[(Rect, f32)],
+        planes: &[(Rect, f32, bool)],
         color: [f32; 3],
     ) {
         if planes.is_empty() {
@@ -236,9 +214,9 @@ impl Peaking {
         let planes = &planes[..planes.len().min(MOST_RECTS)];
         let mut rect = [[0u32; 4]; 4];
         let mut floor = [0u32; 4];
-        for (k, &(from, zoom)) in planes.iter().enumerate() {
+        for (k, &(from, zoom, blocks)) in planes.iter().enumerate() {
             rect[k] = from;
-            floor[k] = reference::floor_bin(zoom);
+            floor[k] = reference::floor_bin(zoom, blocks);
         }
         let params = Params {
             size: [w, h],
@@ -247,16 +225,12 @@ impl Peaking {
             low: reference::LOW,
             steps: reference::STEPS,
             bins: reference::BINS as u32,
-            below: (reference::BELOW * reference::STEPS) as u32,
-            quantile: reference::QUANTILE,
             shadow: reference::SHADOW.exp2(),
-            pad: [0.0; 2],
             color: [color[0], color[1], color[2], 1.0],
             rect,
             floor,
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
-        encoder.clear_buffer(&self.counts, 0, None);
         {
             let mut pass = encoder.begin_compute_pass(&gpu::ComputePassDescriptor {
                 label: Some("peaking"),
@@ -267,8 +241,6 @@ impl Peaking {
                 pass.set_pipeline(pipeline);
                 pass.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
             }
-            pass.set_pipeline(&self.pick);
-            pass.dispatch_workgroups(planes.len() as u32, 1, 1);
         }
         let shown = target.create_view(&Default::default());
         let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
@@ -322,14 +294,6 @@ impl Peaking {
                     binding: 3,
                     resource: b.as_entire_binding(),
                 },
-                gpu::BindGroupEntry {
-                    binding: 4,
-                    resource: self.counts.as_entire_binding(),
-                },
-                gpu::BindGroupEntry {
-                    binding: 5,
-                    resource: self.threshold.as_entire_binding(),
-                },
             ],
         });
         let paint = device.create_bind_group(&gpu::BindGroupDescriptor {
@@ -343,10 +307,6 @@ impl Peaking {
                 gpu::BindGroupEntry {
                     binding: 2,
                     resource: a.as_entire_binding(),
-                },
-                gpu::BindGroupEntry {
-                    binding: 5,
-                    resource: self.threshold.as_entire_binding(),
                 },
             ],
         });

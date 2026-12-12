@@ -6,27 +6,40 @@
 //! Laplacian of the log luminance, smoothed. It is taken on the
 //! viewport's own pixels, at the view's scale, so a picture at Fit,
 //! which the downsampling hides a missed focus in, paints less than
-//! the same picture at 1:1, as it looks.
+//! the same picture at 1:1, as it looks. The log luminance is first
+//! smoothed by a binomial of three taps a side ([`smooth`]): a frame's
+//! grain is loudest at the finest scale, where an edge in focus is
+//! not, so the smoothing takes about 5.6 octaves off the energy of
+//! grain independent at each pixel and 1.5 to 3 off an edge in focus.
+//! Without it an eight-bit code of grain reached a sharp edge's energy.
 //!
-//! The threshold is the frame's own, never a fixed number, since the
-//! Laplacian grows with the ISO and the sharpening: a pixel paints
-//! when its energy is within [`BELOW`] of the map's [`QUANTILE`] over
-//! the picture. A frame sharp in one place has its top there and
-//! little near it; a frame sharp everywhere has most of itself near
-//! its top. Both are counted in bins of the log of the energy, so
-//! the GPU's comparison is the CPU's, bin for bin.
+//! A pixel paints when its energy reaches a fixed level ([`FLOOR`]),
+//! never one taken from the view: what paints at a picture pixel is
+//! the picture's there and the zoom's, wherever the view is panned
+//! and whatever else it shows. The measure is the Laplacian of the
+//! log, so the level is a statement about stops across an edge, the
+//! same at any exposure. Both sides compare bins of the log of the
+//! energy, so the GPU's comparison is the CPU's, bin for bin.
 //!
-//! Under that relative threshold lies an absolute floor ([`FLOOR`]),
-//! so a frame whose sharpest detail is soft, a missed focus, paints
-//! little or nothing rather than its least soft part. It sits below
-//! the relative threshold of every frame with real focus measured, so
-//! there the relative rule governs as before. It is a level of the
-//! measure per display pixel while the view shows a frame pixel on one
-//! display pixel or fewer, where a sharp frame's detail is a display
-//! pixel wide whatever the zoom; past 1:1 each frame pixel is spread
-//! over `zoom` display pixels, which softens every edge alike, so the
-//! floor falls by [`FLOOR_FALL`] octaves an octave of zoom, down to
-//! the level of the display's own eight-bit steps ([`floor_bin`]).
+//! A level relative to the picture's own top (3 octaves under the
+//! 99.5th percentile, §542) was measured again on developed frames, the
+//! top taken over the whole picture so a pan could not move it. Under
+//! a floor high enough to keep a missed focus bare it changed next to
+//! nothing: a top 3 octaves over the floor is a frame sharp throughout,
+//! which paints much of itself either way, and a frame of high ISO has
+//! its grain at its top, so the top caps nothing. It can only raise
+//! the threshold, never lower it for a frame of low contrast, so it is
+//! not kept.
+//!
+//! The level is per display pixel while the view shows a frame pixel
+//! on one display pixel or fewer, where a sharp frame's detail is a
+//! display pixel wide whatever the zoom; past 1:1 each frame pixel is
+//! spread over `zoom` display pixels by the bilinear, which softens
+//! every edge alike, so the level falls by [`FLOOR_FALL`] octaves an
+//! octave of zoom, down to the level of the display's own eight-bit
+//! steps; as blocks (Actual pixels) the edges between frame pixels
+//! stay hard, and the level falls by [`BLOCKS_FALL`] at twice and no
+//! further ([`floor_bin`]).
 
 use greycard_core::sharpness;
 
@@ -40,39 +53,40 @@ pub const BINS: usize = 768;
 pub const LOW: f32 = -32.0;
 pub const STEPS: f32 = 16.0;
 
-/// The share of the picture's pixels at or under the reference level.
-pub const QUANTILE: f32 = 0.995;
+/// The level a pixel must reach to paint, log2 energy of the map, at a
+/// view of 1:1 or less. Tuned on developed frames of eight bodies, ISO
+/// 80 to 6400, shown at 1:1 in a 2560 by 1440 window about their
+/// sharpest part, and on copies of four of them defocused by a disc of
+/// 3 to 6 pixels with their grain put back: the mildest of those, a
+/// disc of 3 on a 45 MP landscape, reaches -4.0 at its 99.9th
+/// percentile, and paints 0.12% here (3.2% at -5.5); a disc of 4 to 6
+/// paints under 0.03%. Frames in focus reach -0.1 to -3.1 there, but for a
+/// night frame at f/1.2 (-4.0), and paint 0.6% (a soft-lit portrait at
+/// f/1.2, its eyes and hair) to 49% (a landscape at f/10). At Fit a
+/// disc of a few pixels shrinks to about one and still paints, as it
+/// looks there; 1:1 is where a missed focus is judged.
+pub const FLOOR: f32 = -4.0;
 
-/// How far under the reference level a pixel still paints, in
-/// octaves of energy.
-pub const BELOW: f32 = 3.0;
+/// How many octaves the level falls an octave of zoom past 1:1, by the
+/// bilinear: it spreads a frame pixel over `zoom` display pixels, and
+/// the top of the measure falls with it, by 2.4 octaves at 2x and 2.3
+/// an octave to 4x at the median of the frames above (2.0 to 2.7 in
+/// focus, 3.0 on the defocused copies, 1.0 to 1.8 on ISO 3200's grain).
+/// Under the fall of a missed focus, so one never paints past 1:1 that
+/// did not at it.
+pub const FLOOR_FALL: f32 = 2.5;
 
-/// The floor under the relative threshold: the log2 energy of the map
-/// a pixel must reach to paint at any frame, at a view of 1:1 or less.
-/// Picked from developed frames of seven bodies, at 1:1 and at a 2560
-/// px Fit: the relative threshold of every frame with real focus was
-/// -4.9 or over (a night frame, mostly black sky, -8.4, which the floor
-/// keeps to its moon and lights), the top of the same frames blurred by
-/// a Gaussian of 2 px at full size -6.0 or under at 1:1 (4 px: -8.9;
-/// at Fit, where 4 px is about one, a missed focus of 8 px reaches
-/// -6.3). The grain of a developed ISO 1000 frame's dark sky is under
-/// it (-7.6 at its 90th percentile), but grain independent at each
-/// pixel is not: one eight-bit code of it reaches -5.4, two -3.5, so a
-/// very noisy frame's grain still paints by the relative rule.
-pub const FLOOR: f32 = -6.0;
+/// How many octaves the level falls at twice as blocks, and from there
+/// on: a block's edge is a step a display pixel wide at any zoom, so
+/// the measure falls by 1.5 octaves at 2x (the binomial still spans
+/// two pixels of a block) and by 0.1 more to 4x, at the median.
+pub const BLOCKS_FALL: f32 = 1.25;
 
-/// How many octaves of energy the floor falls an octave of zoom past
-/// 1:1: the bilinear spreads a frame pixel over `zoom` display pixels,
-/// and the Laplacian of detail smooth at the frame's scale falls with
-/// the square of that, its energy with the fourth power (3.8 to 4.1
-/// octaves measured on the same frames at 2x).
-pub const FLOOR_FALL: f32 = 4.0;
-
-/// The lowest the floor falls, log2 energy: the level the target's own
-/// eight-bit steps reach on a smooth gradient (-9.8 to -10.5 at the
-/// 99.5th percentile on the frames blurred), under which nothing can be
-/// told from the display's rounding. Reached past 1.8x.
-pub const FLOOR_LOWEST: f32 = -9.5;
+/// The lowest the level falls, log2 energy: over the level the target's
+/// own eight-bit steps reach on a steep smooth gradient (-11.3 at the
+/// 99.5th percentile), under which nothing can be told from the
+/// display's rounding.
+pub const FLOOR_LOWEST: f32 = -10.5;
 
 /// A little light added under the log, in stops: black is then a level
 /// and not minus infinity, and the shadows, where a step of eight bits
@@ -110,39 +124,47 @@ pub fn bin(energy: f32) -> u32 {
     b.clamp(0.0, (BINS - 1) as f32) as u32
 }
 
-/// The floor's bin for a view at `zoom` target pixels a frame pixel
-/// ([`FLOOR`], [`FLOOR_FALL`], [`FLOOR_LOWEST`]).
-pub fn floor_bin(zoom: f32) -> u32 {
+/// The first bin that paints, for a view at `zoom` display pixels a
+/// texel, as `blocks` past 1:1 or by the bilinear ([`FLOOR`],
+/// [`FLOOR_FALL`], [`BLOCKS_FALL`], [`FLOOR_LOWEST`]); never the first,
+/// so a flat picture paints nothing.
+pub fn floor_bin(zoom: f32, blocks: bool) -> u32 {
     let past = if zoom.is_finite() && zoom > 1.0 {
         zoom.log2()
     } else {
         0.0
     };
-    let level = (FLOOR - FLOOR_FALL * past).max(FLOOR_LOWEST);
+    let fall = if blocks {
+        BLOCKS_FALL * past.min(1.0)
+    } else {
+        FLOOR_FALL * past
+    };
+    let level = (FLOOR - fall).max(FLOOR_LOWEST);
     ((level - LOW) * STEPS)
         .floor()
         .clamp(1.0, (BINS - 1) as f32) as u32
 }
 
-/// The first bin that paints, from the picture's counts: the bin
-/// [`QUANTILE`] of them reach, less [`BELOW`] octaves, never under
-/// `floor` ([`floor_bin`]), and never the first (a flat picture paints
-/// nothing).
-pub fn threshold(counts: &[u32], floor: u32) -> u32 {
-    let total: u64 = counts.iter().map(|&c| c as u64).sum();
-    // Less a thousandth, so the f32 quantile's rounding up cannot ask
-    // for one count more than the share.
-    let want = (total as f64 * QUANTILE as f64 - 1e-3).ceil() as u64;
-    let mut seen = 0u64;
-    let mut at = counts.len() as u32 - 1;
-    for (k, &c) in counts.iter().enumerate() {
-        seen += c as u64;
-        if seen >= want.max(1) {
-            at = k as u32;
-            break;
+/// A plane `w` by `h` smoothed by the binomial 1 2 1 along its rows
+/// and then its columns, the taps clamped at its edges, in the
+/// shader's order of arithmetic.
+pub fn smooth(plane: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let tap = |a: f32, b: f32, c: f32| (a + 2.0 * b + c) * 0.25;
+    let mut rows = vec![0.0f32; w * h];
+    for y in 0..h {
+        let row = &plane[y * w..][..w];
+        for x in 0..w {
+            rows[y * w + x] = tap(row[x.saturating_sub(1)], row[x], row[(x + 1).min(w - 1)]);
         }
     }
-    at.saturating_sub((BELOW * STEPS) as u32).max(1).max(floor)
+    let mut out = vec![0.0f32; w * h];
+    for y in 0..h {
+        let (up, down) = (y.saturating_sub(1), (y + 1).min(h - 1));
+        for x in 0..w {
+            out[y * w + x] = tap(rows[up * w + x], rows[y * w + x], rows[down * w + x]);
+        }
+    }
+    out
 }
 
 /// The sharpness map of a `width` wide target inside each of `rects`,
@@ -166,7 +188,7 @@ pub fn map(rgba: &[[u8; 4]], width: u32, height: u32, rects: &[Rect]) -> Vec<f32
                     .map(|&p| log_luminance(p)),
             );
         }
-        let m = sharpness::of_plane(&plane, rw, rh, RADIUS);
+        let m = sharpness::of_plane(&smooth(&plane, rw, rh), rw, rh, RADIUS);
         for (y, row) in m.chunks(rw).enumerate() {
             out[(y0 + y) * w + x0..(y0 + y) * w + x1].copy_from_slice(row);
         }
@@ -181,11 +203,11 @@ fn rect_of(rects: &[Rect], x: u32, y: u32) -> Option<usize> {
         .position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
 }
 
-/// Which pixels of the target peaking paints: true where the map is
-/// at or over its rectangle's threshold. Each rectangle (a compare
-/// tile) has its own, so a noisy frame cannot set its neighbor's, and
-/// its own zoom, target pixels a frame pixel, in `zooms` (the floor's,
-/// [`floor_bin`]; 1 for one not given).
+/// Which pixels of the target peaking paints: true where the map
+/// reaches its rectangle's level. Each rectangle (a compare tile) is a
+/// plane of its own with its own zoom, display pixels a texel, in
+/// `zooms` (the level's, [`floor_bin`]; 1 for one not given), drawn
+/// by the bilinear.
 pub fn reference(
     rgba: &[[u8; 4]],
     width: u32,
@@ -193,14 +215,29 @@ pub fn reference(
     rects: &[Rect],
     zooms: &[f32],
 ) -> Vec<bool> {
+    let shown: Vec<(f32, bool)> = zooms.iter().map(|&z| (z, false)).collect();
+    reference_shown(rgba, width, height, rects, &shown)
+}
+
+/// [`reference`] with each rectangle's zoom and whether it is drawn as
+/// blocks (Actual pixels past 1:1).
+pub fn reference_shown(
+    rgba: &[[u8; 4]],
+    width: u32,
+    height: u32,
+    rects: &[Rect],
+    shown: &[(f32, bool)],
+) -> Vec<bool> {
     let floors: Vec<u32> = (0..rects.len())
-        .map(|k| floor_bin(zooms.get(k).copied().unwrap_or(1.0)))
+        .map(|k| {
+            let (zoom, blocks) = shown.get(k).copied().unwrap_or((1.0, false));
+            floor_bin(zoom, blocks)
+        })
         .collect();
     marks(rgba, width, height, rects, &floors)
 }
 
-/// [`reference`] with each rectangle's floor given as a bin: 1 for the
-/// relative rule alone.
+/// [`reference`] with each rectangle's level given as a bin.
 pub(crate) fn marks(
     rgba: &[[u8; 4]],
     width: u32,
@@ -210,21 +247,11 @@ pub(crate) fn marks(
 ) -> Vec<bool> {
     let m = map(rgba, width, height, rects);
     let w = width as usize;
-    let at = |i: usize| rect_of(rects, (i % w) as u32, (i / w) as u32);
-    let mut counts = vec![vec![0u32; BINS]; rects.len()];
-    for (i, &e) in m.iter().enumerate() {
-        if let Some(k) = at(i) {
-            counts[k][bin(e) as usize] += 1;
-        }
-    }
-    let from: Vec<u32> = counts
-        .iter()
-        .zip(floors)
-        .map(|(c, &f)| threshold(c, f))
-        .collect();
     m.iter()
         .enumerate()
-        .map(|(i, &e)| at(i).is_some_and(|k| bin(e) >= from[k]))
+        .map(|(i, &e)| {
+            rect_of(rects, (i % w) as u32, (i / w) as u32).is_some_and(|k| bin(e) >= floors[k])
+        })
         .collect()
 }
 
@@ -288,35 +315,36 @@ mod tests {
         assert!(marks.iter().any(|&m| m));
     }
 
-    /// Two tiles, one the checker and one a soft ramp: each paints by
-    /// its own top, so the soft one still paints its strongest part,
-    /// which one count over both would leave bare.
+    /// Two tiles of one soft wave, one at 1:1 and one magnified twice:
+    /// each takes its own zoom's level, so the magnified one paints the
+    /// wave, which at 1:1 is under the level.
     #[test]
-    fn each_rectangle_has_its_own_threshold() {
+    fn each_rectangle_has_its_own_level() {
         let (w, h) = (96u32, 64u32);
         let px: Vec<[u8; 4]> = (0..w * h)
             .map(|i| {
-                let (x, y) = (i % w, i / w);
-                let v = if x < w / 2 {
-                    if (x / 2 + y / 2) % 2 == 0 { 60 } else { 190 }
-                } else {
-                    // A wave: detail, far softer than the checker, clear of the
-                    // floor.
-                    (125.0 + 25.0 * ((x as f32) * 0.7).sin()) as u8
-                };
+                let x = (i % w) as f32;
+                let v = (125.0 + WAVE * (x * 0.7).sin()) as u8;
                 [v, v, v, 255]
             })
             .collect();
-        let soft = |rects: &[Rect]| {
-            let marks = reference(&px, w, h, rects, &[]);
-            (0..h)
-                .flat_map(|y| (w / 2 + 4..w).map(move |x| (y * w + x) as usize))
-                .filter(|&i| marks[i])
-                .count()
+        let soft = |zooms: &[f32]| {
+            let marks = reference(&px, w, h, &[[0, 0, w / 2, h], [w / 2, 0, w, h]], zooms);
+            [(4, w / 2 - 4), (w / 2 + 4, w - 4)].map(|(x0, x1)| {
+                (0..h)
+                    .flat_map(|y| (x0..x1).map(move |x| (y * w + x) as usize))
+                    .filter(|&i| marks[i])
+                    .count()
+            })
         };
-        assert!(soft(&[[0, 0, w / 2, h], [w / 2, 0, w, h]]) > 0);
-        assert_eq!(soft(&[[0, 0, w, h]]), 0, "one count over both");
+        let [one, two] = soft(&[1.0, 2.0]);
+        assert_eq!(one, 0, "the tile at 1:1");
+        assert!(two > 0, "the tile at 2x");
     }
+
+    /// The soft wave's spread in eight-bit codes: under the level at
+    /// 1:1, over it at 2x.
+    const WAVE: f32 = 24.0;
 
     /// A random texture of strong contrast, linear light, `w` by `h`,
     /// smoothed by a Gaussian of `sigma` pixels: a lens's sharpest at
@@ -350,10 +378,10 @@ mod tests {
         n as f64 / ((x1 - x0) * h) as f64
     }
 
-    /// A frame with real focus paints as the relative rule alone has
-    /// it: the floor sits under its threshold.
+    /// A frame with real focus paints its focus, and not its missed
+    /// focus beside it.
     #[test]
-    fn a_sharp_frame_paints_as_the_relative_rule_has_it() {
+    fn a_sharp_frame_paints_its_focus_and_not_its_missed_focus() {
         let (w, h) = (192usize, 128usize);
         // The texture's left half sharp, its right half a missed focus.
         let sharp = texture(w, h, 0.7, 7);
@@ -364,13 +392,13 @@ mod tests {
         let px = grey(&plane);
         let rect = [[0, 0, w as u32, h as u32]];
         let floored = reference(&px, w as u32, h as u32, &rect, &[1.0]);
-        let relative = marks(&px, w as u32, h as u32, &rect, &[1]);
-        assert_eq!(floored, relative);
         assert!(share(&floored, w, 4, w / 2 - 4) > 0.2);
+        assert_eq!(share(&floored, w, w / 2 + 6, w), 0.0);
     }
 
-    /// The same texture, every part of it a missed focus: the relative
-    /// rule alone paints its least soft parts, the floor nothing.
+    /// The same texture, every part of it a missed focus: its least
+    /// soft parts have a measure (any level above nothing paints them),
+    /// and the floor paints nothing.
     #[test]
     fn a_frame_with_nothing_in_focus_is_not_painted() {
         let (w, h) = (192u32, 128u32);
@@ -378,7 +406,7 @@ mod tests {
             let px = grey(&texture(w as usize, h as usize, sigma, 11));
             let rect = [[0, 0, w, h]];
             let relative = marks(&px, w, h, &rect, &[1]);
-            assert!(relative.iter().any(|&m| m), "sigma {sigma}: today's paint");
+            assert!(relative.iter().any(|&m| m), "sigma {sigma}: no measure");
             let floored = reference(&px, w, h, &rect, &[1.0]);
             assert!(!floored.iter().any(|&m| m), "sigma {sigma}: painted");
         }
@@ -388,8 +416,8 @@ mod tests {
     /// mid-grey and dark: nothing paints. The grain is smoothed by a
     /// Gaussian of under a pixel first, as the demosaic correlates a
     /// developed frame's neighbors: grain independent at every pixel
-    /// measures far louder than a developed frame's, and one code of it
-    /// already reaches the floor (`measure_a_folder`).
+    /// measures far louder than a developed frame's
+    /// ([`a_blurred_frame_under_grain_is_not_painted`] takes it too).
     #[test]
     fn flat_noise_is_not_painted() {
         let (w, h) = (256usize, 256usize);
@@ -420,7 +448,7 @@ mod tests {
                 marks(&px, w as u32, h as u32, &rect, &[1])
                     .iter()
                     .any(|&m| m),
-                "{level}: today's paint"
+                "{level}: no measure"
             );
             let floored = reference(&px, w as u32, h as u32, &rect, &[1.0]);
             assert!(
@@ -431,19 +459,233 @@ mod tests {
         }
     }
 
-    /// The log2 energy at a picture's [`QUANTILE`].
+    /// A developed frame's grain at three ISOs, as eight-bit codes of
+    /// spread and the sigma of the Gaussian that correlates neighbors
+    /// (the demosaic's and the noise reduction's): ISO 250 about a code,
+    /// nearly independent at each pixel; ISO 800 two; ISO 3200 four,
+    /// smoothed more by the develop's noise reduction.
+    const GRAINS: [(&str, f32, f32); 3] = [
+        ("ISO 250", 1.0, 0.5),
+        ("ISO 800", 2.0, 0.6),
+        ("ISO 3200", 4.0, 0.8),
+    ];
+
+    /// A linear plane shown in eight bits with a grain of `codes`
+    /// spread, correlated by a Gaussian of `sigma`, added to the
+    /// encoded values as a developed frame's grain is.
+    fn grained(
+        plane: &[f32],
+        w: usize,
+        h: usize,
+        codes: f32,
+        sigma: f32,
+        seed: u64,
+    ) -> Vec<[u8; 4]> {
+        let mut s = seed.max(1);
+        let mut u = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let white: Vec<f32> = (0..w * h)
+            .map(|_| {
+                let (a, b) = (u().max(1e-12), u());
+                ((-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()) as f32
+            })
+            .collect();
+        let field = gaussian(&white, w, h, sigma);
+        // Back to a spread of one, so `codes` is the grain's spread
+        // whatever its smoothing.
+        let spread = (field.iter().map(|v| v * v).sum::<f32>() / field.len() as f32).sqrt();
+        grey(plane)
+            .iter()
+            .zip(&field)
+            .map(|(p, n)| {
+                let v = (p[0] as f32 + codes * n / spread).round().clamp(0.0, 255.0) as u8;
+                [v, v, v, 255]
+            })
+            .collect()
+    }
+
+    /// The zooms a frame is shown at past its 1:1 as well: 1:1, then
+    /// twice and four times, by the bilinear and as blocks (Actual
+    /// pixels).
+    const SHOWN: [(f32, bool); 5] = [
+        (1.0, false),
+        (2.0, false),
+        (2.0, true),
+        (4.0, false),
+        (4.0, true),
+    ];
+
+    /// Eight-bit pixels `w` by `h` shown `z` times, a whole zoom, as the
+    /// view draws past 1:1: the bilinear between the pixels' centers in
+    /// linear light, or each pixel a block.
+    fn magnified(px: &[[u8; 4]], w: usize, h: usize, z: usize, blocks: bool) -> Vec<[u8; 4]> {
+        if z == 1 {
+            return px.to_vec();
+        }
+        let lin = linear_planes(px);
+        let (vw, vh) = (w * z, h * z);
+        let planes: [Vec<f32>; 3] = std::array::from_fn(|c| {
+            (0..vw * vh)
+                .map(|i| {
+                    let (x, y) = (i % vw, i / vw);
+                    if blocks {
+                        return lin[c][(y / z) * w + x / z];
+                    }
+                    let fx = ((x as f32 + 0.5) / z as f32 - 0.5).max(0.0);
+                    let fy = ((y as f32 + 0.5) / z as f32 - 0.5).max(0.0);
+                    let (ix, iy) = (fx as usize, fy as usize);
+                    let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+                    let at = |dx: usize, dy: usize| {
+                        lin[c][(iy + dy).min(h - 1) * w + (ix + dx).min(w - 1)]
+                    };
+                    (at(0, 0) * (1.0 - tx) + at(1, 0) * tx) * (1.0 - ty)
+                        + (at(0, 1) * (1.0 - tx) + at(1, 1) * tx) * ty
+                })
+                .collect()
+        });
+        encoded(&planes)
+    }
+
+    /// The paint of a frame `w` by `h` shown at `zoom` (a whole one),
+    /// as blocks or not, as the window paints it; and the view's width.
+    fn painted_at(
+        px: &[[u8; 4]],
+        w: usize,
+        h: usize,
+        zoom: f32,
+        blocks: bool,
+    ) -> (Vec<bool>, usize) {
+        let z = zoom as usize;
+        let big = magnified(px, w, h, z, blocks);
+        let (vw, vh) = ((w * z) as u32, (h * z) as u32);
+        let m = reference_shown(&big, vw, vh, &[[0, 0, vw, vh]], &[(zoom, blocks)]);
+        (m, w * z)
+    }
+
+    /// A frame blurred throughout, a missed focus of 2 to 4 pixels,
+    /// under the grain of ISO 250 to 3200, shown at 1:1 with every
+    /// display pixel a frame pixel and magnified past it, by the
+    /// bilinear and as blocks: nothing paints. The grain's Laplacian is
+    /// loudest at 1:1 (the view half a pixel off it reads each pixel as
+    /// the mean of four and hides most of it), and an eight-bit code
+    /// of grain independent at each pixel reaches the Laplacian's
+    /// energy of a sharp edge's foot (issue 513); as blocks, past 1:1,
+    /// each grain is a block's edge, which the smoothing no longer
+    /// averages with its neighbors'.
+    #[test]
+    fn a_blurred_frame_under_grain_is_not_painted() {
+        let (w, h) = (96usize, 64usize);
+        for sigma in [2.0f32, 3.0, 4.0] {
+            let plane = texture(w, h, sigma, 13);
+            for (k, &(iso, codes, smooth)) in GRAINS.iter().enumerate() {
+                let px = grained(&plane, w, h, codes, smooth, 21 + k as u64);
+                for (zoom, blocks) in SHOWN {
+                    let (m, vw) = painted_at(&px, w, h, zoom, blocks);
+                    let painted = share(&m, vw, 0, vw);
+                    assert!(
+                        painted <= 1e-3,
+                        "blur {sigma}, {iso}, {zoom}x{}: {:.2}% painted",
+                        if blocks { " blocks" } else { "" },
+                        painted * 100.0
+                    );
+                }
+            }
+        }
+    }
+
+    /// A sharp region beside a blurred one, both under each ISO's
+    /// grain, at 1:1 and magnified past it, by the bilinear and as
+    /// blocks: the sharp one paints and the blurred one does not.
+    #[test]
+    fn a_sharp_region_paints_beside_a_blurred_one_under_grain() {
+        let (w, h) = (96usize, 64usize);
+        let sharp = texture(w, h, 0.7, 17);
+        let soft = texture(w, h, 3.0, 17);
+        let plane: Vec<f32> = (0..w * h)
+            .map(|i| if i % w < w / 2 { sharp[i] } else { soft[i] })
+            .collect();
+        for (k, &(iso, codes, smooth)) in GRAINS.iter().enumerate() {
+            let px = grained(&plane, w, h, codes, smooth, 31 + k as u64);
+            for (zoom, blocks) in SHOWN {
+                let (m, vw) = painted_at(&px, w, h, zoom, blocks);
+                let z = zoom as usize;
+                let edge = 4 * z;
+                let (left, right) = (
+                    share(&m, vw, edge, vw / 2 - edge),
+                    share(&m, vw, vw / 2 + 6 * z, vw),
+                );
+                let at = format!("{iso}, {zoom}x{}", if blocks { " blocks" } else { "" });
+                // As blocks the paint keeps to the blocks' edges, their
+                // insides flat: at 4x a share of a few percent.
+                let least = if blocks { 0.02 } else { 0.2 };
+                assert!(left > least, "{at}: the sharp half {:.1}%", left * 100.0);
+                assert!(
+                    right <= 1e-3,
+                    "{at}: the blurred half {:.2}%",
+                    right * 100.0
+                );
+            }
+        }
+    }
+
+    /// What paints at a pixel is the picture's there and not the rest
+    /// of the view's: two views of one scene, one with a sharp patch in
+    /// it and one without, paint their overlap alike, but for the
+    /// smoothing's reach of each view's edge.
+    #[test]
+    fn the_paint_at_a_pixel_does_not_depend_on_the_rest_of_the_view() {
+        let (w, h) = (240usize, 128usize);
+        // A sharp patch on the left, a detail a little soft in the
+        // middle, a missed focus on the right, all under ISO 800's
+        // grain.
+        let sharp = texture(w, h, 0.6, 3);
+        let middling = texture(w, h, 0.9, 4);
+        let soft = texture(w, h, 3.0, 5);
+        let plane: Vec<f32> = (0..w * h)
+            .map(|i| match i % w {
+                x if x < w / 3 => sharp[i],
+                x if x < 2 * w / 3 => middling[i],
+                _ => soft[i],
+            })
+            .collect();
+        let (_, codes, smooth) = GRAINS[1];
+        let px = grained(&plane, w, h, codes, smooth, 41);
+        let (wu, hu) = (w as u32, h as u32);
+        let all = reference(&px, wu, hu, &[[0, 0, wu, hu]], &[1.0]);
+        // The view panned right of the sharp patch.
+        let x0 = w as u32 / 3 + 2;
+        let part = reference(&px, wu, hu, &[[x0, 0, wu, hu]], &[1.0]);
+        let reach = (RADIUS + 2) as u32;
+        let mut differ = 0;
+        let mut painted = 0;
+        for y in reach..hu - reach {
+            for x in x0 + reach..wu - reach {
+                let i = (y * wu + x) as usize;
+                differ += usize::from(all[i] != part[i]);
+                painted += usize::from(part[i]);
+            }
+        }
+        assert!(painted > 0, "the middle paints");
+        assert_eq!(differ, 0, "{differ} pixels of the overlap differ");
+    }
+
+    /// The log2 energy at a picture's 99.5th percentile.
     fn top(px: &[[u8; 4]], w: usize, h: usize) -> f32 {
         let m = map(px, w as u32, h as u32, &[[0, 0, w as u32, h as u32]]);
         let mut logs: Vec<f32> = m.iter().map(|&e| e.max(1e-30).log2()).collect();
         logs.sort_by(f32::total_cmp);
-        logs[((logs.len() - 1) as f64 * QUANTILE as f64) as usize]
+        logs[((logs.len() - 1) as f64 * 0.995) as usize]
     }
 
     /// The grain of [`flat_noise_is_not_painted`]: its spread in
     /// eight-bit codes before the smoothing, and the smoothing's sigma.
-    /// Its map's top, -7.7 at mid-grey and -7.1 at code 50, is about a
-    /// developed ISO 1000 frame's dark sky's (-7.6 at its 90th
-    /// percentile); twice the grain reaches the floor, -6.0 at mid-grey.
+    /// About a developed ISO 1000 frame's dark sky's. Its map's top is
+    /// -7.3 at mid-grey and -6.7 at code 50; twice the grain reaches
+    /// -5.3 at mid-grey, still under the floor.
     const NOISE_CODES: f32 = 3.0;
     const NOISE_SMOOTHING: f32 = 0.8;
 
@@ -499,43 +741,36 @@ mod tests {
     }
 
     /// The floor's bin: [`FLOOR`] to 1:1 and below, falling past it
-    /// to [`FLOOR_LOWEST`].
+    /// to [`FLOOR_LOWEST`] by the bilinear, and as blocks by
+    /// [`BLOCKS_FALL`] at twice and no further.
     #[test]
     fn the_floor_falls_past_1_to_1() {
         let at = |level: f32| ((level - LOW) * STEPS) as u32;
-        assert_eq!(floor_bin(0.25), at(FLOOR));
-        assert_eq!(floor_bin(1.0), at(FLOOR));
+        for blocks in [false, true] {
+            assert_eq!(floor_bin(0.25, blocks), at(FLOOR));
+            assert_eq!(floor_bin(1.0, blocks), at(FLOOR));
+            assert_eq!(floor_bin(f32::NAN, blocks), at(FLOOR));
+        }
         // An octave of energy at 2^(1/4).
-        assert_eq!(floor_bin(2f32.powf(0.25)), at(FLOOR - FLOOR_FALL / 4.0));
-        assert!(floor_bin(1.5) < at(FLOOR) && floor_bin(1.5) > at(FLOOR_LOWEST));
-        assert_eq!(floor_bin(2.0), at(FLOOR_LOWEST));
-        assert_eq!(floor_bin(8.0), at(FLOOR_LOWEST));
-        assert_eq!(floor_bin(f32::NAN), at(FLOOR));
-    }
-
-    #[test]
-    fn the_threshold_follows_the_frames_top() {
-        // With no floor (bin 1), the relative rule alone.
-        let mut counts = vec![0u32; BINS];
-        counts[0] = 500;
-        counts[400] = 495;
-        counts[500] = 5;
-        assert_eq!(threshold(&counts, 1), 400 - (BELOW * STEPS) as u32);
-        // Ten times the energy everywhere, the same picture brighter
-        // in its noise: the threshold moves with it.
-        let mut louder = vec![0u32; BINS];
-        louder[0] = 500;
-        louder[453] = 495;
-        louder[553] = 5;
-        assert_eq!(threshold(&louder, 1) - threshold(&counts, 1), 53);
-        assert_eq!(
-            threshold(&vec![0u32; BINS], 1),
-            BINS as u32 - 1 - (BELOW * STEPS) as u32
-        );
+        let quarter = 2f32.powf(0.25);
+        assert_eq!(floor_bin(quarter, false), at(FLOOR - FLOOR_FALL / 4.0));
+        let b = floor_bin(1.5, false);
+        assert!(b < at(FLOOR) && b > at(FLOOR - FLOOR_FALL));
+        assert_eq!(floor_bin(2.0, false), at(FLOOR - FLOOR_FALL));
+        let lowest = ((FLOOR - FLOOR_LOWEST) / FLOOR_FALL).exp2();
+        assert!(floor_bin(lowest * 0.95, false) > at(FLOOR_LOWEST));
+        assert_eq!(floor_bin(lowest * 1.05, false), at(FLOOR_LOWEST));
+        assert_eq!(floor_bin(16.0, false), at(FLOOR_LOWEST));
+        // As blocks: down by its fall at twice, and held there.
+        assert_eq!(floor_bin(2.0, true), at(FLOOR - BLOCKS_FALL));
+        assert_eq!(floor_bin(4.0, true), at(FLOOR - BLOCKS_FALL));
+        assert_eq!(floor_bin(16.0, true), at(FLOOR - BLOCKS_FALL));
     }
 
     /// Paints the PNGs of `GREYCARD_PEAKING_DIR` into `painted/` under
-    /// it, for tuning [`QUANTILE`] and [`BELOW`] by eye.
+    /// it as the window would show them in a 2560 by 1440 view, for
+    /// tuning [`FLOOR`] by eye: at Fit (`name-fit.png`) and at 1:1
+    /// about the frame's sharpest part (`name-1.png`).
     #[test]
     #[ignore = "a tuning aid over pictures on disk, not a test"]
     fn paint_a_folder() {
@@ -545,35 +780,52 @@ mod tests {
         let dir = std::path::PathBuf::from(dir);
         let out = dir.join("painted");
         std::fs::create_dir_all(&out).unwrap();
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_none_or(|e| e != "png") {
-                continue;
-            }
-            let mut img = image::open(&path).unwrap().to_rgba8();
-            let (w, h) = img.dimensions();
+        let mut paths: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "png"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let img = image::open(&path).unwrap().to_rgba8();
+            let (w, h) = (img.width() as usize, img.height() as usize);
             let px: Vec<[u8; 4]> = img.pixels().map(|p| p.0).collect();
-            let t = std::time::Instant::now();
-            let marks = reference(&px, w, h, &[[1, 1, w - 1, h - 1]], &[]);
-            let spent = t.elapsed();
-            let share = marks.iter().filter(|&&m| m).count() as f64 / marks.len() as f64;
-            println!(
-                "{}: {w}x{h}, {:.1}% painted, {:.0} ms",
-                path.display(),
-                share * 100.0,
-                spent.as_secs_f64() * 1000.0
+            let lin = linear_planes(&px);
+            let whole = map(
+                &px,
+                w as u32,
+                h as u32,
+                &[[1, 1, w as u32 - 1, h as u32 - 1]],
             );
-            for (p, &m) in img.pixels_mut().zip(&marks) {
-                if m {
-                    p.0 = [
-                        PAINT_FOR_TUNING[0],
-                        PAINT_FOR_TUNING[1],
-                        PAINT_FOR_TUNING[2],
-                        255,
-                    ];
+            let middle = middle_of(&whole, w, h);
+            drop(whole);
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let fit = (WINDOW.0 as f32 / w as f32).min(WINDOW.1 as f32 / h as f32);
+            for (label, zoom) in [("fit", fit), ("1", 1.0)] {
+                let (mut shown, (vw, vh), rect) =
+                    view_of(&lin, (w, h), zoom, false, label == "fit", middle, WINDOW);
+                let marks = reference(&shown, vw as u32, vh as u32, &[rect], &[zoom]);
+                let n = marks.iter().filter(|&&m| m).count();
+                let all = ((rect[2] - rect[0]) * (rect[3] - rect[1])) as f64;
+                println!("{name} {label}: {:.2}% painted", n as f64 * 100.0 / all);
+                for (p, &m) in shown.iter_mut().zip(&marks) {
+                    if m {
+                        *p = [
+                            PAINT_FOR_TUNING[0],
+                            PAINT_FOR_TUNING[1],
+                            PAINT_FOR_TUNING[2],
+                            255,
+                        ];
+                    }
                 }
+                let mut out_img = image::RgbaImage::new(vw as u32, vh as u32);
+                for (q, p) in out_img.pixels_mut().zip(&shown) {
+                    q.0 = *p;
+                }
+                out_img
+                    .save(out.join(format!("{name}-{label}.png")))
+                    .unwrap();
             }
-            img.save(out.join(path.file_name().unwrap())).unwrap();
         }
     }
 
@@ -635,24 +887,6 @@ mod tests {
         out
     }
 
-    /// A box downscale by a whole factor, in linear light.
-    fn shrink(plane: &[f32], w: usize, h: usize, f: usize) -> Vec<f32> {
-        let (sw, sh) = (w / f, h / f);
-        let mut out = vec![0.0f32; sw * sh];
-        for y in 0..sh {
-            for x in 0..sw {
-                let mut s = 0.0;
-                for dy in 0..f {
-                    for dx in 0..f {
-                        s += plane[(y * f + dy) * w + x * f + dx];
-                    }
-                }
-                out[y * sw + x] = s / (f * f) as f32;
-            }
-        }
-        out
-    }
-
     /// The log2 energy at the quantiles of a picture's map, and the
     /// share of it at or over `floors` (log2 energies), over the whole
     /// picture.
@@ -679,81 +913,446 @@ mod tests {
         )
     }
 
-    /// Prints the distribution of the map of the PNGs of
-    /// `GREYCARD_PEAKING_DIR`, at their own size and shrunk to a
-    /// window's Fit, sharp and blurred by a Gaussian at their own size,
-    /// and of a flat grey under noise: what [`FLOOR`] was picked from.
+    /// Writes a defocused copy of PNGs of `GREYCARD_PEAKING_DIR`, as
+    /// `GREYCARD_PEAKING_DEFOCUS` names them (`stem:radius,...`), beside
+    /// them as `stem-disc<radius>.png`: a disc blur of that radius in
+    /// linear light, a missed focus, with the frame's grain put back at
+    /// the spread its flattest blocks show, so the copy is a missed
+    /// focus shot at the same ISO and not a grainless one.
+    #[test]
+    #[ignore = "a tuning aid over pictures on disk, not a test"]
+    fn defocus_a_folder() {
+        use rayon::prelude::*;
+        let (Some(dir), Some(list)) = (
+            std::env::var_os("GREYCARD_PEAKING_DIR"),
+            std::env::var("GREYCARD_PEAKING_DEFOCUS").ok(),
+        ) else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        // The spread of a luma's residual from its 3 by 3 mean, in
+        // codes, over the flattest hundredth of its mid-tone blocks.
+        let grain_of = |luma: &[f32], w: usize, h: usize| {
+            let b = 16;
+            let mut spreads: Vec<f32> = (1..h / b - 1)
+                .flat_map(|by| (1..w / b - 1).map(move |bx| (bx, by)))
+                .filter_map(|(bx, by)| {
+                    let (mut s, mut s2, mut mean) = (0.0f64, 0.0f64, 0.0f64);
+                    for y in by * b..(by + 1) * b {
+                        for x in bx * b..(bx + 1) * b {
+                            let mut m = 0.0;
+                            for dy in 0..3 {
+                                for dx in 0..3 {
+                                    m += luma[(y + dy - 1) * w + x + dx - 1];
+                                }
+                            }
+                            let r = (luma[y * w + x] - m / 9.0) as f64;
+                            s += r;
+                            s2 += r * r;
+                            mean += luma[y * w + x] as f64;
+                        }
+                    }
+                    let n = (b * b) as f64;
+                    let mean = mean / n;
+                    (30.0..220.0)
+                        .contains(&mean)
+                        .then(|| ((s2 / n - (s / n).powi(2)).max(0.0)).sqrt() as f32)
+                })
+                .collect();
+            spreads.sort_by(f32::total_cmp);
+            spreads[spreads.len() / 100]
+        };
+        let luma_of = |px: &[[u8; 4]]| -> Vec<f32> {
+            px.iter()
+                .map(|p| 0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32)
+                .collect()
+        };
+        for item in list.split(',') {
+            let (stem, r) = item.split_once(':').expect("stem:radius");
+            // A stem names a file in the folder, never a path out of it:
+            // the copy is written beside the input.
+            assert!(
+                !stem.is_empty()
+                    && !stem.contains(['/', '\\', std::path::MAIN_SEPARATOR])
+                    && !stem.contains(".."),
+                "{stem:?} is not a file's stem"
+            );
+            let r: usize = r.parse().unwrap();
+            let img = image::open(dir.join(format!("{stem}.png")))
+                .unwrap()
+                .to_rgba8();
+            let (w, h) = (img.width() as usize, img.height() as usize);
+            let px: Vec<[u8; 4]> = img.pixels().map(|p| p.0).collect();
+            let want = grain_of(&luma_of(&px), w, h);
+            let lin = linear_planes(&px);
+            // The disc: each row of it a run of a row's running sums.
+            let half: Vec<usize> = (0..=r)
+                .map(|dy| (((r * r - dy * dy) as f32).sqrt()) as usize)
+                .collect();
+            let disc = |plane: &[f32]| -> Vec<f32> {
+                let sums: Vec<Vec<f64>> = plane
+                    .par_chunks(w)
+                    .map(|row| {
+                        let mut s = vec![0.0f64; w + 1];
+                        for (x, &v) in row.iter().enumerate() {
+                            s[x + 1] = s[x] + v as f64;
+                        }
+                        s
+                    })
+                    .collect();
+                let mut out = vec![0.0f32; w * h];
+                out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+                    for (x, o) in row.iter_mut().enumerate() {
+                        let (mut s, mut n) = (0.0f64, 0usize);
+                        for dy in -(r as i64)..=r as i64 {
+                            let yy = y as i64 + dy;
+                            if yy < 0 || yy >= h as i64 {
+                                continue;
+                            }
+                            let k = half[dy.unsigned_abs() as usize];
+                            let (lo, hi) = (x.saturating_sub(k), (x + k).min(w - 1));
+                            s += sums[yy as usize][hi + 1] - sums[yy as usize][lo];
+                            n += hi + 1 - lo;
+                        }
+                        *o = (s / n as f64) as f32;
+                    }
+                });
+                out
+            };
+            let soft: [Vec<f32>; 3] = std::array::from_fn(|c| disc(&lin[c]));
+            let mut out = encoded(&soft);
+            // The grain: a field correlated as a demosaic leaves it,
+            // scaled so its residual is the frame's.
+            let mut s = 0x9e37_79b9_u64 ^ r as u64;
+            let mut u = move || {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                (s >> 11) as f64 / (1u64 << 53) as f64
+            };
+            let white: Vec<f32> = (0..w * h)
+                .map(|_| {
+                    let (a, b) = (u().max(1e-12), u());
+                    ((-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()) as f32
+                })
+                .collect();
+            let field = gaussian(&white, w, h, 0.6);
+            let field_px: Vec<[u8; 4]> = field
+                .iter()
+                .map(|v| {
+                    let c = (128.0 + 20.0 * v).round().clamp(0.0, 255.0) as u8;
+                    [c, c, c, 255]
+                })
+                .collect();
+            let gain = want / grain_of(&luma_of(&field_px), w, h) * 20.0;
+            for (p, n) in out.iter_mut().zip(&field) {
+                for v in &mut p[..3] {
+                    *v = (*v as f32 + gain * n).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            println!("{stem}: disc {r}, grain residual {want:.2} codes, field gain {gain:.2}");
+            let mut img = image::RgbaImage::new(w as u32, h as u32);
+            for (q, p) in img.pixels_mut().zip(&out) {
+                q.0 = *p;
+            }
+            img.save(dir.join(format!("{stem}-disc{r}.png"))).unwrap();
+        }
+    }
+
+    /// The window a view is measured in, display pixels.
+    const WINDOW: (usize, usize) = (2560, 1440);
+
+    /// A view of a frame (linear planes, `w` by `h`) as the window
+    /// draws it: `zoom` target pixels a frame pixel, the frame's origin
+    /// on a whole target pixel `origin`, into a target `size`; below
+    /// 1:1 a square of bilinear taps a target pixel (the shader's
+    /// minify), above it one bilinear tap or, with `blocks`, the frame
+    /// pixel itself. Pixels off the frame are black. Its rectangle, a
+    /// pixel in from the frame's edges, comes with it.
+    fn drawn(
+        lin: &[Vec<f32>; 3],
+        (w, h): (usize, usize),
+        zoom: f32,
+        blocks: bool,
+        origin: (i64, i64),
+        (vw, vh): (usize, usize),
+    ) -> (Vec<[u8; 4]>, Rect) {
+        use rayon::prelude::*;
+        let n = if zoom < 1.0 {
+            ((1.0 / zoom).ceil() as usize).min(4)
+        } else {
+            1
+        };
+        let bil = |c: usize, x: f32, y: f32| {
+            let (gx, gy) = (x - 0.5, y - 0.5);
+            let (lx, ly) = (gx.floor(), gy.floor());
+            let (fx, fy) = (gx - lx, gy - ly);
+            let at = |i: f32, j: f32| {
+                let i = (i as i64).clamp(0, w as i64 - 1) as usize;
+                let j = (j as i64).clamp(0, h as i64 - 1) as usize;
+                lin[c][j * w + i]
+            };
+            (at(lx, ly) * (1.0 - fx) + at(lx + 1.0, ly) * fx) * (1.0 - fy)
+                + (at(lx, ly + 1.0) * (1.0 - fx) + at(lx + 1.0, ly + 1.0) * fx) * fy
+        };
+        let mut planes: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0f32; vw * vh]);
+        for (c, plane) in planes.iter_mut().enumerate() {
+            plane.par_chunks_mut(vw).enumerate().for_each(|(ty, row)| {
+                for (tx, o) in row.iter_mut().enumerate() {
+                    let qx = (tx as f32 + 0.5 - origin.0 as f32) / zoom;
+                    let qy = (ty as f32 + 0.5 - origin.1 as f32) / zoom;
+                    if qx < 0.0 || qy < 0.0 || qx >= w as f32 || qy >= h as f32 {
+                        continue;
+                    }
+                    *o = if blocks && zoom > 1.0 {
+                        lin[c][qy as usize * w + qx as usize]
+                    } else {
+                        let mut s = 0.0;
+                        for j in 0..n {
+                            for i in 0..n {
+                                let dx = ((i as f32 + 0.5) / n as f32 - 0.5) / zoom;
+                                let dy = ((j as f32 + 0.5) / n as f32 - 0.5) / zoom;
+                                s += bil(c, qx + dx, qy + dy);
+                            }
+                        }
+                        s / (n * n) as f32
+                    };
+                }
+            });
+        }
+        let edge = |o: i64, t: usize, at: f32| {
+            ((o as f32 + at * zoom - 0.5).ceil()).clamp(0.0, t as f32) as u32
+        };
+        let rect = [
+            edge(origin.0, vw, 0.0) + 1,
+            edge(origin.1, vh, 0.0) + 1,
+            edge(origin.0, vw, w as f32).saturating_sub(1),
+            edge(origin.1, vh, h as f32).saturating_sub(1),
+        ];
+        (encoded(&planes), rect)
+    }
+
+    /// The middle of a frame's views: the middle of its sharpest block
+    /// of 512 by the map `whole` at 1:1, held a window's half in from
+    /// its edges.
+    fn middle_of(whole: &[f32], w: usize, h: usize) -> (usize, usize) {
+        let b = 512usize;
+        let mut best = (0.0f64, (w / 2, h / 2));
+        for by in 0..h / b {
+            for bx in 0..w / b {
+                let mut s = 0.0f64;
+                for y in by * b..(by + 1) * b {
+                    s += whole[y * w + bx * b..y * w + (bx + 1) * b]
+                        .iter()
+                        .map(|&e| e as f64)
+                        .sum::<f64>();
+                }
+                if s > best.0 {
+                    best = (s, (bx * b + b / 2, by * b + b / 2));
+                }
+            }
+        }
+        let (cx, cy) = best.1;
+        (
+            cx.clamp(
+                WINDOW.0 / 2,
+                w.saturating_sub(WINDOW.0 / 2).max(WINDOW.0 / 2),
+            ),
+            cy.clamp(
+                WINDOW.1 / 2,
+                h.saturating_sub(WINDOW.1 / 2).max(WINDOW.1 / 2),
+            ),
+        )
+    }
+
+    /// A view of a frame as the window draws it ([`drawn`]): the whole
+    /// frame at `zoom` with `whole`, else a `window` about `middle`;
+    /// its pixels, its size, and its rectangle.
+    fn view_of(
+        lin: &[Vec<f32>; 3],
+        (w, h): (usize, usize),
+        zoom: f32,
+        blocks: bool,
+        whole: bool,
+        middle: (usize, usize),
+        window: (usize, usize),
+    ) -> (Vec<[u8; 4]>, (usize, usize), Rect) {
+        let (vw, vh, origin) = if whole {
+            let size = |f: usize| (f as f32 * zoom).round() as usize;
+            (size(w), size(h), (0, 0))
+        } else {
+            let o = |t: usize, c: usize| (t as f32 / 2.0 - c as f32 * zoom + 0.5).floor() as i64;
+            (
+                window.0,
+                window.1,
+                (o(window.0, middle.0), o(window.1, middle.1)),
+            )
+        };
+        let (px, rect) = drawn(lin, (w, h), zoom, blocks, origin, (vw, vh));
+        (px, (vw, vh), rect)
+    }
+
+    /// The counts of a map's bins inside `rect`.
+    fn counts_in(m: &[f32], width: usize, rect: Rect) -> Vec<u32> {
+        let mut c = vec![0u32; BINS];
+        for y in rect[1] as usize..rect[3] as usize {
+            for &e in &m[y * width + rect[0] as usize..y * width + rect[2] as usize] {
+                c[bin(e) as usize] += 1;
+            }
+        }
+        c
+    }
+
+    /// The map before the smoothing came in (the rule of §542 and
+    /// §869): the energy of the Laplacian of the log luminance itself.
+    fn unsmoothed_map(rgba: &[[u8; 4]], width: u32, height: u32, rect: Rect) -> Vec<f32> {
+        let (w, h) = (width as usize, height as usize);
+        let [x0, y0, x1, y1] = rect.map(|v| v as usize);
+        let (rw, rh) = (x1 - x0, y1 - y0);
+        let mut plane = Vec::with_capacity(rw * rh);
+        for y in y0..y1 {
+            plane.extend(
+                rgba[y * w + x0..y * w + x1]
+                    .iter()
+                    .map(|&p| log_luminance(p)),
+            );
+        }
+        let m = sharpness::of_plane(&plane, rw, rh, RADIUS);
+        let mut out = vec![0.0f32; w * h];
+        for (y, row) in m.chunks(rw).enumerate() {
+            out[(y0 + y) * w + x0..(y0 + y) * w + x1].copy_from_slice(row);
+        }
+        out
+    }
+
+    /// The bin of the 99.5th percentile of `counts`, a picture's top.
+    fn top_bin(counts: &[u32]) -> u32 {
+        let total: u32 = counts.iter().sum();
+        let want = (total - total / 200).max(1);
+        let mut seen = 0;
+        for (k, &c) in counts.iter().enumerate() {
+            seen += c;
+            if seen >= want {
+                return k as u32;
+            }
+        }
+        counts.len() as u32 - 1
+    }
+
+    /// The log2 level of a bin's floor, for the printouts.
+    fn level_of(bin: u32) -> f32 {
+        LOW + bin as f32 / STEPS
+    }
+
+    /// Measures the PNGs of `GREYCARD_PEAKING_DIR` as the window shows
+    /// them: at Fit in a 2560 by 1440 window, and at 1:1, 2x, and 4x
+    /// (the last two bilinear and with Actual pixels) in that window
+    /// about the frame's sharpest part; prints each view's map, the
+    /// whole frame's top at the view's zoom where it can be had, and
+    /// the share each rule paints. With `GREYCARD_PEAKING_DUMP` naming
+    /// a file, each view's counts of the smoothed and unsmoothed maps
+    /// go there a line each, for trying rules on.
     #[test]
     #[ignore = "a tuning aid over pictures on disk, not a test"]
     fn measure_a_folder() {
         let Some(dir) = std::env::var_os("GREYCARD_PEAKING_DIR") else {
             return;
         };
-        let floors = [-6.0f32, -5.0, -4.0, -3.0, -2.0];
+        let floors = [
+            -10.5f32, -9.0, -8.0, -7.0, -6.5, -6.0, -5.5, -5.0, -4.0, -3.0,
+        ];
+        let mut dump =
+            std::env::var_os("GREYCARD_PEAKING_DUMP").map(|p| std::fs::File::create(p).unwrap());
         let mut paths: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().path())
             .filter(|p| p.extension().is_some_and(|e| e == "png"))
             .collect();
         paths.sort();
+        let csv = |c: &[u32]| {
+            c.iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         for path in paths {
             let img = image::open(&path).unwrap().to_rgba8();
             let (w, h) = (img.width() as usize, img.height() as usize);
             let px: Vec<[u8; 4]> = img.pixels().map(|p| p.0).collect();
             let lin = linear_planes(&px);
-            let fit = w.max(h).div_ceil(2560);
-            println!("{} {w}x{h}", path.file_name().unwrap().to_string_lossy());
-            for sigma in [0.0f32, 1.0, 2.0, 4.0, 8.0] {
-                let planes: [Vec<f32>; 3] = if sigma == 0.0 {
-                    lin.clone()
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            println!("{name} {w}x{h}");
+            // The whole frame at 1:1, and its sharpest block of 512, the
+            // views' middle.
+            let whole_rect = [1, 1, w as u32 - 1, h as u32 - 1];
+            let whole = map(&px, w as u32, h as u32, &[whole_rect]);
+            let whole_counts = counts_in(&whole, w, whole_rect);
+            let (cx, cy) = middle_of(&whole, w, h);
+            drop(whole);
+            if let Some(f) = dump.as_mut() {
+                use std::io::Write;
+                writeln!(f, "{name}|whole 1|{w}|{h}|{}|", csv(&whole_counts)).unwrap();
+            }
+            println!(
+                "  whole 1:1 top {:6.2}, middle at {cx},{cy}",
+                level_of(top_bin(&whole_counts))
+            );
+            let fit = (WINDOW.0 as f32 / w as f32).min(WINDOW.1 as f32 / h as f32);
+            let views: [(&str, f32, bool); 7] = [
+                ("fit", fit, false),
+                ("1", 1.0, false),
+                ("2", 2.0, false),
+                ("2 blocks", 2.0, true),
+                ("4", 4.0, false),
+                ("4 blocks", 4.0, true),
+                ("sub2 1", 1.0, false),
+            ];
+            for (label, zoom, blocks) in views {
+                let (vw, vh) = if label.starts_with("sub2") {
+                    (WINDOW.0 / 2, WINDOW.1 / 2)
                 } else {
-                    std::array::from_fn(|c| gaussian(&lin[c], w, h, sigma))
+                    WINDOW
                 };
-                let full = encoded(&planes);
-                println!("  blur {sigma:3} 1:1  {}", spread(&full, w, h, &floors));
-                let small: [Vec<f32>; 3] = std::array::from_fn(|c| shrink(&planes[c], w, h, fit));
-                let (sw, sh) = (w / fit, h / fit);
-                println!(
-                    "  blur {sigma:3} fit  {}",
-                    spread(&encoded(&small), sw, sh, &floors)
+                let (shown, (vw, vh), rect) = view_of(
+                    &lin,
+                    (w, h),
+                    zoom,
+                    blocks,
+                    label == "fit",
+                    (cx, cy),
+                    (vw, vh),
                 );
-                // The middle magnified, bilinear, as the view past 1:1.
-                for z in [2usize, 4] {
-                    let (cw, ch) = (1280 / z, 800 / z);
-                    let (x0, y0) = ((w - cw) / 2, (h - ch) / 2);
-                    let big: [Vec<f32>; 3] = std::array::from_fn(|c| {
-                        let mut out = vec![0.0f32; cw * z * ch * z];
-                        for y in 0..ch * z {
-                            for x in 0..cw * z {
-                                let fx = ((x as f32 + 0.5) / z as f32 - 0.5).max(0.0);
-                                let fy = ((y as f32 + 0.5) / z as f32 - 0.5).max(0.0);
-                                let (ix, iy) = (fx as usize, fy as usize);
-                                let (tx, ty) = (fx - ix as f32, fy - iy as f32);
-                                let at = |dx: usize, dy: usize| {
-                                    let xx = (x0 + ix + dx).min(w - 1);
-                                    let yy = (y0 + iy + dy).min(h - 1);
-                                    planes[c][yy * w + xx]
-                                };
-                                out[y * cw * z + x] = (at(0, 0) * (1.0 - tx) + at(1, 0) * tx)
-                                    * (1.0 - ty)
-                                    + (at(0, 1) * (1.0 - tx) + at(1, 1) * tx) * ty;
-                            }
-                        }
-                        out
-                    });
-                    let mid: [Vec<f32>; 3] = std::array::from_fn(|c| {
-                        (0..ch)
-                            .flat_map(|y| planes[c][(y0 + y) * w + x0..][..cw].to_vec())
-                            .collect()
-                    });
-                    println!(
-                        "  blur {sigma:3} mid  {}",
-                        spread(&encoded(&mid), cw, ch, &floors)
-                    );
-                    println!(
-                        "  blur {sigma:3} x{z}   {}",
-                        spread(&encoded(&big), cw * z, ch * z, &floors)
-                    );
+                let m = map(&shown, vw as u32, vh as u32, &[rect]);
+                let smoothed = counts_in(&m, vw, rect);
+                let raw = counts_in(
+                    &unsmoothed_map(&shown, vw as u32, vh as u32, rect),
+                    vw,
+                    rect,
+                );
+                let total: u32 = smoothed.iter().sum();
+                let over: Vec<String> = floors
+                    .iter()
+                    .map(|&f| {
+                        let from = ((f - LOW) * STEPS).floor() as usize;
+                        let n: u32 = smoothed[from..].iter().sum();
+                        format!("{:5.2}", n as f64 * 100.0 / total as f64)
+                    })
+                    .collect();
+                println!(
+                    "  {label:9} top {:6.2} (unsmoothed {:6.2}) | % over {floors:?}: {}",
+                    level_of(top_bin(&smoothed)),
+                    level_of(top_bin(&raw)),
+                    over.join(" ")
+                );
+                if let Some(f) = dump.as_mut() {
+                    use std::io::Write;
+                    writeln!(
+                        f,
+                        "{name}|{label}|{vw}|{vh}|{}|{}",
+                        csv(&smoothed),
+                        csv(&raw)
+                    )
+                    .unwrap();
                 }
             }
         }
