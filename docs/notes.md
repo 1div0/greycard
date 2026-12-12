@@ -881,3 +881,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§867. Nikon High Efficiency by the stream's own curve](notes/867-nikon-high-efficiency-by-the-streams-own-curve.md) (2026-12-12)
 - [§868. Words read from inside a picture](notes/868-words-read-from-inside-a-picture.md) (2026-12-12)
 - [§869. A floor under focus peaking's threshold](notes/869-a-floor-under-focus-peakings-threshold.md) (2026-12-12)
+- [§870. The depth model's answer brought to the develop](notes/870-the-depth-models-answer-brought-to-the-develop.md) (2026-12-12)

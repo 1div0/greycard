@@ -491,6 +491,7 @@ pub fn give_back_card(ais: &mut [&mut Ai], force: bool) -> bool {
     greycard_ai::runtime::trim_heap();
     for ai in ais.iter_mut() {
         ai.refused.clear();
+        ai.depth_card_freed();
     }
     if let Some((after, card)) = ais.first().and_then(|a| a.free_memory()) {
         tracing::info!(
@@ -1633,6 +1634,8 @@ impl Ai {
             file: _,
             providers: _,
             depth: _,
+            depth_answer: _,
+            depth_failed: _,
             depth_session,
             depth_lenses: _,
             depth_kept: _,
@@ -1646,6 +1649,8 @@ impl Ai {
                 depth_by_test: _,
             #[cfg(any(test, feature = "testing"))]
                 depth_runs: _,
+            #[cfg(any(test, feature = "testing"))]
+                depth_short_by_test: _,
             subject,
             sam,
             sky,
@@ -1777,6 +1782,8 @@ impl Ai {
             file: _,
             providers: _,
             depth: _,
+            depth_answer: _,
+            depth_failed: _,
             depth_session,
             depth_lenses: _,
             depth_kept: _,
@@ -1790,6 +1797,8 @@ impl Ai {
                 depth_by_test: _,
             #[cfg(any(test, feature = "testing"))]
                 depth_runs: _,
+            #[cfg(any(test, feature = "testing"))]
+                depth_short_by_test: _,
             subject,
             sam,
             sky,

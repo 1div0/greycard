@@ -240,10 +240,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       by the Parts mask, and the red pupil goes dark and neutral
 - [ ] A plain blur: a Gaussian blur slider in a mask and in Develop,
       for softening a background by hand (a tester, email)
-- [ ] Lens blur: a blur by depth with a chosen focus distance and
-      aperture, highlights opening into the lens's discs, over the
-      Depth mask's map; asked for by a tester for portraits, in
-      Develop or under a mask (email, 2026-11-29)
 - [ ] Bloom: a soft glow around the highlights
 - [ ] Halation: the red glow film gives a bright edge, as an effect
       of its own beside the grain
@@ -301,8 +297,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       for darktable's tone equalizer, with more bands than Light's
       three (reddit, 2026-11-23); a per-band equalizer preferred to
       the curve (discussion 59, 2026-11-30)
-- [ ] A relight: directional light placed over the Depth mask's map
-      (pixls 61420, 2026-11-28)
 - [ ] A color harmonizer: hues pulled toward a chosen harmony, as
       darktable's (discussion 147, 2026-11-28)
 - [ ] The state of every section as the default for new edits: each

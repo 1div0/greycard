@@ -1,16 +1,25 @@
 use super::*;
 use crate::ai::test_support::patch_at;
 
-/// A stand-in for the model that reads the picture: the map is its
-/// luma, so two pictures that differ give two maps.
-fn from_luma(rgb: &Rgb8) -> greycard_ai::Mask {
+/// A stand-in for the model that reads the picture: an answer at the
+/// model's input size whose depth grows with the luma, so two pictures
+/// that differ give two maps.
+fn from_luma(rgb: &Rgb8) -> da3::Raw {
     let luma = rgb.luma();
     let most = luma.iter().cloned().fold(1e-6f32, f32::max);
-    greycard_ai::Mask::new(
-        rgb.width,
-        rgb.height,
-        luma.iter().map(|v| v / most).collect(),
-    )
+    let (w, h) = da3::input_size(rgb.width, rgb.height);
+    let at = |x: usize, y: usize| {
+        let (sx, sy) = (x * rgb.width / w, y * rgb.height / h);
+        luma[sy * rgb.width + sx] / most
+    };
+    da3::Raw {
+        width: w,
+        height: h,
+        depth: (0..w * h)
+            .map(|i| (1.0 + 3.0 * at(i % w, i / w)).exp())
+            .collect(),
+        sky: vec![0.0; w * h],
+    }
 }
 
 /// A frame of our own writing, in a scratch folder, and its size.
@@ -541,5 +550,238 @@ fn a_give_way_lets_the_session_go_and_the_rest_load_once() {
     ai.drop_sessions();
     made(&mut ai, 5);
     assert_eq!(ai.depth_loads(), 3, "given back, loaded again");
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The map a Depth mask draws is the one the model's answer as given
+/// makes, to the bit, whether or not its answer is kept beside it:
+/// keeping the answer changes nothing the mask reads.
+#[test]
+fn keeping_the_answer_leaves_the_masks_map_as_it_was() {
+    let (dir, file, size) = frame("depth-answer-mask");
+    let mut ai = ai_on(&dir);
+    let edit = Edit::default();
+    let made = ai.depth_map(&file, size, &edit, 0, None).unwrap();
+    let picture = ai.depth_picture(&file, &edit, 0).unwrap();
+    let (w, h, _) = depth_size(size);
+    let by_hand = map_of(&from_luma(&picture), &picture, w, h).unwrap();
+    assert_eq!(made.map.data(), &by_hand[..]);
+    // Not the map of the answer through half floats, which would move
+    // a mask's edge by a few levels.
+    let rounded = map_of(&from_luma(&picture).through_f16(), &picture, w, h).unwrap();
+    assert_ne!(by_hand, rounded, "the stand-in's answer is not f16 already");
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The files under the mask cache: each depth map and each answer.
+fn written(dir: &Path) -> (usize, usize) {
+    let names: Vec<String> = std::fs::read_dir(dir.join("masks"))
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let answers = names.iter().filter(|n| n.ends_with(".answer.png")).count();
+    let maps = names.iter().filter(|n| n.ends_with(".png")).count() - answers;
+    (maps, answers)
+}
+
+/// A Depth mask's run writes its map alone: the answer it held in
+/// memory goes to disk only once a develop asks for it, and never one
+/// made under fills.
+#[test]
+fn a_masks_run_writes_no_answer_until_a_develop_asks() {
+    let (dir, file, size) = frame("depth-answer-asked");
+    let mut ai = ai_on(&dir);
+    let edit = Edit::default();
+    ai.depth_map(&file, size, &edit, 0, None).unwrap();
+    assert_eq!(written(&dir), (1, 0), "the map alone");
+    let given = ai.develop_depth_cached(&file, &edit, 0).expect("held");
+    assert_eq!(ai.depth_runs(), 1, "no run for it");
+    assert_eq!(written(&dir), (1, 1), "written at the develop's ask");
+    ai.develop_depth_cached(&file, &edit, 0).unwrap();
+    assert_eq!(written(&dir), (1, 1), "once");
+    let seen = ai.depth_picture(&file, &edit, 0).unwrap();
+    let mut cold = Ai::for_test_on_disk(Store::at(dir.join("models")));
+    let read = cold.depth_answer_cached(&file, &edit, 0).unwrap();
+    assert_eq!(*read.1, from_luma(&seen).through_f16());
+    assert_eq!(*read.2, *given.map);
+    assert_eq!(cold.depth_runs(), 0);
+    // Its own slot: the map's scan by key is not fooled by it.
+    std::fs::remove_file(ai.depth_path_of(&file, &edit, 0, size).unwrap()).unwrap();
+    assert_ne!(cold.depth_ready(&file, &edit, 0, None), Ready::Cached);
+    // A map made under fills holds no answer: the develop's is the
+    // unfilled picture's.
+    let base = picture(96, 64);
+    let mut patched = base.clone();
+    for v in patched
+        .data
+        .iter_mut()
+        .take(96 * 20 * WorkingImage::CHANNELS)
+    {
+        *v = 0.9;
+    }
+    let retouch = Retouch {
+        enabled: true,
+        patches: vec![patch_at(1, 0.4, 0)],
+    };
+    let fills = Fills {
+        retouched: Retouched {
+            retouch: &retouch,
+            image: &patched,
+            unmade: &[],
+        },
+        base: &base,
+        edit: &edit,
+        kind: greycard_render::finish::Source::default(),
+    };
+    let (dir2, file2, _) = frame("depth-answer-filled");
+    let mut ai = ai_on(&dir2);
+    ai.depth_map(&file2, size, &edit, 0, Some(fills)).unwrap();
+    assert!(ai.develop_depth_cached(&file2, &edit, 0).is_none());
+    assert_eq!(written(&dir2), (1, 0));
+    crate::testing::remove_dir_retry(&dir);
+    crate::testing::remove_dir_retry(&dir2);
+}
+
+/// A develop's run on a frame with no Depth mask writes the answer and
+/// makes no map.
+#[test]
+fn a_develops_run_makes_no_map() {
+    let (dir, file, _) = frame("depth-answer-no-map");
+    let mut ai = ai_on(&dir);
+    ai.develop_depth(&file, &Edit::default(), 0).unwrap();
+    assert_eq!(written(&dir), (0, 1));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A cache from before the answer was kept: the map there, no answer
+/// beside it. The mask reads its map as before, no run; a develop that
+/// wants the answer runs the model once for it, leaves the map's file
+/// as it was, and is read from then on.
+#[test]
+fn a_cache_without_the_answer_runs_the_model_once_for_it() {
+    let (dir, file, size) = frame("depth-answer-old");
+    let edit = Edit::default();
+    let mut ai = ai_on(&dir);
+    ai.depth_map(&file, size, &edit, 0, None).unwrap();
+    let map_path = ai.depth_path_of(&file, &edit, 0, size).unwrap();
+    let map_bytes = std::fs::read(&map_path).unwrap();
+    let mut old = ai_on(&dir);
+    assert!(old.depth_map(&file, size, &edit, 0, None).is_ok());
+    assert_eq!(old.depth_runs(), 0, "the mask reads its map");
+    assert!(old.depth_answer_cached(&file, &edit, 0).is_none());
+    assert!(old.develop_depth_cached(&file, &edit, 0).is_none());
+    let given = old.develop_depth(&file, &edit, 0).unwrap();
+    assert_eq!(old.depth_runs(), 1, "once, for the answer");
+    assert_eq!(std::fs::read(&map_path).unwrap(), map_bytes, "the map kept");
+    assert_eq!(written(&dir), (1, 1));
+    let again = old.develop_depth(&file, &edit, 0).unwrap();
+    assert_eq!(old.depth_runs(), 1, "read from then on");
+    assert!(Arc::ptr_eq(&given.map, &again.map));
+    let mut cold = ai_on(&dir);
+    assert_eq!(cold.develop_depth_cached(&file, &edit, 0), Some(given));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A corrupt or misshapen answer on disk reads as none, never a panic,
+/// and the develop runs the model for it again.
+#[test]
+fn a_bad_answer_on_disk_is_none() {
+    let (dir, file, _) = frame("depth-answer-bad");
+    let edit = Edit::default();
+    let mut ai = ai_on(&dir);
+    ai.develop_depth(&file, &edit, 0).unwrap();
+    let path = ai.answer_path_of(&file, &edit, 0).unwrap();
+    // Three rows: not two whole planes.
+    write_raster16(&path, 3, &[0u16; 3 * 7]);
+    let mut cold = ai_on(&dir);
+    assert!(cold.depth_answer_cached(&file, &edit, 0).is_none());
+    std::fs::write(&path, b"not a png").unwrap();
+    assert!(cold.depth_answer_cached(&file, &edit, 0).is_none());
+    cold.develop_depth(&file, &edit, 0).unwrap();
+    assert_eq!(cold.depth_runs(), 1);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The develop's depth is the disparity of the answer, keyed as the
+/// map is: what moves the map (the lens, the turns) gives another;
+/// what does not (a tone, a crop, a straighten) the same.
+#[test]
+fn the_develops_depth_is_keyed_as_the_map_is() {
+    let (dir, file, _) = frame("depth-develop-key");
+    let mut ai = ai_on(&dir);
+    let plain = Edit::default();
+    let given = ai.develop_depth(&file, &plain, 0).unwrap();
+    let kept = ai.depth_answer_cached(&file, &plain, 0).unwrap();
+    assert_eq!(*given.map, kept.1.disparity());
+    let mut moved = plain.clone();
+    moved.light.exposure = 1.0;
+    moved.geometry.angle = 3.0;
+    moved.geometry.crop = Some(greycard_edit::geometry::Crop::of([0.1, 0.1, 0.5, 0.5]));
+    assert_eq!(
+        ai.develop_depth_cached(&file, &moved, 0),
+        Some(given.clone())
+    );
+    let mut lens = plain.clone();
+    lens.lens.enabled = true;
+    lens.lens.profile = false;
+    lens.lens.manual = 0.4;
+    assert!(ai.develop_depth_cached(&file, &lens, 0).is_none());
+    let turned = ai.develop_depth(&file, &plain, 1).unwrap();
+    assert_ne!(turned, given);
+    assert!(
+        turned.map.height > turned.map.width,
+        "turned with the frame"
+    );
+    assert_eq!(ai.depth_runs(), 2);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// Without the model the develop's depth says why, in the Depth mask's
+/// words, and fetches nothing. An answer the model cannot give is kept
+/// as failed until the key moves; a run refused for the card's room is
+/// not, and runs again when asked.
+#[test]
+fn the_develops_depth_keeps_only_failures_that_would_come_again() {
+    let (dir, file, _) = frame("depth-develop-missing");
+    let models = dir.join("models");
+    let mut ai = Ai::for_test_on_disk(Store::at(&models));
+    let edit = Edit::default();
+    let why = ai.develop_depth_missing(&file, &edit, 0).expect("missing");
+    assert!(
+        why.contains("not downloaded") || greycard_ai::runtime::status().is_err(),
+        "{why}"
+    );
+    let err = ai.develop_depth(&file, &edit, 0).unwrap_err();
+    assert_eq!(err, why);
+    assert!(!models.exists(), "nothing fetched");
+    // Refused for the card: not kept, and made when asked again.
+    let mut ai = ai_on(&dir);
+    assert_eq!(ai.develop_depth_missing(&file, &edit, 0), None);
+    ai.depth_short_by_test = 1;
+    assert!(ai.develop_depth(&file, &edit, 0).is_err());
+    assert_eq!(ai.develop_depth_missing(&file, &edit, 0), None, "not kept");
+    ai.take_short();
+    ai.take_mask_short();
+    assert!(ai.develop_depth(&file, &edit, 0).is_ok(), "asked again");
+    // An answer the model cannot give: kept, not run again, until the
+    // key moves.
+    let mut bad = ai_on(&dir);
+    bad.depth_by_test = Some(|rgb| {
+        let mut raw = from_luma(rgb);
+        raw.depth[0] = f32::NAN;
+        raw
+    });
+    let mut lens = edit.clone();
+    lens.lens.enabled = true;
+    lens.lens.profile = false;
+    lens.lens.manual = 0.3;
+    let why = bad.develop_depth(&file, &lens, 0).unwrap_err();
+    assert_eq!(bad.develop_depth_missing(&file, &lens, 0), Some(why));
+    let mut other = lens.clone();
+    other.lens.manual = 0.2;
+    assert_eq!(bad.develop_depth_missing(&file, &other, 0), None);
     crate::testing::remove_dir_retry(&dir);
 }

@@ -205,7 +205,7 @@ impl Raw {
     /// nothing rather than an error (the denoiser's lesson), so a depth
     /// that is not finite and positive, or a sky that is not finite, is
     /// refused.
-    fn plausible(self) -> Result<Self> {
+    pub fn plausible(self) -> Result<Self> {
         if self.depth.iter().any(|v| !v.is_finite() || *v <= 0.0) {
             return Err(Error::Implausible(
                 "the depth is not finite and positive".into(),
@@ -272,7 +272,124 @@ impl Raw {
             .collect();
         Mask::new(self.width, self.height, data)
     }
+
+    /// The answer as half floats keep it: each depth and sky score
+    /// rounded to the nearest `f16`, so an answer just made and one read
+    /// back from the cache ([`Raw::to_f16_bits`]) are the same bits, and
+    /// a lens blur on the one is the blur on the other. A depth past
+    /// `f16`'s range clamps to its largest; one below its smallest
+    /// normal to that, so a positive depth stays positive.
+    pub fn through_f16(&self) -> Self {
+        let depth = |v: f32| {
+            if v.is_finite() && v > 0.0 {
+                half::f16::from_f32(v.clamp(F16_LEAST, F16_MOST)).to_f32()
+            } else {
+                v
+            }
+        };
+        let sky = |v: f32| half::f16::from_f32(v).to_f32();
+        Self {
+            width: self.width,
+            height: self.height,
+            depth: self.depth.iter().map(|&v| depth(v)).collect(),
+            sky: self.sky.iter().map(|&v| sky(v)).collect(),
+        }
+    }
+
+    /// The answer as `f16` bit patterns, the depth's rows then the sky's:
+    /// `2 × height` rows of `width`, for a 16-bit raster on disk. A
+    /// misshapen answer gives none.
+    pub fn to_f16_bits(&self) -> Option<Vec<u16>> {
+        let n = self.width * self.height;
+        if n == 0 || self.depth.len() != n || self.sky.len() != n {
+            return None;
+        }
+        let kept = self.through_f16();
+        Some(
+            kept.depth
+                .iter()
+                .chain(&kept.sky)
+                .map(|&v| half::f16::from_f32(v).to_bits())
+                .collect(),
+        )
+    }
+
+    /// [`Raw::to_f16_bits`] read back: `width` by `rows / 2`, or none
+    /// where the bits are not two whole planes.
+    pub fn from_f16_bits(width: usize, rows: usize, bits: &[u16]) -> Option<Self> {
+        if width == 0 || rows == 0 || !rows.is_multiple_of(2) || bits.len() != width * rows {
+            return None;
+        }
+        let height = rows / 2;
+        let n = width * height;
+        let value = |b: &u16| half::f16::from_bits(*b).to_f32();
+        Some(Self {
+            width,
+            height,
+            depth: bits[..n].iter().map(value).collect(),
+            sky: bits[n..].iter().map(value).collect(),
+        })
+    }
+
+    /// Disparity for a lens blur: `q = z_near / z`, 1 at the near plane
+    /// and falling to 0 at infinity, where `z_near` is the
+    /// [`NEAR_PERCENTILE`] of the ground's depths (the pixels DA3 does
+    /// not call sky), and the sky taken to infinity by its weight
+    /// ([`sky_weight`]): `q · (1 − w)`. Inverse depth, not the Depth
+    /// mask's log: a circle of confusion is linear in it, and the scale
+    /// the model does not know (the focal length) divides out.
+    ///
+    /// The edges, each defined: a pixel nearer than `z_near` (under the
+    /// percentile) clamps to 1; a flat wall, one depth over the frame,
+    /// is 1 everywhere; a depth that is not finite and positive (NaN,
+    /// zero, negative, infinite: never a model's answer, which
+    /// [`Raw::plausible`] refuses, but a cache or a test may hold one)
+    /// is taken as unknown, left out of the percentile, and given 0, as
+    /// far as the sky; a sky score that is not finite counts as ground.
+    /// Fewer than ten ground pixels (a frame the model calls all sky)
+    /// and `z_near` is every valid pixel's percentile, the sky's weight
+    /// then taking the frame to 0; no valid pixel at all, and every `q`
+    /// is 0. An empty or misshapen answer gives an empty map.
+    pub fn disparity(&self) -> Mask {
+        let n = self.width * self.height;
+        if n == 0 || self.depth.len() != n || self.sky.len() != n {
+            return Mask::new(0, 0, Vec::new());
+        }
+        let valid = |d: f32| d.is_finite() && d > 0.0;
+        let weight = |s: f32| if s.is_finite() { sky_weight(s) } else { 0.0 };
+        let mut ground: Vec<f32> = self
+            .depth
+            .iter()
+            .zip(&self.sky)
+            .filter(|(d, s)| valid(**d) && !(s.is_finite() && **s >= SKY))
+            .map(|(d, _)| *d)
+            .collect();
+        if ground.len() < MIN_GROUND {
+            ground = self.depth.iter().copied().filter(|d| valid(*d)).collect();
+        }
+        if ground.is_empty() {
+            return Mask::new(self.width, self.height, vec![0.0; n]);
+        }
+        ground.sort_unstable_by(f32::total_cmp);
+        let near = quantile(&ground, NEAR_PERCENTILE);
+        let data = self
+            .depth
+            .iter()
+            .zip(&self.sky)
+            .map(|(&d, &s)| {
+                if !valid(d) {
+                    return 0.0;
+                }
+                (near / d).min(1.0) * (1.0 - weight(s))
+            })
+            .collect();
+        Mask::new(self.width, self.height, data)
+    }
 }
+
+/// The least and the most depth `f16` keeps as a positive normal number.
+const F16_LEAST: f32 = 6.103_515_6e-5;
+const F16_MOST: f32 = 65504.0;
 
 /// [`Raw::sky_weight`] for one score.
 pub fn sky_weight(score: f32) -> f32 {
@@ -775,6 +892,142 @@ mod tests {
             upsample(&Mask::new(0, 0, Vec::new()), &guide, w, h),
             Err(Error::Shape(_))
         ));
+    }
+
+    /// Disparity is the near plane over the depth: the near box at the
+    /// 1st percentile is 1, a ground twice as far is a half, the sky 0,
+    /// and the horizon's soft sky blends toward 0 by its weight.
+    #[test]
+    fn disparity_is_the_near_plane_over_the_depth() {
+        let raw = scene();
+        let q = raw.disparity();
+        assert_eq!((q.width, q.height), (raw.width, raw.height));
+        assert!(q.data.iter().all(|v| (0.0..=1.0).contains(v)));
+        // The box at 0.5 is the nearest tenth: the 1st percentile.
+        assert_eq!(q.at(20, 25), 1.0);
+        for y in 0..5 {
+            assert_eq!(q.at(3, y), 0.0, "sky row {y}");
+        }
+        // The ground: 0.5 over its depth, inverse, so twice the depth is
+        // half the disparity.
+        for y in 9..20 {
+            let want = 0.5 / raw.depth[y * raw.width + 3];
+            assert!((q.at(3, y) - want).abs() < 1e-6, "row {y}");
+        }
+        // The horizon: 0.5 sky (weight 1) is 0, 0.3 half way, 0.1 none.
+        let ground = 0.5 / 50f32.sqrt();
+        assert_eq!(q.at(3, 5), 0.0);
+        assert!((q.at(3, 6) - ground * 0.5).abs() < 1e-6);
+        assert!((q.at(3, 7) - ground).abs() < 1e-6);
+    }
+
+    /// The edges of the disparity, each as the doc says: all sky is 0, a
+    /// flat wall 1, a depth that is not finite and positive 0 and left
+    /// out of the percentile, a sky score that is not finite ground, and
+    /// an empty or misshapen answer an empty map.
+    #[test]
+    fn disparity_s_edges_are_defined() {
+        let all_sky = Raw {
+            sky: vec![1.0; 1200],
+            ..scene()
+        };
+        assert!(all_sky.disparity().data.iter().all(|v| *v == 0.0));
+        let wall = Raw {
+            depth: vec![2.5; 1200],
+            sky: vec![0.0; 1200],
+            ..scene()
+        };
+        assert!(wall.disparity().data.iter().all(|v| *v == 1.0));
+        // Bad depths are 0 and do not move the near plane: the rest is
+        // as before, the box still 1.
+        let mut bad = scene();
+        let before = bad.disparity();
+        let spots = [600, 601, 602, 603];
+        for (i, v) in spots.iter().zip([f32::NAN, 0.0, -1.0, f32::INFINITY]) {
+            bad.depth[*i] = v;
+        }
+        bad.sky[700] = f32::NAN;
+        let after = bad.disparity();
+        for i in spots {
+            assert_eq!(after.data[i], 0.0, "{i}");
+        }
+        assert_eq!(after.at(20, 25), 1.0);
+        let moved = (0..1200)
+            .filter(|i| !spots.contains(i) && *i != 700)
+            .map(|i| (after.data[i] - before.data[i]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(moved < 1e-6, "{moved}");
+        assert_eq!(after.data[700], 0.5 / bad.depth[700], "NaN sky is ground");
+        // Nothing valid at all: 0 everywhere, no panic.
+        let none = Raw {
+            depth: vec![f32::NAN; 1200],
+            ..scene()
+        };
+        assert!(none.disparity().data.iter().all(|v| *v == 0.0));
+        let empty = Raw {
+            width: 0,
+            height: 0,
+            depth: Vec::new(),
+            sky: Vec::new(),
+        };
+        assert!(empty.disparity().data.is_empty());
+        let short = Raw {
+            sky: vec![0.0; 5],
+            ..scene()
+        };
+        assert!(short.disparity().data.is_empty());
+    }
+
+    /// Disparity is blind to the model's unknown scale: every depth
+    /// times a focal length is the same map.
+    #[test]
+    fn disparity_is_blind_to_scale() {
+        let raw = scene();
+        let scaled = Raw {
+            depth: raw.depth.iter().map(|d| d * 7.3).collect(),
+            ..raw.clone()
+        };
+        let (a, b) = (raw.disparity(), scaled.disparity());
+        let worst = a
+            .data
+            .iter()
+            .zip(&b.data)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "{worst}");
+    }
+
+    /// Half floats: the bits read back are the answer through `f16`, to
+    /// the bit, so the disparity of an answer just made is the one read
+    /// from the cache; a depth outside `f16`'s range stays positive and
+    /// finite; misshapen bits are refused.
+    #[test]
+    fn the_answer_round_trips_through_half_floats() {
+        let mut raw = scene();
+        raw.depth[0] = 1e6;
+        raw.depth[1] = 1e-9;
+        let bits = raw.to_f16_bits().unwrap();
+        assert_eq!(bits.len(), 2 * raw.width * raw.height);
+        let back = Raw::from_f16_bits(raw.width, 2 * raw.height, &bits).unwrap();
+        let kept = raw.through_f16();
+        assert_eq!(back, kept);
+        assert_eq!(back.disparity(), kept.disparity());
+        assert!(back.depth[..2].iter().all(|d| d.is_finite() && *d > 0.0));
+        assert!(back.plausible().is_ok());
+        // Within f16's precision of the answer.
+        for (a, b) in raw.depth[2..].iter().zip(&kept.depth[2..]) {
+            assert!((a - b).abs() <= a * 1e-3, "{a} {b}");
+        }
+        assert!(Raw::from_f16_bits(raw.width, 2 * raw.height - 1, &bits[1..]).is_none());
+        assert!(Raw::from_f16_bits(raw.width, 2 * raw.height, &bits[1..]).is_none());
+        assert!(Raw::from_f16_bits(0, 0, &[]).is_none());
+        let empty = Raw {
+            width: 0,
+            height: 0,
+            depth: Vec::new(),
+            sky: Vec::new(),
+        };
+        assert!(empty.to_f16_bits().is_none());
     }
 
     #[test]

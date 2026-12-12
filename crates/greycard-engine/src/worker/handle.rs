@@ -1095,7 +1095,7 @@ impl Worker {
     /// The open frame's masks read from and made with the models in
     /// `store`, and the mask cache beside it, before the first open.
     #[cfg(test)]
-    pub(super) fn models_by_test(&self, store: greycard_ai::Store) {
+    pub(crate) fn models_by_test(&self, store: greycard_ai::Store) {
         let (lock, cv) = &*self.queue;
         lock.lock().expect("worker queue").models_by_test = Some(store);
         cv.notify_one();
@@ -1129,6 +1129,14 @@ impl Worker {
     pub(super) fn waits_by_test(&self) -> Vec<usize> {
         let (lock, _) = &*self.queue;
         lock.lock().expect("worker queue").waits_by_test.clone()
+    }
+
+    /// The open frame's depth made with no model, by `made`.
+    #[cfg(test)]
+    pub(super) fn depth_by_test(&self, made: fn(&greycard_ai::Rgb8) -> greycard_ai::depth::Raw) {
+        let (lock, cv) = &*self.queue;
+        lock.lock().expect("worker queue").depth_by_test = Some(made);
+        cv.notify_one();
     }
 
     /// The open frame's fills made with no model, every value `v`.

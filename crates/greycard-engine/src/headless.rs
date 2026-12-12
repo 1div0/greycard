@@ -566,6 +566,10 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
     if let Ok(ctx) = lent {
         worker.set_context(ctx);
     }
+    #[cfg(test)]
+    if let Some(store) = MODELS_BY_TEST.with(|m| m.borrow().clone()) {
+        worker.models_by_test(store);
+    }
     worker.send(Job::ExportSet {
         set: set.clone(),
         frames,
@@ -717,6 +721,14 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         left_out,
         line,
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The store a test's run on this thread gives its worker, in place
+    /// of the user's.
+    static MODELS_BY_TEST: std::cell::RefCell<Option<greycard_ai::Store>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// One frame's file: refused, before anything is read or written, when
@@ -2479,6 +2491,40 @@ mod tests {
         assert_eq!(finished.code(), LEFT_OUT, "{}", finished.line);
         assert!(finished.line.contains(MISSING), "{}", finished.line);
         assert_eq!(export(0.0, "b.png").code(), WRITTEN);
+    }
+
+    /// A stage that reads the frame's depth, on a machine without the
+    /// Depth model: the command line warns and carries on, the file
+    /// written without it and counted as left out, and nothing fetched.
+    #[test]
+    fn without_the_depth_model_the_command_line_writes_without_it() {
+        let scratch = Scratch::new("depth");
+        // A store of the test's own, empty: never the user's.
+        let models = scratch.0.join("models");
+        MODELS_BY_TEST.with(|m| *m.borrow_mut() = Some(greycard_ai::Store::at(&models)));
+        let source = scratch.0.join("frame.dng");
+        dng(&source, 96, 64);
+        let mut sidecar = Sidecar::default();
+        let mut e = sidecar.current().clone();
+        e.adjustments.push(greycard_edit::Adjustment {
+            id: 9,
+            name: crate::stages::DEPTH_PROBE.into(),
+            ..Default::default()
+        });
+        sidecar.record(e);
+        sidecar
+            .save_unchecked(&source, greycard_edit::Placement::Beside)
+            .unwrap();
+        let out = scratch.0.join("out.png");
+        let finished = run(
+            plan(&to(&[&source], &out), &Shared::default(), None, None).unwrap(),
+            lent(),
+        );
+        MODELS_BY_TEST.with(|m| *m.borrow_mut() = None);
+        assert!(out.is_file());
+        assert_eq!(finished.code(), LEFT_OUT, "{}", finished.line);
+        assert!(finished.line.contains(MISSING), "{}", finished.line);
+        assert!(!models.exists(), "nothing fetched");
     }
 
     /// `--preset` with `--version-name`: the preset goes on the version

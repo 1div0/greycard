@@ -204,6 +204,29 @@ pub struct Meta {
     /// picture ([`Models::stepped_down`]): carried with it, so an export
     /// that starts past the retouch still knows.
     pub stepped_down: bool,
+    /// The depth the stages that read it were given, carried with the
+    /// picture, so a walk that starts past them still knows what it was
+    /// made with: none where no stage read it.
+    pub depth: Option<DepthRead>,
+}
+
+/// What a stage that reads the frame's depth was given.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DepthRead {
+    /// The map ([`crate::stages::DepthRef`]).
+    Given(crate::stages::DepthRef),
+    /// None: the stage drew without it.
+    Without,
+}
+
+impl DepthRead {
+    /// What a stage given `depth` read.
+    pub fn of(depth: Option<&crate::stages::DepthRef>) -> Self {
+        match depth {
+            Some(d) => Self::Given(d.clone()),
+            None => Self::Without,
+        }
+    }
 }
 
 impl Meta {
@@ -225,6 +248,7 @@ impl Meta {
             eight_bit: false,
             own_curve: None,
             stepped_down: false,
+            depth: None,
         }
     }
 
@@ -2017,6 +2041,7 @@ fn start(
                 eight_bit: false,
                 own_curve: frame.own_curve(),
                 stepped_down: false,
+                depth: None,
             },
         ),
         Input::Picture { image, meta } => (
@@ -2037,6 +2062,7 @@ fn start(
                 eight_bit: meta.bits == 8,
                 own_curve: None,
                 stepped_down: false,
+                depth: None,
             },
         ),
     };
@@ -3086,6 +3112,15 @@ fn cpu_op(
             st.buf = Buf::Working(Arc::new(image));
         }
         Stage::Finish(_) => unreachable!("the finish is the caller's"),
+        // Reads the depth it was given and leaves the picture as it is.
+        #[cfg(any(test, feature = "testing"))]
+        Stage::DepthProbe(depth) => {
+            debug_assert!(
+                matches!(st.buf, Buf::Working(_)),
+                "the depth's stages read a picture in memory"
+            );
+            st.meta.depth = Some(DepthRead::of(depth.as_ref()));
+        }
     }
     Ok(())
 }

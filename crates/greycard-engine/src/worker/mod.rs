@@ -20,6 +20,9 @@ use greycard_library::thumbs::{Tag, Thumb, Thumbs};
 
 mod base;
 mod decode;
+mod depth;
+#[cfg(test)]
+mod depth_tests;
 mod develop;
 mod engine;
 mod export;
@@ -387,6 +390,29 @@ pub struct FillReport {
     /// another white balance, and the worker's next round of the same
     /// generation makes it (notes §719 §3).
     pub highlight_pending: bool,
+    /// Whether a stage of the develop read the frame's depth, and how it
+    /// stood ([`DepthReport`]).
+    pub depth: DepthReport,
+}
+
+/// The frame's depth, for a develop whose stage reads it
+/// ([`crate::stages::DepthRef`]): read from the cache by the window's
+/// develop, made by the worker's round after it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum DepthReport {
+    /// No stage of the develop reads it.
+    #[default]
+    Off,
+    /// The stages had the map.
+    Given,
+    /// Not in the cache yet: the picture is without what reads it, and
+    /// the worker's next round of the same generation makes the map and
+    /// walks again from the patched picture.
+    Pending,
+    /// Not to be had (its model not downloaded, the runtime not here, or
+    /// its run failed): the picture is without what reads it, and says
+    /// why in the Depth mask's words. Nothing is fetched.
+    Missing(String),
 }
 
 /// The white balance a develop used: camera gains and the camera to
@@ -945,6 +971,10 @@ struct Queue {
     /// (`Ai::fill_by_test`): for a test of the rounds.
     #[cfg(test)]
     fill_by_test: Option<f32>,
+    /// The open frame's depth made with no model, by this stand-in
+    /// (`Ai::depth_by_test`): for a test of the depth's rounds.
+    #[cfg(test)]
+    depth_by_test: Option<fn(&greycard_ai::Rgb8) -> greycard_ai::depth::Raw>,
     /// The patient waits the worker had slept by the end of each export
     /// frame, in order (`crate::ai::waits_by_test`).
     #[cfg(test)]

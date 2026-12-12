@@ -254,6 +254,12 @@ What we mean to build, in no order within a theme.
 
 ### Masks, fill, and models
 
+- [ ] Lens blur: a blur by depth with a chosen focus and aperture,
+      highlights opening into the lens's discs, in Develop and under
+      a mask; the depth reaches the develop (§870), the blur and its
+      panel are to come
+- [ ] A relight: a light placed over the scene by its depth, after
+      Lens blur and on the same plumbing (§870; pixls 61420)
 - [ ] A worker develop beside a running merge shares ONNX Runtime's one
       WebGPU context with the merge's own denoiser, which has no lock of
       its own (§578); a merge's models on the worker's holders, or a

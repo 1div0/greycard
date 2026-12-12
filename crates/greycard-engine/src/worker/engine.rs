@@ -82,7 +82,28 @@ pub(super) fn left_out_words(
             "fill {name}: the fill model failed ({why}); left as it was"
         ));
     }
+    // The window's develop: an export says its own, naming the stages.
+    if let DepthReport::Missing(why) = &fills.depth {
+        out.push(format!("the depth map: {why}; without what reads it"));
+    }
     out
+}
+
+/// A test's store of the models, or nothing outside the tests.
+#[cfg(test)]
+type TestStore = Option<greycard_ai::Store>;
+#[cfg(not(test))]
+type TestStore = ();
+
+/// Another set of the worker's models: on a test's store where it gave
+/// one, else the user's.
+fn fresh_ai(store: &TestStore) -> Ai {
+    #[cfg(test)]
+    if let Some(s) = store {
+        return Ai::for_test_on_disk(s.clone());
+    }
+    let _ = store;
+    Ai::new()
 }
 
 pub(super) fn run(
@@ -104,6 +125,11 @@ pub(super) fn run(
     };
     let (lock, cv) = &*queue;
     let mut ai = Ai::new();
+    // A test's store, which every model set the worker makes reads.
+    #[cfg(test)]
+    let mut test_store: TestStore = None;
+    #[cfg(not(test))]
+    let test_store: TestStore = ();
     match greycard_ai::Store::user() {
         Ok(store) => {
             tracing::info!("model store {}", store.root().display());
@@ -310,11 +336,16 @@ pub(super) fn run(
                 // land on the models it makes.
                 #[cfg(test)]
                 if let Some(store) = q.models_by_test.take() {
-                    ai = Ai::for_test_on_disk(store);
+                    ai = Ai::for_test_on_disk(store.clone());
+                    test_store = Some(store);
                 }
                 #[cfg(test)]
                 if let Some(v) = q.fill_by_test.take() {
                     ai.fill_by_test = Some(v);
+                }
+                #[cfg(test)]
+                if let Some(f) = q.depth_by_test.take() {
+                    ai.depth_by_test = Some(f);
                 }
                 #[cfg(test)]
                 {
@@ -1022,7 +1053,7 @@ pub(super) fn run(
         // develop, denoise and masks are not what failed and are kept;
         // the borrowed `Ai` is not trusted and goes, the model with it.
         if let Job::PersonOn(job) = job {
-            let other = people_ai.get_or_insert_with(Ai::new);
+            let other = people_ai.get_or_insert_with(|| fresh_ai(&test_store));
             ai.lend_parts(other);
             let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 person_on(&job, other, lenses.as_deref())
@@ -1200,7 +1231,7 @@ pub(super) fn run(
                         } else {
                             // The editor's People model, lent for the
                             // frame rather than a second one loaded.
-                            let other = set_ai.get_or_insert_with(Ai::new);
+                            let other = set_ai.get_or_insert_with(|| fresh_ai(&test_store));
                             other.set_patience(Some(patience.clone()));
                             other.set_cpu_fallback(fall);
                             other.set_fill_fallback(fall);
@@ -2160,6 +2191,13 @@ pub(super) fn run(
                     let release =
                         release.or_else(|| fills_release_by_test.clone().map(|r| r.release()));
                     ai.set_card_release(release);
+                    // The frame's depth first, which this round's walk
+                    // reads from the cache.
+                    if due.depth {
+                        super::depth::round(&mut ai, &due.edit, turn, &mut |ai| {
+                            give_back(ai, [&mut people_ai, &mut set_ai, &mut masks_ai], true, lock);
+                        });
+                    }
                     let (mut outcome, _) = develop_round(
                         f,
                         &due.edit,
@@ -2244,6 +2282,7 @@ pub(super) fn run(
                             round: Round::next(round.ahead),
                             left: ahead.max(1),
                             highlight: false,
+                            depth: false,
                         },
                     );
                     // On unified memory, once the round is over and no
@@ -2379,7 +2418,7 @@ pub(super) fn run(
                 }
             }
             Job::MasksFor(frame) => {
-                let ai = masks_ai.get_or_insert_with(Ai::new);
+                let ai = masks_ai.get_or_insert_with(|| fresh_ai(&test_store));
                 // Given way between two shapes to a develop, a save or a
                 // frame opened: the rest is made after, from the front.
                 let waiting = || {
@@ -2832,6 +2871,9 @@ pub(super) struct FillsDue {
     left: usize,
     /// The highlight fill is among them.
     highlight: bool,
+    /// The frame's depth for a stage that reads it is among them: made
+    /// before the round's walk ([`super::depth::round`]).
+    depth: bool,
 }
 
 impl FillsDue {
@@ -2881,7 +2923,14 @@ impl FillsDue {
                 h.kept.drop_unmade();
             }
         }
-        if fills.pending.is_empty() && !fills.highlight_pending {
+        // The depth is made in the first round after its picture, made
+        // or failed there: a fill's round still without it (its edit's
+        // key moved under it) leaves it, so the rounds end.
+        let depth = fills.depth == DepthReport::Pending && before.is_none();
+        if fills.depth == DepthReport::Pending && before.is_some() {
+            tracing::info!("the depth map: its round ended without it");
+        }
+        if fills.pending.is_empty() && !fills.highlight_pending && !depth {
             return None;
         }
         Some(Self {
@@ -2891,6 +2940,7 @@ impl FillsDue {
             round,
             left: fills.pending.len(),
             highlight: fills.highlight_pending,
+            depth,
         })
     }
 }

@@ -437,6 +437,10 @@ fn develop_with(
         }
         _ => steps,
     };
+    // The frame's depth, where a stage reads it: from the cache, else
+    // left to the round after.
+    let mut steps = steps;
+    let depth = super::depth::for_window(&mut steps, ai, edit, turn);
     // What the frame says it shows: the fill-off edit, when the fill is
     // left for the next round.
     let off;
@@ -762,6 +766,7 @@ fn develop_with(
     round.ahead = models.ahead;
     let mut fills = std::mem::take(&mut models.fills);
     fills.regions = slow_regions(edit);
+    fills.depth = depth;
     // What the card keeps from the picture shown, worked out afresh on
     // every develop, one that started past the retouch too.
     let failed: Vec<String> = fills.failed.iter().map(|(n, _)| n.clone()).collect();

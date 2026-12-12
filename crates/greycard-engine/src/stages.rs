@@ -612,6 +612,43 @@ pub enum Stage {
     Sharpen(SharpenOptions, Delta),
     /// Working to what the purpose ends at.
     Finish(Finish),
+    /// A stage that reads the frame's depth and changes nothing: a
+    /// test's, of how a depth map reaches the develop, until a stage of
+    /// the edit's reads it. Its map, none while it is not to be had.
+    #[cfg(any(test, feature = "testing"))]
+    DepthProbe(Option<DepthRef>),
+}
+
+/// The frame's depth as a develop stage reads it: its disparity
+/// (`greycard_ai::depth::Raw::disparity`), 1 at the near plane and 0 at
+/// infinity, at the model's size (504 on its long side). It lies over
+/// the develop's own frame, the Depth mask's map's: after the lens
+/// correction and at the quarter turns, before the geometry, which is
+/// the finish's; a stage brings it to its picture's size. Compared by
+/// the map's key (`crate::ai::Ai::depth_key`: the file, the lens
+/// correction, the turns), so a list with the map and one without it,
+/// or with another frame's, differ at the stage that reads it, and a
+/// walk resumes from the last point kept before it.
+#[derive(Clone)]
+pub struct DepthRef {
+    pub key: u64,
+    pub map: Arc<greycard_ai::Mask>,
+}
+
+impl PartialEq for DepthRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl std::fmt::Debug for DepthRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "DepthRef({:016x}, {}x{})",
+            self.key, self.map.width, self.map.height
+        )
+    }
 }
 
 /// What the sharpen makes for the masks' Sharpen: nothing; its delta
@@ -707,6 +744,9 @@ impl Stage {
     pub fn commutes_with_turn(&self) -> bool {
         match self {
             Stage::Lens(_) | Stage::Defringe(_) | Stage::Reduce(_) => false,
+            // A depth map is its turn's own.
+            #[cfg(any(test, feature = "testing"))]
+            Stage::DepthProbe(_) => false,
             Stage::Prepare(_)
             | Stage::Ca(_)
             | Stage::CaFit(_)
@@ -755,7 +795,18 @@ impl Stage {
             Stage::Dehaze(_) => "dehaze",
             Stage::Sharpen(..) => "sharpen",
             Stage::Finish(_) => "finish",
+            #[cfg(any(test, feature = "testing"))]
+            Stage::DepthProbe(_) => "depth probe",
         }
+    }
+
+    /// Whether the stage reads the frame's depth ([`DepthRef`]).
+    pub fn reads_depth(&self) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if let Stage::DepthProbe(_) = self {
+            return true;
+        }
+        false
     }
 }
 
@@ -948,6 +999,34 @@ impl Steps {
             .any(|(_, why)| matches!(why, Skip::Reduced | Skip::ModelsSee))
     }
 
+    /// Whether a stage of the list reads the frame's depth: the develop
+    /// has its map before the walk ([`Steps::given_depth`]).
+    pub fn reads_depth(&self) -> bool {
+        self.ops().any(Stage::reads_depth)
+    }
+
+    /// The names of the stages that read the frame's depth, for what an
+    /// export without it says.
+    pub fn depth_readers(&self) -> Vec<&'static str> {
+        self.ops()
+            .filter(|s| s.reads_depth())
+            .map(Stage::name)
+            .collect()
+    }
+
+    /// The list with `depth` given to each stage that reads the frame's
+    /// depth; none leaves each to draw without it.
+    pub fn given_depth(&mut self, depth: Option<&DepthRef>) {
+        #[cfg(any(test, feature = "testing"))]
+        for step in &mut self.steps {
+            if let Step::Op(Stage::DepthProbe(d)) = step {
+                *d = depth.cloned();
+            }
+        }
+        #[cfg(not(any(test, feature = "testing")))]
+        let _ = depth;
+    }
+
     /// Where the list runs the learned highlight fill, if it does.
     pub fn fill_at(&self) -> Option<usize> {
         self.steps
@@ -1042,6 +1121,10 @@ pub struct Needs {
     pub masks: Vec<(u64, usize)>,
     /// Whether the retouch has a patch a model fills.
     pub fills: bool,
+    /// Whether a stage reads the frame's depth ([`wants_depth`]): its
+    /// map is had before the walk, made by an export, read from the
+    /// cache by the window's first round and the reduced develop.
+    pub depth: bool,
 }
 
 /// What `edit` needs under `purpose` before the decode: the models it
@@ -1078,7 +1161,36 @@ pub fn needs(edit: &Edit, purpose: &Purpose) -> Needs {
         look,
         masks: learned_shapes(edit),
         fills,
+        depth: wants_depth(edit, purpose),
     }
+}
+
+/// Whether a stage of `edit`'s develop for `purpose` reads the frame's
+/// depth: none of the edit's yet, only a test's probe
+/// ([`DEPTH_PROBE`]). Never what the models see, which the depth map is
+/// made from, nor a prefetch's base, nor a merge's frame, which end
+/// before any such stage.
+pub fn wants_depth(edit: &Edit, purpose: &Purpose) -> bool {
+    !matches!(
+        purpose,
+        Purpose::ModelsSee | Purpose::Prefetch | Purpose::MergeInput(_)
+    ) && depth_probe(edit)
+}
+
+/// The name of an adjustment that puts the test's depth probe in a
+/// develop ([`Stage::DepthProbe`]), wherever the edit goes: the window,
+/// an export, the command line's, the reduced develop.
+#[cfg(any(test, feature = "testing"))]
+pub const DEPTH_PROBE: &str = "depth probe (a test's)";
+
+#[cfg(any(test, feature = "testing"))]
+fn depth_probe(edit: &Edit) -> bool {
+    edit.adjustments.iter().any(|a| a.name == DEPTH_PROBE)
+}
+
+#[cfg(not(any(test, feature = "testing")))]
+fn depth_probe(_: &Edit) -> bool {
+    false
 }
 
 /// The learned shapes `edit` draws: an adjustment on, its mask live,
@@ -1405,6 +1517,13 @@ pub fn stages(
     // range window takes in what an unrefined one does.
     if greycard_render::refine::refines(edit) && *purpose != Purpose::ModelsSee {
         s.tap(Tap::MaskPicture);
+    }
+    // What reads the frame's depth: past the patched picture, so the
+    // map arriving after a first picture walks again from there, and
+    // before the Detail section. Its map is given before the walk.
+    #[cfg(any(test, feature = "testing"))]
+    if wants_depth(edit, purpose) {
+        s.op(Stage::DepthProbe(None));
     }
     let wants = greycard_edit::DetailWants {
         sample: false,

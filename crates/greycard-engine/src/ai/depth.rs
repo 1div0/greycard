@@ -51,6 +51,12 @@ pub struct DepthMade {
 /// was made under, its size, and the map.
 pub(super) type KeptDepth = (Print, Option<u64>, (usize, usize), Arc<Raster16>);
 
+/// The model's answer for one frame kept in memory: its key, the answer
+/// through half floats ([`da3::Raw::through_f16`]), and its disparity
+/// ([`da3::Raw::disparity`]), made once. Always the picture's without
+/// the frame's Fill patches laid in.
+pub(super) type KeptAnswer = (Print, Arc<da3::Raw>, Arc<greycard_ai::Mask>);
+
 /// The made fills a map is made again under: the frame's base with
 /// its retouch applied, and the base it was applied to, both under the
 /// edit they were developed by, so the patches' pixels can be found
@@ -104,19 +110,10 @@ pub fn map_of(
     width: usize,
     height: usize,
 ) -> Result<Vec<u16>, String> {
-    map_from(&raw.normalized(), picture, width, height)
-}
-
-/// [`map_of`] from a map already normalized, at any size.
-fn map_from(
-    map: &greycard_ai::Mask,
-    picture: &Rgb8,
-    width: usize,
-    height: usize,
-) -> Result<Vec<u16>, String> {
+    let map = raw.normalized();
     let luma = picture.luma();
     let edged =
-        da3::upsample(map, &luma, picture.width, picture.height).map_err(|e| e.to_string())?;
+        da3::upsample(&map, &luma, picture.width, picture.height).map_err(|e| e.to_string())?;
     let sized = if (edged.width, edged.height) == (width, height) {
         edged
     } else {
@@ -364,7 +361,10 @@ impl Ai {
     /// key, else made, the model on the frame's picture as the module
     /// says, then kept. `frame` is the full develop's size, turned,
     /// which the raster's size follows; `fills`, the frame's made
-    /// fills, which it is made again under.
+    /// fills, which it is made again under. A run on the picture without
+    /// fills holds the model's answer in memory too, for a develop that
+    /// asks next ([`Ai::develop_depth_cached`]), but writes it nowhere:
+    /// only a develop's ask puts it on disk.
     pub fn depth_map(
         &mut self,
         file: &Path,
@@ -388,18 +388,204 @@ impl Ai {
             laid_in(&mut picture, f);
         }
         let (width, height, aspect) = depth_size(frame);
-        let (data, provider) = self.depth_run(&picture, width, height)?;
+        let (raw, provider) = self.depth_run(&picture)?;
+        // The map from the answer as the model gave it, not through half
+        // floats: the Depth mask's as before.
+        let data = map_of(&raw, &picture, width, height)?;
         let key = Self::depth_key(file, edit, turn);
         if let Some(path) = self.depth_path(file, key, turn, (width, height), under) {
             write_raster16(&path, height, &data);
         }
         let map = Arc::new(Raster16::from_data(aspect, width, data));
         self.depth = Some((key, under, (width, height), map.clone()));
+        if under.is_none() {
+            self.hold_answer(file, key, turn, raw, false);
+        }
         Ok(DepthMade {
             map,
             provider: Some(provider),
             seconds: start.elapsed().as_secs_f64(),
         })
+    }
+
+    /// The model's `raw` answer of the frame at `file` (its `key`, at
+    /// `turn`) held in memory through half floats, with its disparity,
+    /// and written to its own slot on disk when `write`: a develop
+    /// asked for it.
+    fn hold_answer(
+        &mut self,
+        file: &Path,
+        key: Print,
+        turn: u8,
+        raw: da3::Raw,
+        write: bool,
+    ) -> KeptAnswer {
+        let raw = raw.through_f16();
+        let disparity = Arc::new(raw.disparity());
+        let kept = (key, Arc::new(raw), disparity);
+        self.depth_answer = Some((kept.clone(), false));
+        if write {
+            self.write_answer(file, turn);
+        }
+        kept
+    }
+
+    /// The answer held in memory, of the frame at `file` at `turn`,
+    /// written to its slot, once.
+    fn write_answer(&mut self, file: &Path, turn: u8) {
+        let Some(((key, raw, _), written)) = &self.depth_answer else {
+            return;
+        };
+        if *written {
+            return;
+        }
+        let (key, raw) = (*key, raw.clone());
+        if let Some(path) = self.answer_path(file, key, turn)
+            && let Some(bits) = raw.to_f16_bits()
+        {
+            write_raster16(&path, 2 * raw.height, &bits);
+        }
+        if let Some((_, written)) = &mut self.depth_answer {
+            *written = true;
+        }
+    }
+
+    /// The model's answer of the frame at `file` under `edit` at
+    /// `turn`, from the cache alone: in memory, else its slot on disk
+    /// (and kept). None where it was never kept, a cache from before it
+    /// was among them. No model loads or runs.
+    pub fn depth_answer_cached(
+        &mut self,
+        file: &Path,
+        edit: &Edit,
+        turn: u8,
+    ) -> Option<KeptAnswer> {
+        let key = Self::depth_key(file, edit, turn);
+        if let Some((kept, _)) = &self.depth_answer
+            && kept.0 == key
+        {
+            return Some(kept.clone());
+        }
+        let path = self.answer_path(file, key, turn)?;
+        let raw = read_answer(&path)?;
+        let disparity = Arc::new(raw.disparity());
+        let kept = (key, Arc::new(raw), disparity);
+        self.depth_answer = Some((kept.clone(), true));
+        Some(kept)
+    }
+
+    /// The frame's depth for a develop stage ([`crate::stages::DepthRef`]),
+    /// from the cache alone: the disparity of the model's answer kept in
+    /// memory or on disk for the frame at `file` under `edit` at `turn`.
+    /// One a Depth mask's run held in memory is written now, the
+    /// develop's ask being what it is kept on disk for. No model runs.
+    ///
+    /// It is the frame's without its Fill patches laid in: the window's
+    /// first round asks before its retouch has run. Decided for L3: the
+    /// develop's depth is to be keyed on the fills' print, as the mask's
+    /// map is, with the unfilled answer standing in for the first
+    /// picture until the filled one is made.
+    pub fn develop_depth_cached(
+        &mut self,
+        file: &Path,
+        edit: &Edit,
+        turn: u8,
+    ) -> Option<crate::stages::DepthRef> {
+        let kept = self.depth_answer_cached(file, edit, turn)?;
+        self.write_answer(file, turn);
+        Some(depth_ref(&kept))
+    }
+
+    /// [`Ai::develop_depth_cached`], made where it is not: the model run
+    /// on the frame's picture as for the Depth mask's map, the answer
+    /// alone kept (no map is made for a frame that may have no Depth
+    /// mask). A failure that would come again (no model or runtime, a
+    /// picture that will not develop, an answer the model cannot give)
+    /// is kept by the key, and said by [`Ai::develop_depth_missing`]
+    /// until the key moves; a run refused for the card's room is not,
+    /// and is asked again once the card is given back.
+    pub fn develop_depth(
+        &mut self,
+        file: &Path,
+        edit: &Edit,
+        turn: u8,
+    ) -> Result<crate::stages::DepthRef, String> {
+        if let Some(d) = self.develop_depth_cached(file, edit, turn) {
+            return Ok(d);
+        }
+        let key = Self::depth_key(file, edit, turn);
+        let mut run = || -> Result<KeptAnswer, String> {
+            self.depth_runs_here()?;
+            let picture = self.depth_picture(file, edit, turn)?;
+            let (raw, _) = self.depth_run(&picture)?;
+            Ok(self.hold_answer(file, key, turn, raw, true))
+        };
+        match run() {
+            Ok(kept) => Ok(depth_ref(&kept)),
+            Err(why) => {
+                if self.mask_short || self.short.is_some() {
+                    tracing::info!("the depth map: {why}; asked again once the card is given back");
+                } else {
+                    self.depth_failed = Some((key, why.clone(), false));
+                }
+                Err(why)
+            }
+        }
+    }
+
+    /// The develop's depth of the frame at `file` under `edit` at `turn`
+    /// refused for the card's room twice in one round, the card given
+    /// back between: kept as failed with `why`, so a develop after it
+    /// says so and asks no round (each would load the model twice
+    /// again), until the frame is opened again or a later give-back
+    /// frees the card ([`Ai::depth_card_freed`]).
+    pub fn depth_stayed_short(&mut self, file: &Path, edit: &Edit, turn: u8, why: String) {
+        self.depth_failed = Some((Self::depth_key(file, edit, turn), why, true));
+    }
+
+    /// A give-back freed the card: a depth kept as failed for its room
+    /// is asked again.
+    pub fn depth_card_freed(&mut self) {
+        if self.depth_failed.as_ref().is_some_and(|f| f.2) {
+            self.depth_failed = None;
+        }
+    }
+
+    /// Why the develop's depth of the frame at `file` under `edit` at
+    /// `turn` cannot be made now, in the Depth mask's words: the model
+    /// not downloaded, the runtime not to be had, or its run for this
+    /// key failed in a way that would fail again. None where the model
+    /// could make it. Asked before anything is decoded, and fetches
+    /// nothing.
+    pub fn develop_depth_missing(&self, file: &Path, edit: &Edit, turn: u8) -> Option<String> {
+        if let Some((key, why, _)) = &self.depth_failed
+            && *key == Self::depth_key(file, edit, turn)
+        {
+            return Some(why.clone());
+        }
+        self.depth_runs_here().err()
+    }
+
+    /// Where the model's answer lives on disk: beside the map, in a slot
+    /// of its own named by the file, the model, [`DEPTH_VERSION`], and
+    /// the turns, not the raster's size (the answer is at the model's)
+    /// nor any fills (it is the picture's without them), its key in its
+    /// name. Its own suffix, so a scan for the map by its key
+    /// ([`Ai::depth_on_disk`]) never takes it for one.
+    fn answer_path(&self, file: &Path, key: Print, turn: u8) -> Option<PathBuf> {
+        if !self.disk {
+            return None;
+        }
+        let root = self.masks_root.clone()?;
+        let file = crate::mask_base::canonical(file);
+        let slot = answer_slot(&file, turn, DEPTH_VERSION);
+        Some(root.join(format!("{slot:016x}-{:016x}.answer.png", key.hash)))
+    }
+
+    /// Where the answer of `file` under `edit` is kept: for a test.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn answer_path_of(&self, file: &Path, edit: &Edit, turn: u8) -> Option<PathBuf> {
+        self.answer_path(file, Self::depth_key(file, edit, turn), turn)
     }
 
     /// The picture the model sees of the frame at `file`: the reduced
@@ -454,16 +640,11 @@ impl Ai {
         }
     }
 
-    /// The model run on `picture`, the map at `width` by `height`, and
-    /// where it ran. The session is let go after the run unless an
-    /// export set or the thumbnails' masks hold it, and the heap given
-    /// back, whether the run succeeded or not.
-    fn depth_run(
-        &mut self,
-        picture: &Rgb8,
-        width: usize,
-        height: usize,
-    ) -> Result<(Vec<u16>, Provider), String> {
+    /// The model run on `picture`: its answer, and where it ran. The
+    /// session is let go after the run unless an export set or the
+    /// thumbnails' masks hold it, and the heap given back, whether the
+    /// run succeeded or not.
+    fn depth_run(&mut self, picture: &Rgb8) -> Result<(da3::Raw, Provider), String> {
         self.depth_fp16_arrived();
         #[cfg(any(test, feature = "testing"))]
         if let Some(made) = self.depth_by_test {
@@ -473,14 +654,21 @@ impl Ai {
                 self.depth_loads += 1;
             }
             self.depth_runs += 1;
-            let map = map_from(&made(picture), picture, width, height);
+            // A run refused for the card's room, as `mask_room` refuses.
+            if self.depth_short_by_test > 0 {
+                self.depth_short_by_test -= 1;
+                self.mask_short = true;
+                self.short = Some("the card is short, as a test has it".into());
+                self.after_depth_run();
+                return Err("the card had not the room, as a test has it".into());
+            }
+            let raw = made(picture).plausible().map_err(|e| e.to_string());
             self.after_depth_run();
-            return Ok((map?, Provider::Cpu));
+            return Ok((raw?, Provider::Cpu));
         }
         let ran = self.depth_raw(picture);
         self.after_depth_run();
-        let (raw, provider) = ran?;
-        Ok((map_of(&raw, picture, width, height)?, provider))
+        ran
     }
 
     /// A session loaded for Core ML without its fp16 file, which has
@@ -595,6 +783,34 @@ fn depth_slot(
         ("retouched", print).hash(&mut h);
     }
     h.finish()
+}
+
+/// The model's answer's slot on disk: the depth map's ([`depth_slot`])
+/// but the raster's size and the fills, under a name of its own.
+fn answer_slot(file: &Path, turn: u8, version: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    "depth answer".hash(&mut h);
+    file.hash(&mut h);
+    greycard_ai::DEPTH.id.hash(&mut h);
+    version.hash(&mut h);
+    (turn % 4).hash(&mut h);
+    h.finish()
+}
+
+/// The develop's depth of a kept answer: its disparity, by its key.
+fn depth_ref(kept: &KeptAnswer) -> crate::stages::DepthRef {
+    crate::stages::DepthRef {
+        key: kept.0.hash,
+        map: kept.2.clone(),
+    }
+}
+
+/// A kept answer, if the file is there and is two whole planes of half
+/// floats ([`da3::Raw::from_f16_bits`]).
+fn read_answer(path: &Path) -> Option<da3::Raw> {
+    let img = image::open(path).ok()?.into_luma16();
+    let (width, rows) = (img.width() as usize, img.height() as usize);
+    da3::Raw::from_f16_bits(width, rows, &img.into_raw())
 }
 
 /// Whether the Depth shape is offered: its model is in `store`, or

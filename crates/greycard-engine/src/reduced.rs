@@ -271,16 +271,26 @@ pub fn develop(
     develop_as(path, edit, turn, lenses, &Purpose::Reduced)
 }
 
-/// [`develop`], with the fills kept on disk read through `fills`.
+/// [`develop`], with the fills kept on disk read through `fills` and
+/// the frame's depth `depth` given to a stage that reads it
+/// ([`depth_ready`]).
 pub fn develop_reading(
     path: &Path,
     edit: &Edit,
     turn: u8,
     lenses: Option<&greycard_lens::Database>,
-    fills: Option<&FillReader>,
+    (fills, depth): (Option<&FillReader>, Option<&crate::stages::DepthRef>),
     hold: &dyn crate::walk::Hold,
 ) -> Result<Developed, Why> {
-    walk_reduced(path, edit, turn, lenses, &Purpose::Reduced, fills, hold)
+    walk_reduced(
+        path,
+        edit,
+        turn,
+        lenses,
+        &Purpose::Reduced,
+        (fills, depth),
+        hold,
+    )
 }
 
 /// A reduced develop's hold while a frame is open in the editor, so a
@@ -399,17 +409,18 @@ pub fn develop_as(
     lenses: Option<&greycard_lens::Database>,
     purpose: &Purpose,
 ) -> Result<Developed, Why> {
-    walk_reduced(path, edit, turn, lenses, purpose, None, &NoHold)
+    walk_reduced(path, edit, turn, lenses, purpose, (None, None), &NoHold)
 }
 
-/// [`develop_as`], the fills read through `fills`.
+/// [`develop_as`], the fills read through `fills`, and `depth` given to
+/// a stage that reads it (none draws without it).
 fn walk_reduced(
     path: &Path,
     edit: &Edit,
     turn: u8,
     lenses: Option<&greycard_lens::Database>,
     purpose: &Purpose,
-    fills: Option<&FillReader>,
+    (fills, depth): (Option<&FillReader>, Option<&crate::stages::DepthRef>),
     hold: &dyn crate::walk::Hold,
 ) -> Result<Developed, Why> {
     debug_assert!(
@@ -432,6 +443,7 @@ fn walk_reduced(
     let decode = started.elapsed().as_secs_f64();
     let facts = input.facts(turn);
     let mut steps = stages(edit, purpose, &facts, lenses);
+    steps.given_depth(depth);
     // Nothing is kept for a walk after this one: a kept point holds its
     // picture, and the next stage would copy it rather than change it.
     steps.steps.retain(|s| !matches!(s, Step::Keep(_)));
@@ -604,6 +616,37 @@ pub fn masks_ready(ai: &mut Ai, path: &Path, edit: &Edit, turn: u8) -> Result<()
         return Err(Why::Masks(to_make));
     }
     Ok(())
+}
+
+/// The frame's depth for a stage of `edit`'s reduced develop that reads
+/// it, from the cache alone, asked before anything is decoded: none
+/// where no stage reads it. Not in the cache, the picture is not kept
+/// without it: `Why::NoModel` where its model cannot run here (tried
+/// again when a model is fetched), else `Why::OnOpen`, the map made
+/// when the frame is opened, as a fill the reduced develop cannot make.
+///
+/// Provisional. Decided for L3 (the owner's decision 4): a reduced
+/// develop with no map cached draws without what reads the depth, its
+/// pictures kept under a key that names the depth present or not, so
+/// they are made again once the map exists. That needs the edited
+/// pictures' key (`Edited::key_of`) to read the cache and a frame's
+/// key to move when its map is made, which S1 does not have.
+pub fn depth_ready(
+    ai: &mut Ai,
+    path: &Path,
+    edit: &Edit,
+    turn: u8,
+) -> Result<Option<crate::stages::DepthRef>, Why> {
+    if !crate::stages::wants_depth(edit, &Purpose::Reduced) {
+        return Ok(None);
+    }
+    if let Some(depth) = ai.develop_depth_cached(path, edit, turn) {
+        return Ok(Some(depth));
+    }
+    Err(match ai.develop_depth_missing(path, edit, turn) {
+        Some(why) => Why::NoModel(vec![format!("the depth map: {why}")]),
+        None => Why::OnOpen(vec!["the depth map".into()]),
+    })
 }
 
 /// The learned masks `edit` draws, from the mask cache alone, for the
@@ -1161,6 +1204,7 @@ impl Reducer {
         // decode: the look, and the learned masks' rasters or models.
         look_ready(edit)?;
         masks_ready(&mut self.ai(), path, edit, turn)?;
+        let depth = depth_ready(&mut self.ai(), path, edit, turn)?;
         let Some(marked) = edited.mark(&hash, key, crate::edited_pictures::REDUCED_RECIPE) else {
             // Being made by another of these threads (another link to
             // the same content, a copy): its pictures are this frame's
@@ -1186,7 +1230,14 @@ impl Reducer {
             return Err(Why::GaveWay);
         }
         let developed = self.pool().install(|| {
-            develop_reading(path, edit, turn, lenses.as_deref(), fills.as_ref(), &aside)
+            develop_reading(
+                path,
+                edit,
+                turn,
+                lenses.as_deref(),
+                (fills.as_ref(), depth.as_ref()),
+                &aside,
+            )
         })?;
         let rasters = rasters(&mut self.ai(), path, edit, turn, developed.full)?;
         // The edit may have moved while the develop ran. A frame opened
@@ -1433,7 +1484,7 @@ mod tests {
         ai.forget(Some(path.clone()));
         let reader = ai.fill_reader(&path).expect("a reader on disk");
         assert!(matches!(
-            develop_reading(&path, &edit, 0, None, Some(&reader), &NoHold),
+            develop_reading(&path, &edit, 0, None, (Some(&reader), None), &NoHold),
             Err(Why::OnOpen(_))
         ));
         // The full develop makes the fill and keeps it.
@@ -1452,8 +1503,8 @@ mod tests {
         )
         .expect("the full develop");
         assert!(full.without.is_empty());
-        let read =
-            develop_reading(&path, &edit, 0, None, Some(&reader), &NoHold).expect("the fill read");
+        let read = develop_reading(&path, &edit, 0, None, (Some(&reader), None), &NoHold)
+            .expect("the fill read");
         // The hole is the fill's, the patch's point (in units of the
         // width) at its center.
         let w = read.image.width;
@@ -1533,7 +1584,7 @@ mod tests {
         let raw = dir.join("aside.dng");
         crate::testing::linear_dng(&raw, 600, 400, "Test", "Cam");
         let aside = StandAside::new(&edited);
-        let read = develop_reading(&raw, &warm, 0, None, None, &aside);
+        let read = develop_reading(&raw, &warm, 0, None, (None, None), &aside);
         assert!(matches!(read, Err(Why::GaveWay)), "{:?}", read.map(|_| ()));
         let hash = greycard_library::hash_file(&frame.path).unwrap();
         let key = edited.key_of(&frame.path, &warm);

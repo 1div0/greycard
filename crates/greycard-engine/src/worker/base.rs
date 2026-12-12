@@ -338,6 +338,23 @@ impl<'a> WorkerModels<'a> {
 }
 
 impl WorkerModels<'_> {
+    /// An export's depth for `steps` ([`super::depth::for_export`]),
+    /// under the walk's edit and turn: what was left out without it. A run the card stayed
+    /// short of, in a patient walk, fails the item as a mask's does.
+    pub(super) fn depth_for_export(&mut self, steps: &mut crate::stages::Steps) -> Option<String> {
+        if self.short.is_some() || !steps.reads_depth() {
+            return None;
+        }
+        self.ai.take_short();
+        let left_out = super::depth::for_export(steps, self.ai, &self.edit, self.turn);
+        if let Some(why) = self.ai.take_short()
+            && self.patient
+        {
+            self.short = Some(format!("the depth map: {why}"));
+        }
+        left_out
+    }
+
     /// A picture an earlier walk kept, with a removal made below its
     /// size in it, taken ([`Ai::step_down`]).
     pub(super) fn step_down(&mut self) {

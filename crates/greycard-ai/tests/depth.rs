@@ -147,6 +147,39 @@ fn the_depth_model_sees_a_made_up_scene() {
     println!("sky {sky:.3}, ground {ground:.3}, the ground's nearest rows {near:.3}");
     assert!(sky > 0.95, "the sky is the farthest");
     assert!(near < ground && ground < sky);
+    // The disparity of the answer kept in half floats: the sky at 0,
+    // the nearest ground nearest 1, the box in front of the ground
+    // behind it; and the bits read back the answer kept.
+    let kept = raw.through_f16();
+    let bits = kept.to_f16_bits().expect("whole planes");
+    assert_eq!(
+        Raw::from_f16_bits(kept.width, 2 * kept.height, &bits).as_ref(),
+        Some(&kept)
+    );
+    let q = kept.disparity();
+    let at = |x0: usize, x1: usize, y0: usize, y1: usize| {
+        let (mut s, mut n) = (0.0, 0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                s += q.at(x * q.width / 1024, y * q.height / 683);
+                n += 1;
+            }
+        }
+        s / n as f32
+    };
+    let (sky, ground, near, behind) = (
+        at(0, 1024, 0, 200),
+        at(0, 300, 420, 683),
+        at(0, 1024, 650, 683),
+        at(0, 300, 400, 450),
+    );
+    let boxed = at(450, 570, 420, 600);
+    println!(
+        "disparity: sky {sky:.3}, ground {ground:.3}, nearest rows {near:.3}, the box {boxed:.3}"
+    );
+    assert!(sky < 0.05, "the sky at infinity");
+    assert!(near > ground && ground > sky);
+    assert!(boxed > behind, "the box before the ground behind it");
 }
 
 /// The model on the trial's own inputs, each at its shape on one

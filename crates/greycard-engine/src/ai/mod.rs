@@ -228,6 +228,20 @@ pub struct Ai {
     /// The last depth map made or read, by its key ([`Ai::depth_map`]):
     /// one for every Depth shape on the frame.
     depth: Option<depth::KeptDepth>,
+    /// The model's answer last made or read, in half floats, and its
+    /// disparity, by the map's key ([`Ai::depth_answer_cached`]): what a
+    /// develop stage that reads the depth is given. Under 2 MB at the
+    /// model's 504 px, beside a frame's hundreds. With it, whether it is
+    /// on disk: a Depth mask's run holds it unwritten until a develop
+    /// asks for it.
+    depth_answer: Option<(depth::KeptAnswer, bool)>,
+    /// A develop's depth whose making failed, by its key, and why: not
+    /// made again for the open frame until the key moves
+    /// ([`Ai::develop_depth_missing`]), so the window's rounds end.
+    /// With whether it was the card's room, twice in one round: that
+    /// one goes when a later give-back frees the card
+    /// ([`Ai::depth_card_freed`]).
+    depth_failed: Option<(Print, String, bool)>,
     /// The depth model's session, held for an export set alone
     /// ([`Ai::set_patience`]); the window's runs let it go.
     depth_session: Option<greycard_ai::Depth>,
@@ -254,10 +268,14 @@ pub struct Ai {
     /// the model's own scale, near 0 and far 1: for a test of when the
     /// map is made and what reads it.
     #[cfg(any(test, feature = "testing"))]
-    pub depth_by_test: Option<fn(&Rgb8) -> greycard_ai::Mask>,
+    pub depth_by_test: Option<fn(&Rgb8) -> greycard_ai::depth::Raw>,
     /// How many times the depth model, or the test's stand-in, ran.
     #[cfg(any(test, feature = "testing"))]
     depth_runs: usize,
+    /// How many of the stand-in's next runs are refused for the card's
+    /// room: for a test.
+    #[cfg(any(test, feature = "testing"))]
+    pub depth_short_by_test: usize,
     /// The retouched picture's kept work while the base's is in the
     /// fields, and the other way round while a shape is made again.
     other_side: Side,
@@ -508,6 +526,8 @@ impl Ai {
             fell_back: std::collections::HashSet::new(),
             salt: None,
             depth: None,
+            depth_answer: None,
+            depth_failed: None,
             depth_session: None,
             depth_lenses: None,
             depth_kept: false,
@@ -521,6 +541,8 @@ impl Ai {
             depth_by_test: None,
             #[cfg(any(test, feature = "testing"))]
             depth_runs: 0,
+            #[cfg(any(test, feature = "testing"))]
+            depth_short_by_test: 0,
             other_side: Side::default(),
             awaiting_fp16: None,
             disk: true,
@@ -675,6 +697,8 @@ impl Ai {
         self.given.clear();
         self.fell_back.clear();
         self.depth = None;
+        self.depth_answer = None;
+        self.depth_failed = None;
         self.depth_given = None;
         self.other_side = Side::default();
         self.fills.clear();

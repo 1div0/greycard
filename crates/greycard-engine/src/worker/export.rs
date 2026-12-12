@@ -365,6 +365,8 @@ pub(super) fn walk_for_export(
         Step::Keep(_) => false,
         _ => true,
     });
+    // The frame's depth, made before the walk where a stage reads it.
+    let depth_left_out = models.depth_for_export(&mut steps);
     let plan = plan(&steps, &purpose, gpu.is_some());
     let hold = ExportHold {
         stop: models.stop.clone(),
@@ -433,6 +435,7 @@ pub(super) fn walk_for_export(
     left_out.extend(super::masks::profile_left_out(edit, facts.is_raw()));
     left_out.extend(super::masks::look_left_out(edit));
     left_out.extend(masks);
+    left_out.extend(depth_left_out);
     let mut walked = walked;
     // Neither is read by the finish: the base the masks were made on,
     // and the sharpen's blend, which the viewport alone paints.
