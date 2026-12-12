@@ -59,7 +59,8 @@ design note behind it.
 
 ## 0.14.1, 2026-12-12
 
-Fixes for 0.14.0, and what was ready beside them. A graphics card out
+The first release with a signed Windows installer, with fixes for
+0.14.0 and what was ready beside them. A graphics card out
 of memory no longer fails the develop, and a Mac catches a learned
 denoise that came back wrong. Texture, Clarity, Structure, Heal, and
 frames with many Fills develop quicker. Frames move between folders
@@ -150,6 +151,8 @@ shares, and a dozen changes from contributors.
 
 ### Install
 
+- The Windows installer and programs are signed, through SignPath Foundation's certificate for open source
+  ([§732](https://github.com/jessolmstead/greycard/blob/master/docs/notes/732-the-windows-builds-signed-through-signpath.md)).
 - The Windows installer asks where to install greycard, so it can go on another drive
   ([issue 451](https://github.com/jessolmstead/greycard/issues/451)).
 - Choose where the AI models are kept in Settings, Models, and move the downloaded ones there
