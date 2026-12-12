@@ -7269,6 +7269,8 @@ pub(crate) mod tests {
             "rating<4",
             "rating>2",
             "rating<=2",
+            "rating:0,3",
+            "rating!=0,3",
             "flag:pick",
             "flag!=pick",
             "flag:none",
@@ -7313,6 +7315,27 @@ pub(crate) mod tests {
         ] {
             let filter = Filter::parse(text).unwrap();
             assert!(!filter.terms[0].is_meta(), "{text} is the index's");
+        }
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// Several values of a number field find the frames at any of
+    /// them, and `!=` the frames at none.
+    #[test]
+    fn a_number_list_finds_the_frames_with_any_of_its_values() {
+        let dir = scratch("number-lists");
+        shoot(&dir);
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        for (text, want) in [
+            ("focal:35,50", &["r5.tif", "r6.tif"][..]),
+            ("focal!=35,50", &["a7.tif"]),
+            ("iso:100,3200", &["a7.tif", "r5.tif"]),
+            ("iso!=100,3200", &["r6.tif"]),
+        ] {
+            let mut got = names(&lib, text);
+            got.sort();
+            assert_eq!(got, want, "{text}");
         }
         greycard_core::testing::remove_dir_retry(&dir);
     }

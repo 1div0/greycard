@@ -105,6 +105,17 @@ fn is(yes: bool) -> &'static str {
     if yes { "=" } else { "!=" }
 }
 
+fn number_field(field: NumberField) -> &'static str {
+    match field {
+        NumberField::Iso => "iso",
+        NumberField::Focal => "focal",
+        NumberField::Aperture => "aperture",
+        NumberField::Shutter => "shutter",
+        NumberField::Rating => "rating",
+        NumberField::Focus => "focus",
+    }
+}
+
 fn term_text(term: &Term) -> Option<String> {
     Some(match term {
         Term::Word(word) => quoted(word)?,
@@ -126,15 +137,15 @@ fn term_text(term: &Term) -> Option<String> {
             format!("{field}{op}{}", quoted(value)?)
         }
         Term::Number { field, op, value } => {
-            let field = match field {
-                NumberField::Iso => "iso",
-                NumberField::Focal => "focal",
-                NumberField::Aperture => "aperture",
-                NumberField::Shutter => "shutter",
-                NumberField::Rating => "rating",
-                NumberField::Focus => "focus",
-            };
-            format!("{field}{}{value}", cmp(*op))
+            format!("{}{}{value}", number_field(*field), cmp(*op))
+        }
+        Term::NumberList {
+            field,
+            is: yes,
+            values,
+        } => {
+            let values: Vec<String> = values.iter().map(f64::to_string).collect();
+            format!("{}{}{}", number_field(*field), is(*yes), values.join(","))
         }
         // Normalized with a space between the day and the time, which
         // would split the token; the parser takes a `T` there too.

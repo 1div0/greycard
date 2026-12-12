@@ -16,9 +16,11 @@
 //! `:` on a text field is a case-insensitive substring, `=` the
 //! whole value and `!=` not that value; a value with a space in it
 //! goes in double quotes. On a number `:` and `=` are equality and
-//! `<`, `<=`, `>`, `>=` compare; a shutter may be written `1/250`,
-//! a focal length `50mm`, an aperture `f/2.8`, and ISO and rating
-//! are whole numbers; a focus score is nought to one, the index's own
+//! `<`, `<=`, `>`, `>=` compare. Equality takes several values with
+//! commas between, `focal:35,85` for either and `!=` for neither, a
+//! decimal being written with a full stop. A shutter may be written
+//! `1/250`, a focal length `50mm`, an aperture `f/2.8`, and ISO and
+//! rating are whole numbers; a focus score is nought to one, the index's own
 //! measure of how sharp the frame's preview is, and a frame not scored
 //! yet passes no `focus` test. A date is a prefix, `2026`, `2026-09` or
 //! `2026-09-21`, spelled with dashes or EXIF's colons, and every
@@ -73,6 +75,13 @@ pub enum Term {
         field: NumberField,
         op: Cmp,
         value: f64,
+    },
+    /// Several values of one number field (`focal:35,85`): the field
+    /// is any of them, or with `is` false (`!=`) none of them.
+    NumberList {
+        field: NumberField,
+        is: bool,
+        values: Vec<f64>,
     },
     /// A date prefix, normalized to `YYYY-MM-DD HH:MM:SS` as far as
     /// it goes, compared against that much of the file's own.
@@ -593,24 +602,37 @@ fn parse_term(token: &str) -> Result<Term, ParseError> {
         _ => unreachable!("every operator is listed"),
     };
     if let Some(field) = number_field {
-        let value = number(&value, field)
-            .ok_or_else(|| err(format!("{name} wants a number, not {value:?}")))?;
-        if field == NumberField::Rating && (value < 0.0 || value > f64::from(STARS)) {
-            return Err(err(format!("a rating is 0 to {STARS} stars")));
-        }
-        if field == NumberField::Focus && value > 1.0 {
-            return Err(err("a focus score is 0 to 1".to_string()));
-        }
-        // A whole-number field takes a whole number: `rating>2.5`
-        // rounded to `rating>3` would drop the three-star frames it
-        // was asking for.
-        if field.is_whole() && value.fract() != 0.0 {
-            return Err(err(format!("{name} is a whole number; {value} is not one")));
+        let read = |part: &str| {
+            let n = number(part, field)
+                .ok_or_else(|| err(format!("{name} wants a number, not {value:?}")))?;
+            if field == NumberField::Rating && (n < 0.0 || n > f64::from(STARS)) {
+                return Err(err(format!("a rating is 0 to {STARS} stars")));
+            }
+            if field == NumberField::Focus && n > 1.0 {
+                return Err(err("a focus score is 0 to 1".to_string()));
+            }
+            // A whole-number field takes a whole number: `rating>2.5`
+            // rounded to `rating>3` would drop the three-star frames it
+            // was asking for.
+            if field.is_whole() && n.fract() != 0.0 {
+                return Err(err(format!("{name} is a whole number; {n} is not one")));
+            }
+            Ok(n)
+        };
+        // A comma lists values, a decimal being written with a full
+        // stop. An ordering has one bound, so there a comma is left
+        // to be refused as no number.
+        if matches!(cmp, Cmp::Eq | Cmp::Ne) && value.contains(',') {
+            return Ok(Term::NumberList {
+                field,
+                is: cmp == Cmp::Eq,
+                values: value.split(',').map(read).collect::<Result<_, _>>()?,
+            });
         }
         return Ok(Term::Number {
             field,
             op: cmp,
-            value,
+            value: read(&value)?,
         });
     }
     match field.as_str() {
@@ -972,6 +994,27 @@ impl Term {
                     }
                 }
             }
+            // Each value as its own test, so a real is matched through
+            // the same window as one asked alone.
+            Term::NumberList { field, is, values } => {
+                let (op, join) = if *is {
+                    (Cmp::Eq, " OR ")
+                } else {
+                    (Cmp::Ne, " AND ")
+                };
+                let each: Vec<String> = values
+                    .iter()
+                    .map(|&value| {
+                        Term::Number {
+                            field: *field,
+                            op,
+                            value,
+                        }
+                        .sql(params)
+                    })
+                    .collect();
+                format!("({})", each.join(join))
+            }
             Term::Date { op, value } => {
                 params.push(Param::Int(value.len() as i64));
                 params.push(Param::Text(value.clone()));
@@ -1091,6 +1134,11 @@ impl Term {
                     Cmp::Ge => r >= v,
                 }
             }
+            Term::NumberList {
+                field: NumberField::Rating,
+                is,
+                values,
+            } => values.iter().any(|v| *v as i64 == i64::from(meta.rating)) == *is,
             Term::Flag { is, flag } => (meta.flag == *flag) == *is,
             Term::Label { is, label } => (meta.label == *label) == *is,
             Term::Missing(yes) => !*yes,
@@ -1493,6 +1541,46 @@ mod tests {
             Filter::parse("camera:ÄRGER").unwrap().to_sql().1,
             vec![Param::Text("%ärger%".into())]
         );
+    }
+
+    /// `focal:35,85` is either of the two, `!=` neither, and each
+    /// value is read and checked as it would be on its own.
+    #[test]
+    fn a_number_takes_several_values() {
+        let sql = |t: &str| Filter::parse(t).unwrap().to_sql();
+        assert_eq!(
+            sql("iso:400,800,1600"),
+            (
+                "(files.iso = ? OR files.iso = ? OR files.iso = ?)".to_string(),
+                vec![Param::Int(400), Param::Int(800), Param::Int(1600)]
+            )
+        );
+        assert_eq!(sql("iso!=400,800").0, "(files.iso <> ? AND files.iso <> ?)");
+        assert_eq!(
+            sql("focal=35,85").0,
+            "((files.focal >= ? AND files.focal <= ?) \
+             OR (files.focal >= ? AND files.focal <= ?))"
+        );
+        assert_eq!(sql("focal:35mm,85mm"), sql("focal:35,85"));
+        assert_eq!(sql("iso:ISO400,ISO800"), sql("iso:400,800"));
+        assert_eq!(sql("shutter:1/250,1/60").1.len(), 4);
+        assert_eq!(sql(r#"iso:"400, 800""#), sql("iso:400,800"));
+        assert!(is_term("focal:35,85"));
+        // An empty place or a value that is no number refuses the
+        // whole term, and an ordering has no list to compare with.
+        for text in [
+            "iso:400,",
+            "iso:,400",
+            "iso:400,,800",
+            "iso:400,high",
+            "iso>=400,800",
+            "focal<35,85",
+        ] {
+            assert!(refused(text).contains("wants a number"), "{text}");
+        }
+        assert!(refused("rating:3,9").contains("0 to 5"));
+        assert!(refused("iso:400,1.5").contains("whole number"));
+        assert!(refused("focus:0.5,2").contains("0 to 1"));
     }
 
     #[test]
