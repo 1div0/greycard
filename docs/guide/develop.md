@@ -730,6 +730,19 @@ size. At the fit zoom you may hardly see it, so check it at 1:1.
 A mask can take the grain away where it reaches, or add more there
 ([Grain in a mask](masks.md#grain-in-a-mask)).
 
+## Effects
+
+Three ways light spreads, each off at an Amount of 0. They follow the
+crop and look the same at any export size.
+
+- **Bloom**: a lens's glow around bright light. **Amount**, **Radius**
+  (how far it reaches), and **Threshold** (how bright light must be to
+  glow, in stops over white).
+- **Halation**: the red-orange fringe film gives a lamp or a bright
+  edge. **Amount**, **Radius**, **Threshold**, and **Hue**.
+- **Diffusion**: a mist filter's veil, which spreads all the light a
+  little and eases the contrast. **Amount** and **Radius**.
+
 ## Soft proof and monitor
 
 These two sections change what you see on screen, not the edit. See

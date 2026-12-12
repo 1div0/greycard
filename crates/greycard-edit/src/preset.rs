@@ -45,6 +45,8 @@ pub enum Section {
     Lens,
     Vignette,
     Grain,
+    /// Bloom, Halation, and Diffusion.
+    Effects,
     /// The demosaic and the learned highlight fill: the raw's own
     /// reconstruction, both in camera space before the look.
     Demosaic,
@@ -79,6 +81,7 @@ impl Section {
         Section::OutputSharpen,
         Section::Vignette,
         Section::Grain,
+        Section::Effects,
         Section::Demosaic,
         Section::Camera,
         Section::Crop,
@@ -105,6 +108,7 @@ impl Section {
             Section::Lens => "lens",
             Section::Vignette => "vignette",
             Section::Grain => "grain",
+            Section::Effects => "effects",
             Section::Demosaic => "demosaic",
             Section::Camera => "camera",
             Section::Crop => "crop",
@@ -132,6 +136,7 @@ impl Section {
             Section::Lens => "Lens",
             Section::Vignette => "Vignette",
             Section::Grain => "Grain",
+            Section::Effects => "Effects",
             Section::Demosaic => "Demosaic",
             Section::Camera => "Camera profile",
             Section::Crop => "Crop",
@@ -212,6 +217,7 @@ impl Section {
             Section::Lens => onto.lens = from.lens.clone(),
             Section::Vignette => onto.vignette = from.vignette,
             Section::Grain => onto.grain = from.grain,
+            Section::Effects => onto.effects = from.effects,
             Section::Demosaic => {
                 onto.demosaic = from.demosaic;
                 onto.highlight_fill = from.highlight_fill.clone();
@@ -275,6 +281,7 @@ impl Section {
             Section::Lens => a.lens == b.lens,
             Section::Vignette => a.vignette == b.vignette,
             Section::Grain => a.grain == b.grain,
+            Section::Effects => a.effects == b.effects,
             Section::Demosaic => a.demosaic == b.demosaic && a.highlight_fill == b.highlight_fill,
             // As `copy` would lay it (`Camera::take`).
             Section::Camera => b.camera.has(&a.camera),
@@ -352,6 +359,10 @@ pub enum Part {
     GrainSize,
     GrainRoughness,
     GrainKind,
+    /// Each effect whole: its amount, radius, and the rest.
+    EffectsBloom,
+    EffectsHalation,
+    EffectsDiffusion,
 }
 
 /// The mixer's parts, band by band.
@@ -419,6 +430,9 @@ impl Part {
         Part::GrainSize,
         Part::GrainRoughness,
         Part::GrainKind,
+        Part::EffectsBloom,
+        Part::EffectsHalation,
+        Part::EffectsDiffusion,
     ];
 
     /// The section it is a part of.
@@ -448,6 +462,7 @@ impl Part {
                 Section::Vignette
             }
             GrainAmount | GrainSize | GrainRoughness | GrainKind => Section::Grain,
+            EffectsBloom | EffectsHalation | EffectsDiffusion => Section::Effects,
         }
     }
 
@@ -504,6 +519,9 @@ impl Part {
             GrainSize => "grain.size",
             GrainRoughness => "grain.roughness",
             GrainKind => "grain.kind",
+            EffectsBloom => "effects.bloom",
+            EffectsHalation => "effects.halation",
+            EffectsDiffusion => "effects.diffusion",
         }
     }
 
@@ -560,6 +578,9 @@ impl Part {
             GrainSize => "Size",
             GrainRoughness => "Roughness",
             GrainKind => "Type",
+            EffectsBloom => "Bloom",
+            EffectsHalation => "Halation",
+            EffectsDiffusion => "Diffusion",
         }
     }
 
@@ -669,6 +690,9 @@ impl Part {
             GrainSize => o.grain.size = f.grain.size,
             GrainRoughness => o.grain.roughness = f.grain.roughness,
             GrainKind => o.grain.kind = f.grain.kind,
+            EffectsBloom => o.effects.bloom = f.effects.bloom,
+            EffectsHalation => o.effects.halation = f.effects.halation,
+            EffectsDiffusion => o.effects.diffusion = f.effects.diffusion,
             MixerRed | MixerOrange | MixerYellow | MixerGreen | MixerAqua | MixerBlue
             | MixerPurple | MixerMagenta => unreachable!("a band, laid above"),
         }
@@ -2656,6 +2680,9 @@ mod tests {
         from.grain.size = 40.0;
         from.grain.roughness = 0.9;
         from.grain.kind = crate::grain::Kind::Tabular;
+        from.effects.bloom.amount = 0.3;
+        from.effects.halation.hue = 10.0;
+        from.effects.diffusion.radius = 0.9;
         let plain = Edit::default();
         // The vignette's amount takes where it acts with it.
         let mut laid = plain.clone();
@@ -2708,6 +2735,42 @@ mod tests {
                 Section::Adjustments,
             ]
         );
+    }
+
+    /// A preset of the EFFECTS section, whole or one effect, round trips
+    /// through its file and lays only what it carries.
+    #[test]
+    fn a_preset_carries_the_effects_whole_or_one_effect() {
+        let mut from = Edit::default();
+        from.light.exposure = 1.0;
+        from.effects.bloom.amount = 0.4;
+        from.effects.halation.amount = 0.2;
+        from.effects.halation.hue = 15.0;
+        from.effects.diffusion.radius = 0.8;
+        let whole = Preset::from_edit("Glow", &from, &[Section::Effects]);
+        let back = Preset::from_json(&whole.to_json()).unwrap();
+        assert_eq!(back, whole);
+        let mut onto = Edit::default();
+        onto.effects.diffusion.amount = 0.3;
+        let laid = back.applied(&onto);
+        assert_eq!(laid.effects, from.effects);
+        assert_eq!(laid.light, onto.light);
+        assert!(back.is_applied(&laid));
+
+        let one = Preset::from_choice(
+            "Red",
+            &from,
+            &Choice {
+                parts: vec![Part::EffectsHalation],
+                ..Choice::default()
+            },
+        );
+        let json = one.to_json();
+        assert!(json.contains("\"effects.halation\""), "{json}");
+        let laid = Preset::from_json(&json).unwrap().applied(&onto);
+        assert_eq!(laid.effects.halation, from.effects.halation);
+        assert_eq!(laid.effects.diffusion, onto.effects.diffusion);
+        assert_eq!(laid.effects.bloom, onto.effects.bloom);
     }
 
     #[test]
@@ -3003,7 +3066,7 @@ mod tests {
             );
         }
         let on: Vec<_> = Section::ALL.iter().filter(|s| s.by_default()).collect();
-        assert_eq!(on.len(), 15);
+        assert_eq!(on.len(), 16);
         // A film preset is a look and a strength, so the look comes
         // across by default as the rest of the look does.
         assert!(on.contains(&&Section::Look));

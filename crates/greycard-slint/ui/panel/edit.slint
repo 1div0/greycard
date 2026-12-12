@@ -898,6 +898,171 @@ export component GrainSection inherits Section {
     }
 }
 
+// Bloom, Halation, and Diffusion: light spread in the scene before
+// the tone curve, a develop op the worker runs after the Detail section
+// and before the sharpen. Each Amount a share, each Radius thousandths
+// of the frame's long edge, each Threshold stops over a diffuse white,
+// the Hue Oklab degrees: the edit's own units. Every Amount at zero is
+// no op.
+export component EffectsSection inherits Section {
+    in-out property <bool> effects-enabled;
+    in-out property <bool> collapsed-effects;
+    in-out property <float> bloom-amount;
+    in-out property <float> bloom-radius;
+    in-out property <float> bloom-threshold;
+    in-out property <float> halation-amount;
+    in-out property <float> halation-radius;
+    in-out property <float> halation-threshold;
+    in-out property <float> halation-hue;
+    in-out property <float> diffusion-amount;
+    in-out property <float> diffusion-radius;
+    in property <brush> hue-circle;
+    callback develop-changed();
+
+    title: @tr("EFFECTS");
+    icon: @image-url("../icons/film.svg");
+    collapsed <=> root.collapsed-effects;
+    switchable: true;
+    on <=> root.effects-enabled;
+    switched => { root.develop-changed(); }
+    Text {
+        text: @tr("Bloom");
+        color: root.effects-enabled ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-sm;
+    }
+    bloom-amount-slider := EditSlider {
+        label: @tr("Amount");
+        enabled: root.effects-enabled;
+        minimum: 0;
+        maximum: 1;
+        default: 0;
+        step: 0.01;
+        steps: Steps.percent;
+        value <=> root.bloom-amount;
+        scale: 100;
+        text: round(root.bloom-amount * 100) + "%";
+        changed(v) => { root.develop-changed(); }
+    }
+    bloom-radius-slider := EditSlider {
+        label: @tr("Radius");
+        enabled: root.effects-enabled;
+        logarithmic: true;
+        minimum: 0.001;
+        maximum: 0.02;
+        default: 0.008;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.bloom-radius;
+        scale: 1000;
+        text: round(root.bloom-radius * 10000) / 10;
+        changed(v) => { root.develop-changed(); }
+    }
+    bloom-threshold-slider := EditSlider {
+        label: @tr("Threshold");
+        enabled: root.effects-enabled;
+        minimum: -4;
+        maximum: 2;
+        default: 0;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.bloom-threshold;
+        text: (root.bloom-threshold >= 0 ? "+" : "") + round(root.bloom-threshold * 100) / 100 + " EV";
+        changed(v) => { root.develop-changed(); }
+    }
+    Rectangle { height: Theme.space-1; }
+    Text {
+        text: @tr("Halation");
+        color: root.effects-enabled ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-sm;
+    }
+    halation-amount-slider := EditSlider {
+        label: @tr("Amount");
+        enabled: root.effects-enabled;
+        minimum: 0;
+        maximum: 1;
+        default: 0;
+        step: 0.01;
+        steps: Steps.percent;
+        value <=> root.halation-amount;
+        scale: 100;
+        text: round(root.halation-amount * 100) + "%";
+        changed(v) => { root.develop-changed(); }
+    }
+    halation-radius-slider := EditSlider {
+        label: @tr("Radius");
+        enabled: root.effects-enabled;
+        logarithmic: true;
+        minimum: 0.001;
+        maximum: 0.02;
+        default: 0.005;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.halation-radius;
+        scale: 1000;
+        text: round(root.halation-radius * 10000) / 10;
+        changed(v) => { root.develop-changed(); }
+    }
+    halation-threshold-slider := EditSlider {
+        label: @tr("Threshold");
+        enabled: root.effects-enabled;
+        minimum: -4;
+        maximum: 2;
+        default: 0;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.halation-threshold;
+        text: (root.halation-threshold >= 0 ? "+" : "") + round(root.halation-threshold * 100) / 100 + " EV";
+        changed(v) => { root.develop-changed(); }
+    }
+    halation-hue-slider := EditSlider {
+        label: @tr("Hue");
+        enabled: root.effects-enabled;
+        tinted: true;
+        tint: root.hue-circle;
+        minimum: 0;
+        maximum: 360;
+        default: 39;
+        step: 1;
+        steps: Steps.degrees;
+        value <=> root.halation-hue;
+        text: round(root.halation-hue) + "\u{00b0}";
+        changed(v) => { root.develop-changed(); }
+    }
+    Rectangle { height: Theme.space-1; }
+    Text {
+        text: @tr("Diffusion");
+        color: root.effects-enabled ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-sm;
+    }
+    diffusion-amount-slider := EditSlider {
+        label: @tr("Amount");
+        enabled: root.effects-enabled;
+        minimum: 0;
+        maximum: 0.5;
+        default: 0;
+        step: 0.01;
+        steps: Steps.percent;
+        value <=> root.diffusion-amount;
+        scale: 100;
+        text: round(root.diffusion-amount * 100) + "%";
+        changed(v) => { root.develop-changed(); }
+    }
+    diffusion-radius-slider := EditSlider {
+        label: @tr("Radius");
+        enabled: root.effects-enabled;
+        logarithmic: true;
+        minimum: 0.005;
+        maximum: 0.08;
+        default: 0.015;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.diffusion-radius;
+        scale: 1000;
+        text: round(root.diffusion-radius * 10000) / 10;
+        changed(v) => { root.develop-changed(); }
+    }
+}
+
 export component DemosaicSection inherits Section {
     in-out property <bool> collapsed-demosaic;
     in property <bool> raw-input;

@@ -22,7 +22,7 @@ import { PresetsSection, PresetWords } from "panel/presets.slint";
 export { PresetWords }
 import { WhiteBalanceSection, ColorSection, MixerSection, BlackWhiteSection, GradingSection, TintSection } from "panel/color.slint";
 import { CurvesSection } from "panel/curve.slint";
-import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, SharpenSection, VignetteSection, GrainSection, DemosaicSection } from "panel/edit.slint";
+import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, SharpenSection, VignetteSection, GrainSection, EffectsSection, DemosaicSection } from "panel/edit.slint";
 export { DetailWords, NoiseWords } from "panel/edit.slint";
 export { FilterState } from "stores/filters.slint";
 import { LensSection } from "panel/lens.slint";
@@ -1573,6 +1573,7 @@ export component App inherits Window {
             root.collapsed-sharpen = true;
             root.collapsed-output-sharpen = true;
             root.collapsed-vignette = true;
+            root.collapsed-effects = true;
             root.collapsed-proof = true;
             root.collapsed-monitor = true;
             root.collapsed-demosaic = true;
@@ -1613,6 +1614,7 @@ export component App inherits Window {
             root.collapsed-output-sharpen = true;
             root.collapsed-vignette = true;
             root.collapsed-grain = true;
+            root.collapsed-effects = true;
             root.collapsed-proof = true;
             root.collapsed-monitor = true;
             root.collapsed-demosaic = true;
@@ -1670,6 +1672,7 @@ export component App inherits Window {
     in-out property <bool> lens-enabled: true;
     in-out property <bool> vignette-enabled: true;
     in-out property <bool> grain-enabled: true;
+    in-out property <bool> effects-enabled: true;
     in-out property <bool> output-sharpen-enabled: true;
     in-out property <bool> retouch-enabled: true;
     // Which sections are folded away; kept between runs.
@@ -1691,6 +1694,7 @@ export component App inherits Window {
     in-out property <bool> collapsed-sharpen: false;
     in-out property <bool> collapsed-vignette: false;
     in-out property <bool> collapsed-grain: false;
+    in-out property <bool> collapsed-effects: false;
     in-out property <bool> collapsed-proof: false;
     in-out property <bool> collapsed-monitor: false;
     in-out property <bool> collapsed-crop: false;
@@ -2112,6 +2116,15 @@ export component App inherits Window {
     in-out property <float> grain-size: 0.5;
     in-out property <float> grain-roughness: 0.5;
     in-out property <string> grain-kind: "Cubic";
+    in-out property <float> bloom-amount: 0;
+    in-out property <float> bloom-radius: 0.008;
+    in-out property <float> bloom-threshold: 0;
+    in-out property <float> halation-amount: 0;
+    in-out property <float> halation-radius: 0.005;
+    in-out property <float> halation-threshold: 0;
+    in-out property <float> halation-hue: 39;
+    in-out property <float> diffusion-amount: 0;
+    in-out property <float> diffusion-radius: 0.015;
     in-out property <float> output-sharpen-amount: 0;
     in-out property <float> output-sharpen-radius: 1;
     in-out property <float> output-sharpen-threshold: 0.01;
@@ -5735,6 +5748,33 @@ export component App inherits Window {
                                     grain-roughness <=> root.grain-roughness;
                                     grain-kind <=> root.grain-kind;
                                     view-changed => { root.view-changed(); }
+                                }
+                                // Bloom, Halation, and Diffusion: a develop
+                                // op, so the worker runs it, after the Detail
+                                // section and before the sharpen.
+                                if section == "effects" && root.shown-tab == "Develop": EffectsSection {
+                                    reorderable: develop-stack.movable;
+                                    reorder-started => { develop-stack.start(i); }
+                                    reorder-moved(x, y) => { develop-stack.move(x, y); }
+                                    reorder-ended(commit) => { return develop-stack.end(commit); }
+                                    one-of-panel: !root.grid-open;
+                                    has-reset: true;
+                                    reset-live: root.section-resets.effects;
+                                    reset-clicked => { root.section-reset(section); }
+                                    opened-alone => { root.alone-with-masks(); }
+                                    effects-enabled <=> root.effects-enabled;
+                                    collapsed-effects <=> root.collapsed-effects;
+                                    bloom-amount <=> root.bloom-amount;
+                                    bloom-radius <=> root.bloom-radius;
+                                    bloom-threshold <=> root.bloom-threshold;
+                                    halation-amount <=> root.halation-amount;
+                                    halation-radius <=> root.halation-radius;
+                                    halation-threshold <=> root.halation-threshold;
+                                    halation-hue <=> root.halation-hue;
+                                    diffusion-amount <=> root.diffusion-amount;
+                                    diffusion-radius <=> root.diffusion-radius;
+                                    hue-circle: root.hue-circle;
+                                    develop-changed => { root.develop-changed(); }
                                 }
                                 if section == "proof" && root.shown-tab == "Develop": ProofSection {
                                     reorderable: develop-stack.movable;

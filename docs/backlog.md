@@ -240,11 +240,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       by the Parts mask, and the red pupil goes dark and neutral
 - [ ] A plain blur: a Gaussian blur slider in a mask and in Develop,
       for softening a background by hand (a tester, email)
-- [ ] Bloom: a soft glow around the highlights
-- [ ] Halation: the red glow film gives a bright edge, as an effect
-      of its own beside the grain
-- [ ] Diffusion: a mist filter's veil, the highlights spread wide and
-      the contrast eased, apart from Bloom's tight glow
 - [ ] Light leaks: warm light spilled in from an edge, its place,
       color, and strength chosen, made in the program and not from
       scanned overlays
@@ -254,10 +249,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
       export, the picture scaled inside it or the canvas grown
       (a mat asked again, issue 222); and the typeface of the
       export's text chosen (issue 222)
-- [ ] The effects as one section beside Grain (Bloom, Halation,
-      Diffusion, Light leaks, Film burn), each in a mask as Grain is
-      (§752), and drawn at the picture's scale so an export of any
-      size matches the view
+- [ ] The effects (§874) each in a mask as Grain is (§752), and
+      Light leaks and Film burn in the EFFECTS section when built
+- [ ] Bloom on a lamp smaller than a reduced develop's pixel: the
+      preview blooms it far less than the export (§874); gather
+      before the Threshold, or leave it
+- [ ] The EFFECTS section's look and words are provisional: judged
+      in the app before 0.15.0 ships (§874)
 - [ ] SHARPEN's Radius past 2, to 3 (discussion 194)
 - [ ] A crop held to a longest side in pixels, to judge what
       resolution a tight crop leaves, as RawTherapee has (discussion

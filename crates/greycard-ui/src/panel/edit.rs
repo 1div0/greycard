@@ -722,6 +722,44 @@ fn read_roughness(shown: f32, base: f32) -> f32 {
     if shown == step(base) { base } else { shown }
 }
 
+/// A slider's value as the panel holds it, over `base`'s, on the steps
+/// it shows (`per` of them to one): `base`'s own where the panel shows
+/// the same step, so opening a frame records nothing, else the step.
+fn read_at(shown: f32, base: f32, per: f32) -> f32 {
+    let step = |r: f32| (r * per).round() / per;
+    let shown = step(shown);
+    if shown == step(base) { base } else { shown }
+}
+
+/// The effects as the panel holds them, over `base`'s, each slider on
+/// the steps it shows ([`read_at`]): a drag back to an Amount's zero is
+/// no op to the bit, and a value at its default writes nothing.
+fn read_effects(app: &App, base: &greycard_edit::Effects) -> greycard_edit::Effects {
+    use greycard_edit::effects::{Bloom, Diffusion, Halation};
+    // Amounts in hundredths, radii in tenths of a thousandth of the long
+    // edge, thresholds in hundredths of a stop, the Hue in degrees.
+    let (amount, radius, stops) = (100.0, 10_000.0, 100.0);
+    let (b, h, d) = (&base.bloom, &base.halation, &base.diffusion);
+    greycard_edit::Effects {
+        enabled: app.get_effects_enabled(),
+        bloom: Bloom {
+            amount: read_at(app.get_bloom_amount(), b.amount, amount),
+            radius: read_at(app.get_bloom_radius(), b.radius, radius),
+            threshold: read_at(app.get_bloom_threshold(), b.threshold, stops),
+        },
+        halation: Halation {
+            amount: read_at(app.get_halation_amount(), h.amount, amount),
+            radius: read_at(app.get_halation_radius(), h.radius, radius),
+            threshold: read_at(app.get_halation_threshold(), h.threshold, stops),
+            hue: read_at(app.get_halation_hue(), h.hue, 1.0),
+        },
+        diffusion: Diffusion {
+            amount: read_at(app.get_diffusion_amount(), d.amount, amount),
+            radius: read_at(app.get_diffusion_radius(), d.radius, radius),
+        },
+    }
+}
+
 pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
     let mut edit = base.clone();
     // A curve the panel holds in order that `base` has out of order,
@@ -831,6 +869,7 @@ pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
         kind: greycard_edit::grain::Kind::from_name(app.get_grain_kind().as_str())
             .unwrap_or_default(),
     };
+    edit.effects = read_effects(app, &base.effects);
     edit.output_sharpen = greycard_edit::OutputSharpen {
         enabled: app.get_output_sharpen_enabled(),
         amount: app.get_output_sharpen_amount(),
@@ -1118,6 +1157,17 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     app.set_grain_size(edit.grain.size);
     app.set_grain_roughness(edit.grain.roughness);
     app.set_grain_kind(edit.grain.kind.name().into());
+    let fx = &edit.effects;
+    app.set_effects_enabled(fx.enabled);
+    app.set_bloom_amount(fx.bloom.amount);
+    app.set_bloom_radius(fx.bloom.radius);
+    app.set_bloom_threshold(fx.bloom.threshold);
+    app.set_halation_amount(fx.halation.amount);
+    app.set_halation_radius(fx.halation.radius);
+    app.set_halation_threshold(fx.halation.threshold);
+    app.set_halation_hue(fx.halation.hue);
+    app.set_diffusion_amount(fx.diffusion.amount);
+    app.set_diffusion_radius(fx.diffusion.radius);
     app.set_output_sharpen_enabled(edit.output_sharpen.enabled);
     app.set_output_sharpen_amount(edit.output_sharpen.amount);
     app.set_output_sharpen_radius(edit.output_sharpen.radius);
@@ -1292,6 +1342,11 @@ pub(crate) const FOLDS: &[Fold] = &[
         App::set_collapsed_vignette,
     ),
     ("grain", App::get_collapsed_grain, App::set_collapsed_grain),
+    (
+        "effects",
+        App::get_collapsed_effects,
+        App::set_collapsed_effects,
+    ),
     ("proof", App::get_collapsed_proof, App::set_collapsed_proof),
     (
         "monitor",

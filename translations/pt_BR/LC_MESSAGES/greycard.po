@@ -1611,6 +1611,23 @@ msgid "Tabular"
 msgstr "Tabular"
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "EFFECTS"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Bloom"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Halation"
+msgstr "Saturação"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Diffusion"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr "DEMOSAICO"
 
@@ -3682,6 +3699,10 @@ msgstr "Vinheta"
 #: crates/greycard-ui/src/carry.rs
 msgid "Grain"
 msgstr "Granulação"
+
+#: crates/greycard-ui/src/carry.rs
+msgid "Effects"
+msgstr ""
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"

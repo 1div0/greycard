@@ -518,7 +518,8 @@ fn space_turns_the_focused_check_and_enter_and_escape_are_the_sheet_s() {
 #[test]
 fn the_arrows_move_a_focused_choice_and_a_click_takes_no_keys() {
     for sheet in [Sheet::Sync, Sheet::Preset] {
-        let opened = open(sheet, 1100.0);
+        // Tall enough that the masks' row shows under every section's.
+        let opened = open(sheet, 1200.0);
         let app = &opened.app;
         let names = walk(app, sheet);
         let join_row = || {

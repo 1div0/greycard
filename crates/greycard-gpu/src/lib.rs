@@ -19,7 +19,9 @@
 //! ([`Context::denoise_profiled`]), the local contrast
 //! ([`Context::local_contrast`]), the dehaze's block sums and apply
 //! ([`Context::dehaze_reduced`], [`Context::dehaze`]), its fit staying
-//! the reference's on the CPU, and the Bayer demosaics: AMaZE
+//! the reference's on the CPU, the effects' block sums and apply
+//! ([`Context::effects`]), their blur staying the reference's on the
+//! CPU, and the Bayer demosaics: AMaZE
 //! ([`Context::demosaic_amaze`]), RCD, VNG4, and their duals
 //! ([`Context::demosaic_rcd`], [`Context::demosaic_vng4`],
 //! [`Context::demosaic_rcd_dual`]), and Markesteijn's on X-Trans
@@ -50,6 +52,7 @@ mod defringe;
 mod dehaze;
 mod demosaic;
 mod denoise;
+mod effects;
 mod lens;
 mod local_contrast;
 mod memory;
@@ -353,6 +356,9 @@ pub struct Context {
     ca_xtrans: OnceLock<std::result::Result<ca_xtrans::Pipelines, String>>,
     local_contrast: local_contrast::Pipelines,
     dehaze: dehaze::Pipelines,
+    /// The effects' pipelines, built on their first use as the
+    /// defringe's are.
+    effects: OnceLock<std::result::Result<effects::Pipelines, String>>,
     /// The demosaics' pipelines, built on their first use: AMaZE's is
     /// the largest shader here, and a device that cannot build them
     /// still runs every other op.
@@ -482,6 +488,7 @@ impl Context {
             ca_xtrans: OnceLock::new(),
             local_contrast,
             dehaze,
+            effects: OnceLock::new(),
             demosaic: OnceLock::new(),
             amaze: OnceLock::new(),
             xtrans: OnceLock::new(),

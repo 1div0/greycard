@@ -54,8 +54,8 @@ use crate::mask::{Component, LandscapeGroup, Mask, Person, Pick, Route, Shape, S
 use crate::retouch::{self, Patch, Retouch};
 use crate::sections::{WhiteMode, WhiteOffset, WhiteWire};
 use crate::{
-    Adjustment, BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Edit, Grading,
-    Learned, Lens, LensChoice, Light, LocalGrain, LocalWhite, Look, LookLut, Mixer, Noise,
+    Adjustment, BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Edit, Effects,
+    Grading, Learned, Lens, LensChoice, Light, LocalGrain, LocalWhite, Look, LookLut, Mixer, Noise,
     OutputSharpen, Parametric, Sharpen, Tint, Tone, VERSION, Vignette, WhiteBalance,
     camera::ProfileChoice, grading::Wheel, grain::Grain, look::LutChoice,
 };
@@ -99,6 +99,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("geometry.shear", 16, "0.0"),
     ("own_render", 17, "null"),
     ("geometry.past_edge", 18, "false"),
+    ("effects", 19, "{}"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -438,6 +439,7 @@ pub(crate) fn tree(edit: &Edit) -> Value {
         geometry => geometry_tree,
         vignette => vignette_tree,
         grain => grain_tree,
+        effects => effects_tree,
         demosaic => en_of(demosaic_enum),
         highlight_fill,
         camera => camera_tree,
@@ -716,6 +718,42 @@ fn grain_tree(g: &Grain) -> Value {
     })
 }
 
+fn effects_tree(e: &Effects) -> Value {
+    take!(e, Effects {
+        enabled,
+        bloom => bloom_tree,
+        halation => halation_tree,
+        diffusion => diffusion_tree,
+    })
+}
+
+fn bloom_tree(b: &crate::effects::Bloom) -> Value {
+    take!(
+        b,
+        crate::effects::Bloom {
+            amount,
+            radius,
+            threshold,
+        }
+    )
+}
+
+fn halation_tree(h: &crate::effects::Halation) -> Value {
+    take!(
+        h,
+        crate::effects::Halation {
+            amount,
+            radius,
+            threshold,
+            hue
+        }
+    )
+}
+
+fn diffusion_tree(d: &crate::effects::Diffusion) -> Value {
+    take!(d, crate::effects::Diffusion { amount, radius })
+}
+
 fn camera_tree(c: &Camera) -> Value {
     take!(c, Camera {
         profile => en_of(profile_choice_enum),
@@ -959,6 +997,24 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
     e.tint.enabled = false;
     e.vignette.place = crate::vignette::Place::Display;
     e.grain.roughness = 0.8;
+    e.effects = Effects {
+        enabled: false,
+        bloom: crate::effects::Bloom {
+            amount: 0.3,
+            radius: 0.2,
+            threshold: 0.6,
+        },
+        halation: crate::effects::Halation {
+            amount: 0.4,
+            radius: 0.005,
+            threshold: -2.0,
+            hue: 20.0,
+        },
+        diffusion: crate::effects::Diffusion {
+            amount: 0.5,
+            radius: 0.7,
+        },
+    };
     e.lens.chosen = LensChoice::Database("A lens".into());
     e.look_lut.lut = LutChoice::Named("A look".into());
     e.highlight_fill = Some("hl-1".into());
@@ -1527,6 +1583,7 @@ fn an_edit_without_a_lift_keeps_its_floor_and_writes_none() {
         e.geometry.shear = 0.0;
         e.own_render = None;
         e.geometry.past_edge = false;
+        e.effects = Effects::default();
         assert!(crate::levels::write_floor([&e]) < 13, "{name}");
         let json = serde_json::to_value(&e).unwrap();
         assert!(json.get("lift").is_none(), "{name}");

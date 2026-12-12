@@ -16,6 +16,7 @@ pub mod dehaze;
 pub mod denoise;
 pub mod depth_edge;
 pub mod dual;
+pub mod effects;
 pub mod foreground;
 pub mod gain_map;
 pub mod gain_table;

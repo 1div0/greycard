@@ -27,6 +27,8 @@ design note behind it.
 
 ### Develop
 
+- A new EFFECTS section adds Bloom, Halation, and Diffusion: a lens's glow, a film's red fringe, and a mist filter's veil
+  ([§874](https://github.com/jessolmstead/greycard/blob/master/docs/notes/874-bloom-halation-and-diffusion.md)).
 - On integrated graphics that share the machine's memory, the generative remove keeps to half of it and no longer runs the machine out
   ([§871](https://github.com/jessolmstead/greycard/blob/master/docs/notes/871-the-generative-remove-on-any-unified-memory.md)).
 - Moving a mask's Opacity no longer switches Show mask off; the mask's other sliders still do (issue 471).

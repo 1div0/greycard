@@ -3082,6 +3082,14 @@ fn cpu_op(
             });
             st.buf = Buf::Working(Arc::new(image));
         }
+        Stage::Effects(options) => {
+            // The sharpen's guide, where there is one, is left as it
+            // was: the spread light is smooth at the sharpen's scale,
+            // and what is flat there is the scene's.
+            let mut image = owned(working(&mut st.buf));
+            greycard_core::develop::effects::effects(&mut image, options);
+            st.buf = Buf::Working(Arc::new(image));
+        }
         Stage::Sharpen(options, Delta::Only) => {
             // The picture as it was; the delta of what the sharpen
             // would have done, for the masks' Sharpen.
@@ -3437,6 +3445,19 @@ fn device_run(
                         let (out, stats) = ctx.dehaze(&image, &model)?;
                         walked.dehaze = Some(stats);
                         image = Arc::new(out);
+                        unchanged = None;
+                    }
+                }
+                places.push(Place::Gpu);
+            }
+            Step::Op(Stage::Effects(options)) => {
+                match texture.as_ref().filter(|_| j == last) {
+                    Some(out) => {
+                        ctx.effects_to_viewport(&image, options, out)?;
+                        written = Some(out.clone());
+                    }
+                    None => {
+                        image = Arc::new(ctx.effects(&image, options)?);
                         unchanged = None;
                     }
                 }
@@ -5143,6 +5164,96 @@ mod tests {
                 cpu.data.len()
             );
             assert!(worst <= 1e-4, "{worst:.3e}");
+        }
+    }
+
+    /// The effects run on a device: in an export, before the sharpen
+    /// and as the run's last op, its picture within rounding of the
+    /// same walk with the device's ops on the CPU; and in the viewport,
+    /// where with no sharpen after them they write its texture.
+    #[test]
+    fn the_effects_run_on_a_device_and_match_the_cpu() {
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame());
+        for sharpen in [true, false] {
+            let mut e = edit();
+            e.lens.defringe = false;
+            e.sharpen.enabled = sharpen;
+            e.effects.bloom.amount = 0.6;
+            e.effects.bloom.threshold = 0.1;
+            e.effects.halation.amount = 0.5;
+            e.effects.diffusion.amount = 0.3;
+            let purpose = Purpose::Export(Box::default());
+            let steps = stages::stages(&e, &purpose, &input.facts(0), None);
+            let at = steps
+                .steps
+                .iter()
+                .position(|s| matches!(s, Step::Op(Stage::Effects(_))))
+                .expect("the effects are a step");
+            let lent = plan(&steps, &purpose, true);
+            assert_eq!(lent[at], Place::Gpu);
+            let mut go = |plan: &[Place]| {
+                walk(
+                    &steps,
+                    plan,
+                    &input,
+                    &mut Kept::new(),
+                    &mut NoModels,
+                    &mut gpu,
+                    &NoHold,
+                )
+                .expect("the export walks")
+            };
+            let walked = go(&lent);
+            assert_eq!(walked.places[at], Place::Gpu, "sharpen {sharpen}");
+            let device = picture(&walked);
+            let mut cpu_plan = lent.clone();
+            for (s, p) in steps.steps.iter().zip(&mut cpu_plan) {
+                if matches!(
+                    s,
+                    Step::Op(
+                        Stage::LocalContrast(_)
+                            | Stage::Dehaze(_)
+                            | Stage::Effects(_)
+                            | Stage::Sharpen(..)
+                    )
+                ) {
+                    *p = Place::Cpu;
+                }
+            }
+            let cpu = picture(&go(&cpu_plan));
+            let mut moved = 0f32;
+            for (a, b) in cpu.data.iter().zip(&device.data) {
+                let r = (a - b).abs() / a.abs().max(1e-2);
+                assert!(
+                    r <= 1e-3,
+                    "sharpen {sharpen}: {a} on the CPU, {b} on the device"
+                );
+                moved = moved.max(r);
+            }
+            println!("sharpen {sharpen}: {moved:.3e} relative at worst");
+
+            let viewport = stages::stages(&e, &Purpose::Viewport, &input.facts(0), None);
+            let at = viewport
+                .steps
+                .iter()
+                .position(|s| matches!(s, Step::Op(Stage::Effects(_))))
+                .unwrap();
+            let vplan = plan(&viewport, &Purpose::Viewport, true);
+            let walked = walk(
+                &viewport,
+                &vplan,
+                &input,
+                &mut Kept::new(),
+                &mut NoModels,
+                &mut gpu,
+                &NoHold,
+            )
+            .expect("the viewport walks");
+            assert_eq!(walked.places[at], Place::Gpu);
+            assert!(matches!(walked.buf, Buf::Texture(_)));
         }
     }
 

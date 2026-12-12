@@ -99,6 +99,16 @@ pub const LEVELS: &[Level] = &[
         name: "geometry.past_edge",
         holds: |e| e.geometry.past_edge,
     },
+    // 2026-12-11: the effects (Bloom, Halation, Diffusion) with an
+    // Amount over zero, on or off. A build at 18 draws the frame without
+    // them and would drop them. With every Amount at zero they hold no
+    // level, though they are written: what a build at 18 drops of them
+    // shows nowhere.
+    Level {
+        level: 19,
+        name: "effects",
+        holds: |e| e.effects.has_amount(),
+    },
 ];
 
 /// A level a field outside every state holds: the meta, a line's
@@ -221,6 +231,22 @@ mod tests {
         rough.grain.roughness = 0.8;
         assert_eq!(write_floor([&Edit::default(), &rough]), 11);
         assert!((LEVELS[0].holds)(&rough));
+    }
+
+    /// Effects with an Amount over zero hold level 19, switched off or
+    /// not; an inert radius with every Amount at zero holds none, so an
+    /// older build still writes the file.
+    #[test]
+    fn effects_with_an_amount_hold_level_19_on_or_off() {
+        let mut edit = Edit::default();
+        edit.effects.bloom.radius = 0.01;
+        edit.effects.halation.hue = 10.0;
+        assert_eq!(write_floor([&edit]), VERSION);
+        edit.effects.diffusion.amount = 0.2;
+        assert_eq!(write_floor([&edit]), 19);
+        assert!((LEVELS[8].holds)(&edit));
+        edit.effects.enabled = false;
+        assert_eq!(write_floor([&edit]), 19);
     }
 
     /// An edit with a Depth shape, switched off or not, holds level 12,

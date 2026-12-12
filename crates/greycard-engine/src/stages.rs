@@ -20,6 +20,7 @@ use greycard_core::develop::defringe::DefringeOptions;
 use greycard_core::develop::dehaze::DehazeOptions;
 use greycard_core::develop::denoise::DenoiseOptions;
 use greycard_core::develop::dual::DualContrast;
+use greycard_core::develop::effects::EffectsOptions;
 use greycard_core::develop::gain_map::MapPlacement;
 use greycard_core::develop::lens::LensCorrection;
 use greycard_core::develop::local_contrast::LocalContrastOptions;
@@ -607,6 +608,9 @@ pub enum Stage {
     Retouch(Retouch, Fills, Option<crate::shown::Shown>),
     LocalContrast(LocalContrastOptions),
     Dehaze(DehazeOptions),
+    /// Bloom, Halation, and Diffusion: light spread in the scene, its
+    /// thresholds read at the finish's exposure.
+    Effects(EffectsOptions),
     /// The capture sharpen, and the delta beside it for the masks'
     /// Sharpen when one asks.
     Sharpen(SharpenOptions, Delta),
@@ -696,6 +700,7 @@ impl Stage {
             | Stage::Defringe(_)
             | Stage::LocalContrast(_)
             | Stage::Dehaze(_)
+            | Stage::Effects(_)
             | Stage::Sharpen(..) => true,
             Stage::Lens(c) => c.iter().any(LensCorrection::moves),
             _ => false,
@@ -743,7 +748,9 @@ impl Stage {
     /// so a new one is decided here and not taken to commute.
     pub fn commutes_with_turn(&self) -> bool {
         match self {
-            Stage::Lens(_) | Stage::Defringe(_) | Stage::Reduce(_) => false,
+            // Its grids' blocks are laid from the picture's corner,
+            // which a turn moves.
+            Stage::Lens(_) | Stage::Defringe(_) | Stage::Reduce(_) | Stage::Effects(_) => false,
             // A depth map is its turn's own.
             #[cfg(any(test, feature = "testing"))]
             Stage::DepthProbe(_) => false,
@@ -793,6 +800,7 @@ impl Stage {
             Stage::Retouch(..) => "retouch",
             Stage::LocalContrast(_) => "local contrast",
             Stage::Dehaze(_) => "dehaze",
+            Stage::Effects(_) => "effects",
             Stage::Sharpen(..) => "sharpen",
             Stage::Finish(_) => "finish",
             #[cfg(any(test, feature = "testing"))]
@@ -1549,6 +1557,14 @@ pub fn stages(
     if *purpose == Purpose::ModelsSee {
         return s;
     }
+    // After the Detail section and the dehaze, which work on the scene,
+    // and before the sharpen, as a filter's or a lens's spread is in
+    // the light the sensor records; not what the models see.
+    s.op_if(
+        edit.effects
+            .options(effects_stops(edit, facts))
+            .map(Stage::Effects),
+    );
     s.keep(Keep::PreSharpen);
     // A mask's Sharpen reads the sharpen's delta, made by the global's
     // settings whether or not the global sharpens the picture.
@@ -1583,6 +1599,22 @@ pub fn stages(
         },
     }));
     s
+}
+
+/// The stops of exposure the finish puts on the picture `facts`
+/// describe under `edit`, which the effects read their thresholds at:
+/// a raw's baseline (its body's or the one the edit keeps, its lift,
+/// and a merge's headroom) and the Exposure; a picture's Exposure.
+fn effects_stops(edit: &Edit, facts: &Facts) -> f32 {
+    let baseline = match facts.input {
+        InputKind::Raw { .. } => edit.look_baseline(
+            &facts.identity.make,
+            &facts.identity.model,
+            facts.headroom(),
+        ),
+        InputKind::Picture { .. } => 0.0,
+    };
+    baseline + edit.light.exposure
 }
 
 /// The version of the learned highlight fill `edit` names, when this
@@ -2498,6 +2530,80 @@ mod tests {
     /// finish on the CPU alone, and only for a range shape under a
     /// Detail section that does something; the viewport's list does
     /// not change, and no band asks for it.
+    /// The effects are a step only where an Amount acts: an edit at
+    /// their default, or switched off, has the list it had before them.
+    /// With one on, the step sits after the dehaze and before the
+    /// picture the sharpen starts from, in every purpose but what the
+    /// models see, and reads its threshold at the finish's exposure,
+    /// where a threshold acts.
+    #[test]
+    fn the_effects_are_a_step_only_where_an_amount_acts() {
+        let plain = Edit::default();
+        let mut edit = plain.clone();
+        edit.effects.bloom.radius = 0.9;
+        edit.effects.halation.hue = 10.0;
+        for p in [Purpose::Viewport, export(), Purpose::Reduced] {
+            assert_eq!(
+                stages(&edit, &p, &raw(0), None),
+                stages(&plain, &p, &raw(0), None)
+            );
+        }
+        edit.detail.dehaze = 0.3;
+        edit.effects.diffusion.amount = 0.4;
+        let effects = |s: &Step| matches!(s, Step::Op(Stage::Effects(_)));
+        for p in [Purpose::Viewport, export(), Purpose::Reduced] {
+            let steps = stages(&edit, &p, &raw(0), None).steps;
+            let at = steps
+                .iter()
+                .position(effects)
+                .expect("the effects are a step");
+            let dehaze = steps
+                .iter()
+                .position(|s| matches!(s, Step::Op(Stage::Dehaze(_))))
+                .unwrap();
+            let pre = steps
+                .iter()
+                .position(|s| matches!(s, Step::Keep(Keep::PreSharpen)))
+                .unwrap();
+            assert!(dehaze < at && at < pre, "{p:?}");
+        }
+        assert!(
+            !stages(&edit, &Purpose::ModelsSee, &raw(0), None)
+                .steps
+                .iter()
+                .any(effects)
+        );
+        let gain = |e: &Edit| {
+            stages(e, &Purpose::Viewport, &raw(0), None)
+                .ops()
+                .find_map(|s| match s {
+                    Stage::Effects(o) => Some(o.gain),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        // The Diffusion alone reads no threshold: an Exposure move gives
+        // the same list, so nothing before the finish walks again.
+        let mut brighter = edit.clone();
+        brighter.light.exposure += 1.0;
+        assert_eq!(gain(&edit), 1.0);
+        assert_eq!(
+            stages(&edit, &Purpose::Viewport, &raw(0), None),
+            stages(&brighter, &Purpose::Viewport, &raw(0), None)
+        );
+        // With the Bloom on, its threshold follows the Exposure.
+        edit.effects.bloom.amount = 0.4;
+        brighter.effects.bloom.amount = 0.4;
+        assert!((gain(&brighter) / gain(&edit) - 2.0).abs() < 1e-5);
+        edit.effects.enabled = false;
+        assert!(
+            !stages(&edit, &Purpose::Viewport, &raw(0), None)
+                .steps
+                .iter()
+                .any(effects)
+        );
+    }
+
     #[test]
     fn the_sample_is_tapped_for_a_finish_on_the_cpu() {
         use greycard_edit::mask::{Component, Shape};

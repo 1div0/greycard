@@ -1602,6 +1602,23 @@ msgid "Tabular"
 msgstr "평판형"
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "EFFECTS"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Bloom"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Halation"
+msgstr "채도"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Diffusion"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr "디모자이크"
 
@@ -3650,6 +3667,10 @@ msgstr "비네팅"
 #: crates/greycard-ui/src/carry.rs
 msgid "Grain"
 msgstr "그레인"
+
+#: crates/greycard-ui/src/carry.rs
+msgid "Effects"
+msgstr ""
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"

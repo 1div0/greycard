@@ -187,6 +187,112 @@ fn the_vignette_place_choice_carries_the_field() {
     );
 }
 
+/// The EFFECTS section's sliders carry the edit's fields both ways; a
+/// slider brought back to the step its value shows reads the edit's
+/// own value, so a drag back to an Amount's zero is no op to the bit;
+/// and every slider is drawn, found by its element id, in the order the
+/// section lists them.
+#[test]
+fn the_effects_sliders_carry_the_section() {
+    use greycard_edit::effects::{Bloom, Diffusion, Effects, Halation};
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 4000.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    for (_, _, set) in FOLDS {
+        set(&app, true);
+    }
+    app.set_collapsed_effects(false);
+    crate::testing::settle(&app);
+    let ids = [
+        "bloom-amount-slider",
+        "bloom-radius-slider",
+        "bloom-threshold-slider",
+        "halation-amount-slider",
+        "halation-radius-slider",
+        "halation-threshold-slider",
+        "halation-hue-slider",
+        "diffusion-amount-slider",
+        "diffusion-radius-slider",
+    ];
+    let mut last = f32::MIN;
+    for id in ids {
+        let e = ElementHandle::find_by_element_id(&app, &format!("EffectsSection::{id}"))
+            .next()
+            .unwrap_or_else(|| panic!("{id} is drawn"));
+        let y = e.absolute_position().y;
+        assert!(y > last, "{id} under the one before");
+        last = y;
+    }
+
+    let mut edit = state.borrow().develop.edit.clone();
+    edit.effects = Effects {
+        enabled: false,
+        bloom: Bloom {
+            amount: 0.42,
+            radius: 0.0125,
+            threshold: -2.5,
+        },
+        halation: Halation {
+            amount: 0.3,
+            radius: 0.0021,
+            threshold: 0.75,
+            hue: 20.0,
+        },
+        diffusion: Diffusion {
+            amount: 0.55,
+            radius: 0.04,
+        },
+    };
+    show_edit(&state.borrow(), &edit, &app, Some(0));
+    assert!(!app.get_effects_enabled());
+    assert_eq!(app.get_bloom_threshold(), -2.5);
+    assert_eq!(app.get_halation_threshold(), 0.75);
+    assert_eq!(app.get_halation_hue(), 20.0);
+    assert_eq!(app.get_diffusion_radius(), 0.04);
+    // The Threshold shows in stops, signed, and the Radius as a plain
+    // number, thousandths of the long edge.
+    crate::testing::settle(&app);
+    let said = |id: &str| {
+        ElementHandle::find_by_element_id(&app, &format!("EffectsSection::{id}"))
+            .next()
+            .and_then(|e| e.accessible_value())
+            .map(|v| v.to_string())
+    };
+    assert_eq!(said("bloom-threshold-slider").as_deref(), Some("-2.5 EV"));
+    assert_eq!(
+        said("halation-threshold-slider").as_deref(),
+        Some("+0.75 EV")
+    );
+    assert_eq!(said("bloom-radius-slider").as_deref(), Some("12.5"));
+    assert_eq!(said("diffusion-amount-slider").as_deref(), Some("55%"));
+    assert_eq!(read_edit(&app, &edit, Some(0)).effects, edit.effects);
+
+    // A drag back to the zero's step, and to the Hue's degree.
+    app.set_bloom_amount(0.0004);
+    app.set_halation_hue(20.3);
+    let mut from = edit.clone();
+    from.effects.bloom.amount = 0.0;
+    let read = read_edit(&app, &from, Some(0));
+    assert_eq!(read.effects.bloom.amount, 0.0);
+    assert_eq!(read.effects.halation.hue, 20.0);
+    // A real move is the step it shows.
+    app.set_diffusion_amount(0.334);
+    assert_eq!(
+        read_edit(&app, &from, Some(0)).effects.diffusion.amount,
+        0.33
+    );
+    // The Threshold on its hundredths of a stop, the Radius on its tenths
+    // of a thousandth of the long edge.
+    app.set_bloom_threshold(-1.234);
+    app.set_bloom_radius(0.00612);
+    let read = read_edit(&app, &from, Some(0));
+    assert_eq!(read.effects.bloom.threshold, -1.23);
+    assert_eq!(read.effects.bloom.radius, 0.0061);
+}
+
 /// One section open at a time: off, sections open side by side;
 /// on, opening one, by its header or by the settings' restore,
 /// folds the others of the tab and leaves the panes' alone.

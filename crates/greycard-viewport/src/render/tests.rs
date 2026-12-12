@@ -8650,6 +8650,8 @@ fn case_fields(case: &Case, seen: &mut Moved) {
         vignette,
         grain,
         // The develop's, before the finish.
+        effects: _,
+        // The develop's, before the finish.
         demosaic: _,
         // The develop's, before the finish.
         highlight_fill: _,

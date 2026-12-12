@@ -1601,6 +1601,23 @@ msgid "Tabular"
 msgstr "平板"
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "EFFECTS"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Bloom"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Halation"
+msgstr "彩度"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Diffusion"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr "デモザイク"
 
@@ -3655,6 +3672,10 @@ msgstr "ビネット"
 #: crates/greycard-ui/src/carry.rs
 msgid "Grain"
 msgstr "粒子"
+
+#: crates/greycard-ui/src/carry.rs
+msgid "Effects"
+msgstr ""
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Camera profile"
