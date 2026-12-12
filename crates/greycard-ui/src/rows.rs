@@ -250,8 +250,13 @@ pub(crate) fn bring_knowing(
         .par_iter()
         .zip(knows.par_iter())
         .map(|(path, knows)| {
-            let mut held =
-                greycard_library::held::from_disk_knowing(path, sidecars, fresh, shape, *knows);
+            let mut held = greycard_library::held::from_disk_knowing(
+                path,
+                sidecars,
+                fresh,
+                shape,
+                knows.clone(),
+            );
             hold_unreadable(&mut held, path);
             if let Some(read) = read {
                 read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3063,6 +3068,7 @@ mod camera_frames {
             camera_frame,
             start: None,
             camera_stars: None,
+            camera_words: None,
         }
     }
 

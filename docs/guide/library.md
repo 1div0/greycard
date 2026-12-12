@@ -572,6 +572,10 @@ a standard `.xmp` beside each raw. An `.xmp` that is already there is
 read either way. Picks and rejects have no XMP field, so they stay in
 the `.gcd`.
 
+A JPEG, TIFF, or DNG that another program saved its title, caption,
+keywords, rating, or label inside shows them too. An `.xmp` beside the
+file is read in their place, and what you set in greycard stays.
+
 ### Lightroom edits in XMP sidecars
 
 When a raw has a Lightroom XMP beside it (`IMG_0001.xmp`) with develop

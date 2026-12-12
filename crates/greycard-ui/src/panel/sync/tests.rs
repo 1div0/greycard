@@ -4623,6 +4623,7 @@ fn a_row_not_read_for_the_lift_leaves_a_stand_ins_lift() {
         camera_frame: None,
         start,
         camera_stars: None,
+        camera_words: None,
     };
     {
         let mut st = state.borrow_mut();

@@ -534,6 +534,29 @@ impl Meta {
     pub fn set_time_shift(&mut self, seconds: i64) {
         self.time_shift = seconds.clamp(-SHIFT_LIMIT, SHIFT_LIMIT);
     }
+
+    /// The words `from` says (its title, caption, keywords, and label)
+    /// put into each of those this meta says nothing for: what the
+    /// packet a picture embeds gives a frame nothing else gave words.
+    /// True when any moved.
+    pub fn fill_words(&mut self, from: &Meta) -> bool {
+        let mut moved = false;
+        for field in [Text::Title, Text::Caption] {
+            if self.text(field).is_empty() && !from.text(field).is_empty() {
+                self.put_text(field, from.text(field));
+                moved = true;
+            }
+        }
+        if self.keywords.is_empty() && !from.keywords.is_empty() {
+            self.set_keywords(from.keywords.clone());
+            moved = true;
+        }
+        if self.label == Label::None && from.label != Label::None {
+            self.label = from.label;
+            moved = true;
+        }
+        moved
+    }
 }
 
 /// When a field was last set, by which save, and from what: the time

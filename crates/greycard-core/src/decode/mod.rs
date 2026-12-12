@@ -314,8 +314,10 @@ pub fn index_read_path(path: impl AsRef<Path>) -> Result<rawler_backend::IndexRe
 /// The rating a raw's camera wrote into it, as bytes ([`CameraRating`]),
 /// for a reader that has not the index's read of it: from the pieces a
 /// metadata read on this thread kept ([`crate::kept`]), and otherwise
-/// from the file, its head and the few pieces the rating is in. Nothing
-/// for a file that is not a raw, or will not open.
+/// from the file, its head and the few pieces the rating is in. The
+/// packet a JPEG or a TIFF picture embeds is read the same way, for the
+/// words another program wrote into it ([`embeds_packet`]). Nothing for
+/// any other file, or one that will not open.
 pub fn camera_rating_path(path: impl AsRef<Path>) -> CameraRating {
     camera_rating_read(path).unwrap_or_default()
 }
@@ -325,7 +327,7 @@ pub fn camera_rating_path(path: impl AsRef<Path>) -> CameraRating {
 /// error, for a caller that must not take the one for the other.
 pub fn camera_rating_read(path: impl AsRef<Path>) -> std::io::Result<CameraRating> {
     let path = path.as_ref();
-    if !is_raw_path(path) {
+    if !embeds_packet(path) {
         return Ok(CameraRating::default());
     }
     if let Some(pieces) = crate::kept::kept_raw(path) {
@@ -334,11 +336,42 @@ pub fn camera_rating_read(path: impl AsRef<Path>) -> std::io::Result<CameraRatin
     crate::kept::note_read(path);
     let file = std::fs::File::open(path)?;
     let len = file.metadata()?.len();
+    if !is_raw_path(path) {
+        // A picture: its pieces read as asked, each held no longer than
+        // the next, rather than a buffer the file's size behind the
+        // memory gate.
+        let mut plain = rating::Plain::new(std::io::BufReader::with_capacity(16 * 1024, file), len);
+        let found = rating::read(&mut plain);
+        return match plain.failed() {
+            Some(e) => Err(e),
+            None => Ok(found),
+        };
+    }
     let Some(mut sparse) = sparse::Sparse::new(file, len) else {
         return Ok(CameraRating::default());
     };
     sparse.fetch(0, sparse::HEAD)?;
     Ok(rating::read(&mut sparse))
+}
+
+/// Whether the file at `path` may embed an XMP packet where
+/// [`camera_rating_read`] looks: a raw, a JPEG, or a TIFF picture. A
+/// PNG's `iTXt` chunk and a HEIF's item are not read.
+pub fn embeds_packet(path: &Path) -> bool {
+    is_raw_path(path)
+        || path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            ["jpg", "jpeg", "tif", "tiff"].contains(&e.to_ascii_lowercase().as_str())
+        })
+}
+
+/// Whether the packet the file at `path` embeds may hold words another
+/// program wrote (a title, keywords): a JPEG, a TIFF, or a DNG, the files
+/// Lightroom saves its metadata into. A camera's own raw keeps a packet
+/// for its stars alone, so a reader after words reads none of them.
+pub fn may_hold_words(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["jpg", "jpeg", "tif", "tiff", "dng"].contains(&e.to_ascii_lowercase().as_str())
+    })
 }
 
 /// [`camera_rating_path`] of a file held in memory, whole or as the

@@ -2320,22 +2320,24 @@ fn frame_sidecar<'a>(st: &'a State, source: &Path) -> std::borrow::Cow<'a, greyc
 /// queued entry's from another folder above all, so carries the
 /// keywords another program put in its XMP.
 ///
-/// The camera's stars are the index row's where the window lists the
-/// frame and its row has them, and otherwise none: reading them would
-/// fetch the head of every unread raw with no `.gcd` on this thread, so
-/// such a frame's export carries none, as it did before it read the
-/// XMP. Under a root that is offline nothing is read, as the window
-/// reads no sidecar there, and the export carries no words.
+/// What the file says inside it (the camera's stars, the words another
+/// program wrote into its packet) is the index row's where the window
+/// lists the frame and its row has them, and otherwise none: reading it
+/// would fetch the head of every unread frame with no `.gcd` on this
+/// thread, so such a frame's export carries none of it, as it did
+/// before it read the XMP. Under a root that is offline nothing is
+/// read, as the window reads no sidecar there, and the export carries
+/// no words.
 fn sidecar_beside(st: &State, source: &Path) -> greycard_edit::Sidecar {
     use greycard_edit_io::on_disk::{CameraStars, Lift, read_words};
     let fresh = st.window.fresh();
-    let stars = match st
+    let inside = match st
         .file_by_path(source)
         .and_then(|f| st.from_row.get(f))
         .map(|r| r.knows().stars)
     {
-        Some(CameraStars::Given(stars)) => stars,
-        _ => None,
+        Some(CameraStars::Given(inside)) => inside,
+        _ => Default::default(),
     };
     let offline = crate::rows::offline_root_of(st, source);
     if let Some(root) = &offline {
@@ -2346,11 +2348,11 @@ fn sidecar_beside(st: &State, source: &Path) -> greycard_edit::Sidecar {
         );
     }
     match st.window.sidecars() {
-        Some(_) if offline.is_none() => read_words(source, fresh, stars),
+        Some(_) if offline.is_none() => read_words(source, fresh, inside),
         _ => {
             let knows = greycard_library::held::Knows {
                 lift: Lift::Left,
-                stars: CameraStars::Given(stars),
+                stars: CameraStars::Given(inside),
             };
             greycard_library::held::from_disk_knowing(source, None, fresh, |_, _| None, knows)
                 .sidecar

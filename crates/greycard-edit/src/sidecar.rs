@@ -1364,6 +1364,60 @@ impl Sidecar {
         base.meta.set_rating(stars);
     }
 
+    /// The words `inside` says (title, caption, keywords, label) as a
+    /// read found them, each where the meta says nothing for it, as
+    /// [`Self::rating_as_read`] lays a camera's stars: the packet a
+    /// picture embeds, laid as a frame with no `.gcd` and no XMP beside
+    /// it is loaded. They ride to the frame's next real save unstamped,
+    /// so the `.gcd` that save writes holds them as read, and a word
+    /// changed here after is stamped as set and stands.
+    pub fn words_as_read(&mut self, inside: &meta::Meta) {
+        let mut moved = false;
+        self.known_as_changed(|s| moved = s.meta.fill_words(inside));
+        if moved {
+            let base = self.baseline.get_or_insert_with(meta::Facts::default);
+            base.meta.fill_words(inside);
+        }
+    }
+
+    /// Whether any of the words a file's packet may give over a `.gcd`
+    /// is open ([`Self::open_words`]): said by nothing, and never set.
+    pub fn words_open(&self) -> bool {
+        let (m, t) = (&self.meta, &self.meta_at);
+        (m.title.is_empty() && t.title.is_unset())
+            || (m.caption.is_empty() && t.caption.is_unset())
+            || (m.keywords.is_empty() && t.keywords.is_unset())
+            || (m.label == meta::Label::None && t.label.is_unset())
+    }
+
+    /// The fields of `inside`'s words this sidecar may take from a
+    /// file's packet over a `.gcd` it was read from: each the meta says
+    /// nothing for and nobody ever set ([`Self::meta_at`] unset), so a
+    /// word cleared here stays clear and a `.gcd`'s own keywords stand
+    /// whole. Empty when none is open.
+    pub fn open_words(&self, inside: &meta::Meta) -> meta::Meta {
+        let t = &self.meta_at;
+        let mut open = meta::Meta::default();
+        if t.title.is_unset() {
+            open.title = inside.title.clone();
+        }
+        if t.caption.is_unset() {
+            open.caption = inside.caption.clone();
+        }
+        if t.keywords.is_unset() {
+            open.keywords = inside.keywords.clone();
+        }
+        if t.label.is_unset() {
+            open.label = inside.label;
+        }
+        let mut probe = self.meta.clone();
+        if probe.fill_words(&open) {
+            open
+        } else {
+            meta::Meta::default()
+        }
+    }
+
     /// Whether any state of any version has something a turn needs the
     /// frame's shape for: work placed on the picture ([`Edit::placed`]),
     /// or version 4's step still to do ([`Edit::needs_frame`]).

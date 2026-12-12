@@ -340,9 +340,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
-- [ ] Keywords, title, and caption read from inside a JPEG or TIFF
-      (its XMP packet, and the older IPTC block), where only a `.xmp`
-      beside the file is read today; and IPTC keywords written on
+- [ ] Keywords, title, and caption read from a JPEG's or TIFF's older
+      IPTC block and from an XMP packet split across segments, where
+      only the one packet is read (§868); and IPTC keywords written on
       export for the programs that read nothing else (issue 382,
       2026-12-11)
 - [ ] A count on a root's row while it is walked, which needs words

@@ -464,6 +464,38 @@ pub fn camera_stars(found: &greycard_core::decode::CameraRating) -> Option<u8> {
     said.unwrap_or_else(|| found.tag.and_then(|t| stars_of(i64::from(t))))
 }
 
+/// What a file says of itself in the packet it embeds
+/// ([`greycard_core::decode::CameraRating`]): a camera's stars
+/// ([`camera_stars`]), and the words another program wrote into it (a
+/// JPEG or a DNG Lightroom saved its metadata into).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Inside {
+    /// The stars, 1 to 5, as [`camera_stars`] reads them.
+    pub stars: Option<u8>,
+    /// The packet's title, caption, keywords, and label, and nothing
+    /// else of its meta: its rating is [`Self::stars`], and the rest is
+    /// not taken from inside a file.
+    pub words: Meta,
+}
+
+/// [`Inside`] of what a file embeds: the packet parsed once for both,
+/// a packet that will not parse giving no words and the tag's stars.
+pub fn inside(found: &greycard_core::decode::CameraRating) -> Inside {
+    let packet = found.packet.as_deref().and_then(|bytes| {
+        let text = String::from_utf8_lossy(bytes);
+        read(text.trim_end_matches(['\0', ' ', '\t', '\r', '\n'])).ok()
+    });
+    let stars = packet
+        .as_ref()
+        .and_then(Packet::camera_stars)
+        .unwrap_or_else(|| found.tag.and_then(|t| stars_of(i64::from(t))));
+    let mut words = Meta::default();
+    if let Some(packet) = &packet {
+        words.fill_words(&packet.meta);
+    }
+    Inside { stars, words }
+}
+
 /// The meta an XMP packet holds. Every field falls back to its
 /// default, as the `.gcd`'s does (§117): a label spelled a way this
 /// build does not know costs that field and nothing else.
@@ -1560,8 +1592,12 @@ pub struct Adoption {
     pub turned: Option<i32>,
     /// A packet read now said a rating (a reject's -1 among them),
     /// whether or not the meta moved for it: a weaker word on the
-    /// rating, the camera's, is not laid under it ([`camera_under`]).
+    /// rating, the camera's, is not laid under it ([`inside_under`]).
     pub rated: bool,
+    /// The frame has an XMP of its own beside it, whether or not it
+    /// read or said anything: the words inside the file are not laid
+    /// under it ([`inside_under`]). A sidecar beside wins outright.
+    pub beside: bool,
     /// `tiff:Orientation` asked for a turn and nothing could measure the
     /// frame (the sidecar's shape, its file's header), so it was not
     /// turned ([`greycard_edit::Sidecar::turn_by`]), and is owed
@@ -1786,6 +1822,7 @@ fn adopt_own(
         sidecar.xmp = None;
         return took;
     };
+    took.beside = true;
     let bytes = match bytes_of(path) {
         Ok(b) => b,
         Err(e) => {
@@ -1864,24 +1901,63 @@ fn adopt_own(
     took
 }
 
-/// The camera's stars (`stars`, asked only when they can matter) laid
-/// on a frame nothing of ours was written for, where the packets beside
-/// it (`took`) said nothing of the rating: an XMP beside the frame is the
-/// stronger word, and a `.gcd`'s rating, none included, was set here, so
-/// the caller asks only for a frame with no `.gcd`. Nothing is written:
-/// the stars ride in memory to the frame's next real save, as a packet's
-/// meta does, and as read rather than set
-/// ([`greycard_edit::Sidecar::rating_as_read`]), so a rating set on
-/// another copy meanwhile is not taken for older than they are.
-pub fn camera_under(
+/// What a file says inside it (`inside`, asked only when it can
+/// matter) laid on a frame nothing of ours was written for: its stars
+/// where the packets beside it (`took`) said nothing of the rating, an
+/// XMP beside the frame being the stronger word, and its words where
+/// the frame has no XMP of its own beside it at all, which wins outright
+/// (a culling tool's shared one says only a rating and a label, and
+/// those it said stand). A `.gcd`'s meta, none included, was set here,
+/// so the caller asks only for a frame with no `.gcd`. Nothing is
+/// written: both ride in memory to the frame's next real save, as a
+/// packet's meta does, and as read rather than set
+/// ([`greycard_edit::Sidecar::rating_as_read`],
+/// [`greycard_edit::Sidecar::words_as_read`]), so a word set on another
+/// copy meanwhile is not taken for older than they are, and one changed
+/// here after is stamped and stands.
+pub fn inside_under(
     sidecar: &mut greycard_edit::Sidecar,
     took: Adoption,
-    stars: impl FnOnce() -> Option<u8>,
+    inside: impl FnOnce() -> Option<Inside>,
 ) {
+    if took.rated && took.beside {
+        return;
+    }
+    let Some(inside) = inside() else {
+        return;
+    };
     if !took.rated
-        && let Some(stars) = stars()
+        && let Some(stars) = inside.stars
     {
         sidecar.rating_as_read(stars);
+    }
+    if !took.beside {
+        sidecar.words_as_read(&inside.words);
+    }
+}
+
+/// What a file says inside it laid over a `.gcd` it was read from,
+/// where no XMP is beside the frame (`took`): the words of its packet
+/// into each field the `.gcd` says nothing for and nobody ever set
+/// ([`greycard_edit::Sidecar::open_words`]), as read, so nothing is
+/// written and a field cleared here stays clear. The rating is the
+/// `.gcd`'s, none included. `inside` is asked only when a field is
+/// open. A packet that changes after is not laid again over what it
+/// laid.
+pub fn inside_over_ours(
+    sidecar: &mut greycard_edit::Sidecar,
+    took: Adoption,
+    inside: impl FnOnce() -> Option<Inside>,
+) {
+    if took.beside || !sidecar.words_open() {
+        return;
+    }
+    let Some(inside) = inside() else {
+        return;
+    };
+    let open = sidecar.open_words(&inside.words);
+    if !open.is_empty() {
+        sidecar.words_as_read(&open);
     }
 }
 

@@ -405,3 +405,50 @@ mod camera_stars {
         assert_eq!(s.meta_at.rating.was, Field::Rating.value_hash(&three));
     }
 }
+
+/// A picture's own words as a load lays them, then a keyword taken off.
+#[cfg(test)]
+mod words_as_read {
+    use crate::meta::{Change, Label, Meta};
+    use crate::{Sidecar, sync};
+
+    /// The packet's words fill only what the meta says nothing for, and
+    /// a save stamps none of them; a keyword taken off after is stamped,
+    /// so the `.gcd` says it was set here and no read lays it back.
+    #[test]
+    fn laid_words_are_unstamped_and_a_keyword_taken_off_is_stamped() {
+        let mut inside = Meta {
+            title: "Dusk".into(),
+            caption: "From the quay".into(),
+            label: Label::Green,
+            ..Meta::default()
+        };
+        inside.set_keywords(vec!["sea".into(), "rocks".into()]);
+        let stamp = sync::Stamp {
+            at: 200,
+            host: "desk".into(),
+        };
+        let mut s = Sidecar::default();
+        s.meta.set_title("Ours");
+        s.words_as_read(&inside);
+        assert_eq!(s.meta.title, "Ours", "a word of ours stands");
+        assert_eq!(s.meta.caption, "From the quay");
+        assert_eq!(s.meta.keywords, ["sea", "rocks"]);
+        assert_eq!(s.meta.label, Label::Green);
+
+        let mut laid = Sidecar::default();
+        laid.words_as_read(&inside);
+        let mut plain = laid.clone();
+        plain.advance(&stamp);
+        assert!(plain.meta_at.keywords.is_unset(), "laid as read");
+        assert!(plain.meta_at.caption.is_unset());
+
+        let mut all = [laid];
+        let (_, moved) = super::meta_into(&mut all, &[0], Change::RemoveKeyword("sea".into()));
+        let [mut s] = all;
+        s.advance(&stamp);
+        assert_eq!(moved, vec![0]);
+        assert_eq!(s.meta.keywords, ["rocks"]);
+        assert!(!s.meta_at.keywords.is_unset(), "taken off here");
+    }
+}

@@ -192,6 +192,85 @@ pub fn camera_packet(rating: &str) -> Vec<u8> {
     .into_bytes()
 }
 
+/// The XMP packet Lightroom writes into a JPEG or a DNG when it saves
+/// its metadata to the file: `title`, `caption`, the keywords in
+/// `dc:subject`, `rating` stars, and the label `label` as Lightroom
+/// spells one, each left out when empty.
+pub fn words_packet(
+    title: &str,
+    caption: &str,
+    keywords: &[&str],
+    rating: u8,
+    label: &str,
+) -> Vec<u8> {
+    let alt = |tag: &str, text: &str| {
+        if text.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<{tag}><rdf:Alt><rdf:li xml:lang=\"x-default\">{text}</rdf:li></rdf:Alt></{tag}>"
+            )
+        }
+    };
+    let subject = if keywords.is_empty() {
+        String::new()
+    } else {
+        let lis: String = keywords
+            .iter()
+            .map(|k| format!("<rdf:li>{k}</rdf:li>"))
+            .collect();
+        format!("<dc:subject><rdf:Bag>{lis}</rdf:Bag></dc:subject>")
+    };
+    let rated = if rating > 0 {
+        format!(" xmp:Rating=\"{rating}\"")
+    } else {
+        String::new()
+    };
+    let labeled = if label.is_empty() {
+        String::new()
+    } else {
+        format!(" xmp:Label=\"{label}\"")
+    };
+    format!(
+        "<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>\n<x:xmpmeta \
+         xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+         xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description \
+         rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
+         xmlns:dc=\"http://purl.org/dc/elements/1.1/\"{rated}{labeled}>{}{}{subject}\
+         </rdf:Description></rdf:RDF></x:xmpmeta>\n{}<?xpacket end='w'?>",
+        alt("dc:title", title),
+        alt("dc:description", caption),
+        " ".repeat(256),
+    )
+    .into_bytes()
+}
+
+/// A small JPEG with `packet` in its XMP segment (APP1, Adobe's
+/// header), the first segment after its start, as Lightroom writes one;
+/// none with no packet.
+pub fn write_jpeg_with_packet(path: &Path, packet: Option<&[u8]>) {
+    let picture = image::RgbImage::from_fn(48, 32, |x, y| {
+        image::Rgb([(x * 5) as u8, (y * 7) as u8, ((x + y) * 3) as u8])
+    });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+        .encode_image(&picture)
+        .unwrap();
+    let mut file = jpeg[..2].to_vec();
+    if let Some(packet) = packet {
+        let header = b"http://ns.adobe.com/xap/1.0/\0";
+        file.extend([0xff, 0xe1]);
+        file.extend(((2 + header.len() + packet.len()) as u16).to_be_bytes());
+        file.extend(header);
+        file.extend(packet);
+    }
+    file.extend(&jpeg[2..]);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(path, file).unwrap();
+}
+
 /// A small synthetic mosaic DNG of `size` samples, as
 /// [`write_mosaic_dng_of`] writes one, carrying `rated`: a raw whose
 /// camera rated it, every byte of it made up here.

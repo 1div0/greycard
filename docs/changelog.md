@@ -30,6 +30,8 @@ design note behind it.
 
 ### Library
 
+- A JPEG, TIFF, or DNG shows the title, caption, keywords, rating, and label another program saved inside it
+  ([§868](https://github.com/jessolmstead/greycard/blob/master/docs/notes/868-words-read-from-inside-a-picture.md)).
 - Switching between a photo and its versions no longer drops the version's cached pictures mid-settle
   ([§862](https://github.com/jessolmstead/greycard/blob/master/docs/notes/862-a-frames-key-settled-under-one-lock.md)).
 - Adding a folder that is already in the library scans that folder again at once, a rescan without a new control

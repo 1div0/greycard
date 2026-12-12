@@ -5682,3 +5682,63 @@ fn an_unlisted_frame_under_an_offline_root_is_read_for_nothing() {
     assert_eq!(back.meta.keywords, ["sea", "rocks"]);
     crate::testing::remove_scratch(state, &dir);
 }
+
+/// A JPEG the window lists and has not read, with Lightroom's words in
+/// its packet and nothing beside it, standing in from its index row:
+/// its export carries the packet's keywords, title, and caption, as an
+/// open of it shows them, from the row, the file's head never read on
+/// the window's thread.
+#[test]
+fn an_unread_frame_exports_the_words_inside_its_file() {
+    use greycard_core::kept::{reads_of, unwatch_reads_under, watch_reads_under};
+    let app = crate::testing::window(1);
+    let dir = crate::testing::scratch_dir("export-words-inside");
+    let shoot = dir.join("shoot");
+    let source = shoot.join("frame.jpg");
+    let packet = greycard_library::fixture::words_packet(
+        "Dusk",
+        "From the quay",
+        &["sea", "rocks"],
+        4,
+        "Green",
+    );
+    greycard_library::fixture::write_jpeg_with_packet(&source, Some(&packet));
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut lib = greycard_library::Library::open_in_memory().unwrap();
+    lib.index_folder(&shoot, &mut |_| {}).unwrap();
+    let row = lib
+        .rows_of_with(std::slice::from_ref(&source), &mut |p| p.to_path_buf())
+        .unwrap()[0]
+        .clone()
+        .unwrap();
+    let (state, _worker) = crate::testing::state_for(&app, vec![source.clone()]);
+    {
+        let mut st = state.borrow_mut();
+        st.window.write_sidecars = true;
+        let held = crate::rows::from_row(&source, &row, true, Default::default());
+        st.sidecars[0] = held.sidecar;
+        st.from_row[0] = held.from_row;
+    }
+    assert!(!state.borrow().from_row[0].read, "standing in");
+
+    watch_reads_under(&shoot, Duration::ZERO);
+    let read = frame_sidecar(&state.borrow(), &source).into_owned();
+    let reads = reads_of(&source);
+    unwatch_reads_under(&shoot);
+    assert_eq!(reads, 0, "the file's head never read here");
+    assert_eq!(read.meta.keywords, ["sea", "rocks"]);
+    assert_eq!(read.meta.caption, "From the quay");
+
+    let (packet, exif) = exported_unlisted(&state, &app, &source, &out, "frame");
+    assert_eq!(subject_of(&packet), ["sea", "rocks"], "{packet}");
+    let xp = xp_keywords("sea;rocks");
+    assert!(exif.windows(xp.len()).any(|w| w == xp), "XPKeywords");
+    assert!(packet.contains("Dusk"), "the title: {packet}");
+    assert!(packet.contains("From the quay"), "the caption: {packet}");
+    assert!(
+        greycard_edit::Sidecar::find(&source).is_none(),
+        "nothing written"
+    );
+    crate::testing::remove_scratch(state, &dir);
+}
