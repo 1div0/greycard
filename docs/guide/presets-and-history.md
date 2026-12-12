@@ -177,10 +177,43 @@ film preset you removed, open **Settings...** and press **Restore**
 under **PRESETS**. It puts back only the missing built-in presets and
 leaves yours alone.
 
+### The preset file
+
 Presets are kept as `.gcp` files in a `greycard/presets` folder under
 your configuration folder (`~/.config` on Linux, `~/Library/Application
 Support` on a Mac, `%APPDATA%` on Windows). Copy that folder to take
 them to another machine.
+
+Each preset file is plain JSON, one preset per file. You can open it in a
+text editor; keep a copy before changing it by hand. For example, this
+shortened preset carries only the exposure slider:
+
+```json
+{
+  "version": 10,
+  "name": "Lift exposure",
+  "sections": [],
+  "parts": ["light.exposure"],
+  "edit": {
+    "version": 10,
+    "light": { "exposure": 0.5 }
+  }
+}
+```
+
+`version` identifies the edit schema, `name` is the name shown in the
+list, and `edit` holds the settings. `sections` names the whole
+sections to apply; `parts`, when present, names individual controls.
+Here `parts` selects exposure, so the other Light sliders are left
+alone. A whole `light` section would apply its other settings too.
+`masks`, when present, says whether carried masks replace the frame's
+or join them; without it they replace them.
+
+The JSON can be read outside greycard, but its settings describe
+greycard's own controls, not a universal preset format. Other editors'
+controls work differently and need a translation. The
+[preset format reference](preset-format.md) describes the fields,
+including local adjustments and masks.
 
 A preset that carries single sliders, or whose masks are added to a
 frame's, needs greycard 0.6 or later. An older version reads it as its

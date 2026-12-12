@@ -200,6 +200,7 @@ Finishing and reference:
 
 - [Exporting](guide/export.md)
 - [Settings](guide/settings.md)
+- [The preset format](guide/preset-format.md): the `.gcp` JSON reference
 
 ## Keys
 
