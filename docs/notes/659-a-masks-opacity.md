@@ -50,14 +50,14 @@ key, as a look slider does. No schema bump: a new field with a default
 
 **The panel.** One slider, Opacity, at the foot of the mask's card
 under Refine edge, 0 to 100 %, reset to 100 % on a double-click. It
-counts as a look control: it hides the overlay as a look slider does,
-records "Mask: Opacity" in the history, and coalesces as the other
-sliders do. The msgid is the watermark's and the brush's "Opacity".
+counts as a look control: it records "Mask: Opacity" in the history
+and coalesces as the other sliders do. The msgid is the watermark's and the brush's "Opacity".
 The row adds 36 px to the MASK section (28 px and the layout's 8 px
 spacing), so at a 1000 px window its shape buttons are reached by
 scrolling: there the panel's view is 399 px and the section overruns
-it by 50 px. Moving Opacity hides the overlay as a look slider does,
-where Refine edge leaves it on; the overlay and the scopes' Selection
+it by 50 px. Moving Opacity leaves the overlay on, as Refine edge
+does (it hid it until issue 471: the overlay is what Opacity is judged
+against); the overlay and the scopes' Selection
 show the mask's full coverage at any opacity. A mask is no longer
 "fresh" (taken back with an abandoned first shape) once its Opacity
 or its Refine edge is set.

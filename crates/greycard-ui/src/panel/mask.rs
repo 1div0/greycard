@@ -1643,12 +1643,11 @@ fn dropper_retargeted(st: &mut State, app: &App, was: Option<usize>) -> bool {
 /// it again. A tool in hand has its kept toggle dropped, so the tool
 /// going down does not bring the overlay back over the edit.
 ///
-/// The Opacity hides it as a look slider does while the mask has an
-/// edit, and leaves it while it has none: there is no edit to see, and
-/// the overlay, which is as strong as the Opacity, is the only thing
-/// the slider moves.
+/// The Opacity is not a look slider here: it leaves the overlay as it
+/// is, edit or none, since the overlay is as strong as the Opacity and
+/// so shows what the slider does (issue 471).
 pub(crate) fn look_edited(st: &mut State, app: &App) {
-    let now = (crate::panel::edit::read_look(app), app.get_mask_opacity());
+    let now = crate::panel::edit::read_look(app);
     let before = st.develop.look_seen.borrow_mut().replace(now.clone());
     let Some(before) = before.filter(|_| st.develop.target.is_some()) else {
         return;
@@ -1656,14 +1655,7 @@ pub(crate) fn look_edited(st: &mut State, app: &App) {
     if before == now {
         return;
     }
-    let edited = now.0 != Look::default();
-    let show = if before.0 != now.0 {
-        !edited
-    } else if edited {
-        false
-    } else {
-        return;
-    };
+    let show = now == Look::default();
     if app.get_show_mask() != show {
         app.set_show_mask(show);
     }

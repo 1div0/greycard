@@ -130,12 +130,11 @@ fn a_look_change_hides_the_overlay_and_a_shape_change_does_not() {
 }
 
 /// A mask's Opacity: a new mask's is whole; the slider reads into
-/// the mask and not its look, leaves the overlay while the mask has
-/// no edit and hides it as a look slider does once it has one, is
-/// named in the history, and is shown again from the edit; another
-/// mask shows its own.
+/// the mask and not its look, leaves the overlay whether the mask has
+/// an edit or not, is named in the history, and is shown again from
+/// the edit; another mask shows its own.
 #[test]
-fn a_masks_opacity_reads_into_the_mask_and_is_a_look_control() {
+fn a_masks_opacity_reads_into_the_mask_and_leaves_the_overlay() {
     use greycard_edit::history::describe;
     let app = window(1);
     let (state, _worker) = crate::testing::state_for(&app, Vec::new());
@@ -164,15 +163,103 @@ fn a_masks_opacity_reads_into_the_mask_and_is_a_look_control() {
     assert_eq!(app.get_mask_opacity(), 1.0, "the second mask's");
     app.invoke_target_changed(1);
     assert_eq!(app.get_mask_opacity(), 0.7, "shown again from the edit");
-    // With an edit in the mask the Opacity changes what is seen of it,
-    // and hides the overlay as a look slider does.
+    // With an edit in the mask the Opacity leaves the overlay too: the
+    // red is as strong as the Opacity, so it shows what the slider did
+    // (issue 471).
     app.set_exposure(0.5);
     app.invoke_view_changed();
     app.set_show_mask(true);
     app.invoke_view_changed();
     app.set_mask_opacity(0.4);
     app.invoke_view_changed();
-    assert!(!app.get_show_mask(), "an edit to see: Opacity hides it");
+    assert!(app.get_show_mask(), "an edit too: Opacity leaves it");
+}
+
+/// With an edit in the mask and Show mask on, every way of moving the
+/// Opacity (a drag, the keys, a typed number, and the double-click's
+/// reset) leaves the overlay up, and the mask the frame loop paints
+/// carries the new Opacity, which the red is mixed in by; a look
+/// slider moved after still takes it down (issue 471).
+#[test]
+fn moving_a_masks_opacity_leaves_the_overlay_on_and_it_follows() {
+    use slint::platform::Key;
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 4000.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    rest();
+    app.set_panel_tab("Masks".into());
+    app.invoke_new_mask();
+    app.invoke_add_shape("Luminance".into(), "Add".into());
+    app.invoke_stop_placing();
+    crate::testing::settle(&app);
+    app.set_exposure(0.5);
+    app.invoke_view_changed();
+    assert!(!app.get_show_mask(), "a look slider hides it");
+    app.set_show_mask(true);
+    rest();
+    const OPACITY: &str = "AdjustmentsSection::opacity-slider";
+    // The Opacity the overlay is drawn at: the shown mask's, baked as
+    // the frame loop bakes it.
+    let painted = || {
+        let mut st = state.borrow_mut();
+        let st = &mut *st;
+        let target = st.develop.target;
+        let edit = read_edit(&app, &st.develop.edit, target);
+        let locals = bake_locals(
+            &edit,
+            &mut st.develop.rasters,
+            &mut st.develop.learned,
+            1.5,
+            None,
+        )
+        .0;
+        shown_mask(&app, target).map(|i| locals[i].opacity)
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+    let check = |how: &str, want: f32| {
+        crate::testing::settle(&app);
+        assert!(app.get_show_mask(), "{how}: the overlay stays");
+        assert!(
+            near(app.get_mask_opacity(), want),
+            "{how}: {}",
+            app.get_mask_opacity()
+        );
+        let at = painted().unwrap_or_else(|| panic!("{how}: a mask shown"));
+        assert!(near(at, want), "{how}: the overlay at {at}");
+        rest();
+    };
+    assert_eq!(painted(), Some(1.0));
+
+    // A drag from the track's middle to its left end.
+    let (x, y) = crate::testing::track_middle(&app, OPACITY);
+    let (at, _) = crate::testing::by_id(&app, OPACITY);
+    crate::testing::drag(&app, &[(x, y), (x - 10.0, y), (at.x - 20.0, y)]);
+    check("a drag", 0.0);
+    // The keys, the slider focused by its label.
+    let (lx, ly) = crate::testing::slider_label(&app, OPACITY);
+    click(&app, lx, ly);
+    crate::testing::press(&app, Key::UpArrow);
+    let keyed = app.get_mask_opacity();
+    assert!(keyed > 0.0, "a key up moved it");
+    check("a key", keyed);
+    // A typed number.
+    let (fat, fsize) = crate::testing::slider_field(&app, OPACITY);
+    click(&app, fat.x + fsize.width / 2.0, fat.y + fsize.height / 2.0);
+    crate::testing::type_text(&app, "40");
+    crate::testing::press(&app, Key::Return);
+    check("a typed number", 0.4);
+    // A double-click on the label: back to whole.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(2));
+    click(&app, lx, ly);
+    click(&app, lx, ly);
+    check("a double-click", 1.0);
+
+    // A look slider still takes it down.
+    app.set_exposure(0.8);
+    app.invoke_view_changed();
+    assert!(!app.get_show_mask(), "a look slider hides it");
 }
 
 /// A mask's Detail: its sliders read into the mask's look and not
