@@ -884,3 +884,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§870. The depth model's answer brought to the develop](notes/870-the-depth-models-answer-brought-to-the-develop.md) (2026-12-12)
 - [§871. The generative remove on any unified memory](notes/871-the-generative-remove-on-any-unified-memory.md) (2026-12-12)
 - [§872. A frame's save off the window's thread](notes/872-a-frames-save-off-the-windows-thread.md) (2026-12-12)
+- [§873. The lens blur's reference](notes/873-the-lens-blurs-reference.md) (2026-12-12)

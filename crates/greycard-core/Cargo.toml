@@ -17,6 +17,8 @@ rawler.workspace = true
 image.workspace = true
 rawcolor.workspace = true
 rayon.workspace = true
+# Half floats for the lens blur's kept planes.
+half.workspace = true
 thiserror.workspace = true
 # erf for the learned highlight fill's exact GELU; std has none.
 libm.workspace = true

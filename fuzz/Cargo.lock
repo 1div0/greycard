@@ -451,6 +451,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 name = "greycard-core"
 version = "0.14.1"
 dependencies = [
+ "half",
  "image",
  "libc",
  "libloading 0.9.1",

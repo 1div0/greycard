@@ -256,8 +256,9 @@ What we mean to build, in no order within a theme.
 
 - [ ] Lens blur: a blur by depth with a chosen focus and aperture,
       highlights opening into the lens's discs, in Develop and under
-      a mask; the depth reaches the develop (§870), the blur and its
-      panel are to come
+      a mask; the depth reaches the develop (§870) and the blur has
+      its CPU reference (§873); the stage, the panel, and the GPU twin
+      are to come
 - [ ] A relight: a light placed over the scene by its depth, after
       Lens blur and on the same plumbing (§870; pixls 61420)
 - [ ] A worker develop beside a running merge shares ONNX Runtime's one
