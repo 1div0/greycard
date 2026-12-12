@@ -889,3 +889,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§875. Lens blur in the develop](notes/875-lens-blur-in-the-develop.md) (2026-12-12)
 - [§876. The camera's number in a name](notes/876-the-cameras-number-in-a-name.md) (2026-12-12)
 - [§877. Lens blur on the GPU](notes/877-lens-blur-on-the-gpu.md) (2026-12-12)
+- [§878. A film simulation: the plan and the data reader](notes/878-a-film-simulation-the-plan-and-the-data-reader.md) (2026-12-12)

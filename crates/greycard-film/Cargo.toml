@@ -1,0 +1,28 @@
+[package]
+name = "greycard-film"
+version.workspace = true
+description = "Film simulation for greycard: spektrafilm's film and paper profiles read, and the spectral data its model needs"
+license = "GPL-3.0-or-later"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dirs.workspace = true
+half.workspace = true
+libm.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The scratch folder's removal the tests share.
+greycard-core = { path = "../greycard-core", features = ["testing"] }
+# The Planckian locus, to check our black body against.
+rawcolor.workspace = true

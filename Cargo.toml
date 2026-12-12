@@ -18,6 +18,7 @@ members = [
     "crates/greycard-gpu",
     "crates/greycard-library",
     "crates/greycard-match",
+    "crates/greycard-film",
     "crates/ort-dylib",
     "crates/greycard-version",
 ]

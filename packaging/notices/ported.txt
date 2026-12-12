@@ -151,6 +151,15 @@ background's at the edge of a lens blur:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+From spektrafilm (https://github.com/andreavolpato/spektrafilm),
+GPL-3.0-or-later, copyright 2026 Andrea Volpato: the film and paper
+profile schema and its checks (profiles/io.py), the spectral grid
+(config.py), the illuminants (model/illuminants.py), the enlarger's
+dichroic filters (model/color_filters.py), the filter curves' read
+(utils/io.py), and the neutral print filter lookup
+(runtime/params_builder.py), in greycard-film. Its profiles are not
+part of greycard.
+
 From rawler (https://github.com/dnglab/dnglab), LGPL-2.1, copyright
 2026 Daniel Vogelbacher: a DNG's ProfileGainTableMap read and looked
 up (rawler/src/dng/camera_profile_tags.rs,
@@ -191,6 +200,15 @@ shadows:
     CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
     OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
     EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+From the International Commission on Illumination (CIE), Vienna, AT
+(https://cie.co.at/data-tables), CC BY-SA 4.0: the color-matching
+functions of the CIE 1931 standard colorimetric observer (CIE 2019,
+DOI 10.25039/CIE.DS.xvudnb9b), the components of the relative
+spectral distribution of daylight (CIE 2018, DOI
+10.25039/CIE.DS.w7zunnny), and standard illuminant D65 (CIE 2019,
+DOI 10.25039/CIE.DS.hjfjmt59), at the film model's bands, in
+greycard-film.
 
 
 ================================================================================

@@ -10,8 +10,8 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 ## Next
 
-0.14.1: a graphics card that hung or reset under greycard keeps
-working, and what testers report against 0.14.0 is fixed.
+0.15.0: light spreads and a lens blurs in Develop: Bloom, Halation,
+and Diffusion, and a Lens blur by the picture's depth.
 
 - [ ] GPU work that runs past a driver's timeout: an Intel UHD hangs
       seconds after the start, an AMD card resets during a generative
@@ -22,16 +22,8 @@ working, and what testers report against 0.14.0 is fixed.
       issues 343 and 472). Not reproduced here. The switch is in
       (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
       the frame): the tester's word on it, then the default
-- [ ] By hand on an Apple silicon Mac, before the cut: a learned
-      denoise at each tier shows no blocks, and the log names no
-      refused tile on an ordinary frame (§857)
-- [ ] By hand, before the cut: frames moved on a scratch folder; out
-      of an archive root is refused, and Move to folder... to another
-      drive asks first (§853)
-- [ ] By hand on Windows, before the cut: the installer given a
-      folder on another drive installs there, greycard starts, an
-      upgrade asks nothing, and the uninstall takes the folder and
-      its Path entry away (issue 451)
+- [ ] The EFFECTS and LENS BLUR sections' look and words, judged in
+      the app and signed off (§874, §875)
 
 ## Planned
 
@@ -367,6 +359,12 @@ What we mean to build, in no order within a theme.
 
 ### Develop tools and film
 
+- [ ] A film simulation, ported from spektrafilm: a negative and a
+      print stock chosen in a Film section, which takes the tone
+      curve's place. The data reader is in (§878); next the
+      per-pixel model on the CPU, then grain and halation, a trial
+      on real frames, the section, and the GPU. The download waits
+      on the author's word on three files' licenses
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,
       who saw light and dark dots, not crystals, at a high Amount and
       Size). Measured against flat-field scans of four stocks: ours

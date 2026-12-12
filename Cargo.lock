@@ -2123,6 +2123,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "greycard-film"
+version = "0.14.1"
+dependencies = [
+ "dirs 7.0.0",
+ "greycard-core",
+ "half",
+ "libm",
+ "log",
+ "rawcolor",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "greycard-gpu"
 version = "0.14.1"
 dependencies = [
