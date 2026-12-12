@@ -575,6 +575,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Edit in handing a raw-taking app its files as a list in a
       temporary file, as DxO PureRAW expects, removed once every result
       is back (issue 208)
+- [ ] `greycard export --filter`: an unreadable filter's error names
+      `--filter`, and the refused term is quoted (§884)
 
 ### Speed and memory
 
@@ -781,8 +783,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       Keys, their Shift forms following (discussion 59, 2026-11-28)
 - [ ] A key for each of the panel's tabs, and one that opens the
       next section in Develop (issue 535)
-- [ ] Other long jobs shown where a running export's card is
-      (issue 242)
+- [ ] The jobs list: a backup's Stop shows "stopping"; one row a job, so
+      a Stop cannot land on the row below a finished one; a change pass
+      on a root's own path leaves that root's waiting row alone (§883)
 - [ ] The strip's and the panes' show and hide buttons hidden until
       the pointer nears them, as a preference (discussion 89,
       2026-11-10)

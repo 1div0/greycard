@@ -1,4 +1,4 @@
-# The jobs list in the top bar
+# §883. The jobs list in the top bar
 
 Long work reported wherever it was started: an export on its card at
 the window's foot, an import under the left pane's Import button, a

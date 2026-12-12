@@ -1,4 +1,4 @@
-# `greycard export --filter`, on the sidecar's meta
+# §884. `greycard export --filter`, on the sidecar's meta
 
 Exporting a shoot's picks from the command line took `greycard
 library list flag:pick --paths` piped through `xargs` into `greycard

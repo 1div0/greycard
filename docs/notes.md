@@ -894,3 +894,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§880. `--all` with `--version-name` leaves out the frames without it](notes/880-all-with-a-version-name-leaves-out-the-rest.md) (2026-12-12)
 - [§881. Focus peaking on the pixel grid, at a fixed level](notes/881-focus-peaking-on-the-pixel-grid-at-a-fixed-level.md) (2026-12-12)
 - [§882. Several values in a number term](notes/882-several-values-in-a-number-term.md) (2026-12-12)
+- [§883. The jobs list in the top bar](notes/883-the-jobs-list-in-the-top-bar.md) (2026-12-12)
+- [§884. `greycard export --filter`, on the sidecar's meta](notes/884-export-filter-on-the-sidecars-meta.md) (2026-12-12)
