@@ -286,7 +286,7 @@ pub fn queued_up_to(machine: Option<Machine>) -> usize {
     let Some(m) = machine else {
         return 0;
     };
-    let Some(gib) = m.memory.map(|b| b.saturating_add(1 << 29) >> 30) else {
+    let Some(gib) = m.gib() else {
         return 0;
     };
     let (small, large) = match m.unified {
@@ -393,8 +393,10 @@ pub struct Machine {
 
 impl Machine {
     /// The machine this runs on: on unified memory, or with no adapter
-    /// to ask, the machine's memory; on a discrete card the card's own,
-    /// as the backend under wgpu says it ([`runtime::webgpu_memory`]).
+    /// to ask, the machine's memory, the models' share of it on unified
+    /// memory off Apple's hardware ([`Machine::sized`]); on a discrete
+    /// card the card's own, as the backend under wgpu says it
+    /// ([`runtime::webgpu_memory`]).
     pub fn here() -> Self {
         let unified = runtime::webgpu_unified();
         if unified == Some(false) {
@@ -405,14 +407,75 @@ impl Machine {
                 source: read.map(|(_, from)| from),
             }
         } else {
-            Machine {
-                memory: crate::ram::physical(),
-                unified,
-                source: None,
+            let physical = crate::ram::physical();
+            let machine = Machine::sized(physical, unified, APPLE);
+            if machine.source.is_some() {
+                let gib = |b: Option<u64>| b.unwrap_or(0) as f64 / (1u64 << 30) as f64;
+                log::info!(
+                    "remove: {:.1} GiB of the machine's {:.1} GiB counted as the GPU's on unified memory, half; each fill's room is read from what the system could give then",
+                    gib(machine.memory),
+                    gib(physical)
+                );
             }
+            machine
         }
     }
+
+    /// A machine whose GPU is on its memory (`unified`), or that no
+    /// adapter answered for, of `physical` bytes: on unified memory off
+    /// Apple's hardware (`apple`) the models' share of it
+    /// ([`crate::ram::unified_share`]), named in [`Machine::source`]; on a
+    /// Mac, or with no adapter, the whole, as before. What the system
+    /// could give is not read here, so a moment of pressure at the load
+    /// does not hold the remove small for the session: each fill reads
+    /// it ([`Remove::fit_to`]). A Mac's way is fitted to the room at each
+    /// fill as well ([`fits_room`]).
+    pub fn sized(physical: Option<u64>, unified: Option<bool>, apple: bool) -> Self {
+        let capped = unified == Some(true) && !apple;
+        Machine {
+            memory: physical.map(|p| {
+                if capped {
+                    crate::ram::unified_share(p)
+                } else {
+                    p
+                }
+            }),
+            unified,
+            source: capped.then_some(UNIFIED_SHARE_SAID),
+        }
+    }
+
+    /// Its memory in whole GiB, as the bounds of [`policy`] and
+    /// [`queued_up_to`] read it: to the nearest, which is how a machine's
+    /// memory is sold and how its bounds were set, a GiB or two under
+    /// what a machine reports; but the models' share, which is no size
+    /// anything is sold at, cut down to the GiB, so a share is compared
+    /// with a bound as it is and never rounded over it. A 32 GB machine
+    /// reports 30 to 31 GiB and keeps the UNet open on its share; one
+    /// whose firmware sets 2 GB or more aside for an integrated GPU, as
+    /// a 780M's can, reports under 30 and runs one session at a time.
+    fn gib(&self) -> Option<u64> {
+        let b = self.memory?;
+        Some(if self.share().is_some() {
+            b >> 30
+        } else {
+            b.saturating_add(1 << 29) >> 30
+        })
+    }
+
+    /// The models' share this machine was sized to on unified memory
+    /// ([`Machine::sized`]), none for a Mac's, a card's, or a machine
+    /// no adapter answered for.
+    pub fn share(&self) -> Option<u64> {
+        self.memory
+            .filter(|_| self.unified == Some(true) && self.source == Some(UNIFIED_SHARE_SAID))
+    }
 }
+
+/// What a unified machine's memory, for the remove, was read as off
+/// Apple's hardware ([`Machine::sized`]), for the log.
+pub const UNIFIED_SHARE_SAID: &str =
+    "the models' share: half the machine, and no more than the system could give";
 
 /// How the remove uses the card, and why, for the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,7 +500,10 @@ const ALL_FROM: u64 = 30;
 /// ask for over it. On unified memory the card's memory is the
 /// machine's: from 16 GB the UNet stays open, from 24 GB the decoder
 /// runs whole as well (a 24 GB Mac decoded whole with all three open),
-/// and from 32 GB all three stay open. A discrete card, its memory
+/// and from 32 GB all three stay open; off Apple's hardware that memory
+/// is the models' share of the machine ([`Machine::sized`]), so it is
+/// a 32 GB machine that keeps the UNet open there, and a 64 GB one all
+/// three. A discrete card, its memory
 /// read or not, and a machine that will not say, keep to one at a time
 /// with the decoder in tiles, about 7 GB at 1024: on a card ONNX
 /// Runtime's buffer cache stays alive with a held UNet, so what a mode
@@ -445,10 +511,7 @@ const ALL_FROM: u64 = 30;
 /// it was read.
 pub fn policy(machine: Option<Machine>, resident: Option<&str>, tiled: Option<&str>) -> Policy {
     const GIB: f64 = (1u64 << 30) as f64;
-    // In GiB to the nearest, which is how a machine's memory is sold.
-    let gib = machine
-        .and_then(|m| m.memory)
-        .map(|b| b.saturating_add(1 << 29) >> 30);
+    let gib = machine.and_then(|m| m.gib());
     let (memory, vae, mut why) = match (machine.map(|m| m.unified), gib) {
         (Some(Some(true)), Some(g)) => {
             let (memory, vae) = if g >= ALL_FROM {
@@ -460,7 +523,14 @@ pub fn policy(machine: Option<Machine>, resident: Option<&str>, tiled: Option<&s
             } else {
                 (Memory::OneAtATime, Vae::DEFAULT)
             };
-            (memory, vae, format!("{g} GiB unified"))
+            let why = match machine.filter(|m| m.share().is_some()) {
+                Some(m) => format!(
+                    "{:.1} GiB unified ({UNIFIED_SHARE_SAID})",
+                    m.memory.unwrap_or(0) as f64 / GIB
+                ),
+                None => format!("{g} GiB unified"),
+            };
+            (memory, vae, why)
         }
         (Some(Some(true)), None) => (
             Memory::OneAtATime,
@@ -592,23 +662,24 @@ impl Way {
     }
 }
 
-/// This build is for Apple hardware ([`fits_room`]).
+/// This build is for Apple hardware: its unified memory is not capped
+/// to the models' share ([`Machine::sized`]).
 pub const APPLE: bool = cfg!(target_vendor = "apple");
 
 /// Whether a removal's way is fitted to the memory free beside the
 /// editor, the shelf let go for it, and its sessions given back after
-/// ([`Remove::fit_to`]): unified memory (`unified`, as
-/// [`runtime::webgpu_unified`] answers) on Apple hardware (`apple`,
-/// [`APPLE`] outside a test) alone. An integrated GPU on Linux or
-/// Windows keeps the machine's way untouched and its sessions as a
-/// card's give-back leaves them. Held to Apple's for 0.14.0: only a Mac
-/// has run it; Windows caps an integrated GPU's shared memory at half
-/// the machine's, which the room does not read; and Linux's
-/// MemAvailable leaves out a ZFS ARC the system would give back, so its
-/// pressure would be false. Widening it wants a run on each, the shared
-/// cap read on Windows, and the ARC counted on Linux.
-pub fn fits_room(unified: Option<bool>, apple: bool) -> bool {
-    apple && unified == Some(true)
+/// ([`Remove::fit_to`]): on unified memory (`unified`, as
+/// [`runtime::webgpu_unified`] answers), a Mac's or an integrated
+/// GPU's on Linux or Windows; never on a card, whose own free figure
+/// is read instead. A Mac ran it first (§826); an integrated GPU on
+/// Linux or Windows has since issue 450, where a 780M's machine, sized
+/// as a card's never was, ran out of memory. There the way is also held
+/// to the models' share ([`Machine::sized`]), which reads Windows' half
+/// cap on shared GPU memory into it. Linux's MemAvailable leaves out a
+/// ZFS ARC the system would give back: such a machine reads pressure
+/// early and runs the more frugal ways, never the less.
+pub fn fits_room(unified: Option<bool>) -> bool {
+    unified == Some(true)
 }
 
 /// Whether the UNet may be opened ahead of its removal (`prepare`): off
@@ -618,9 +689,8 @@ pub fn fits_room(unified: Option<bool>, apple: bool) -> bool {
 /// fit lets the shelf's bases go (`Remove::fit_to`'s caller), so short
 /// of room the memory goes red while it opens; left to the removal, the
 /// shelf goes first.
-pub fn opens_ahead(unified: Option<bool>, apple: bool, available: Option<u64>) -> bool {
-    !fits_room(unified, apple)
-        || available.is_none_or(|a| a >= UNET_ON_CARD.saturating_add(CARD_MARGIN))
+pub fn opens_ahead(unified: Option<bool>, available: Option<u64>) -> bool {
+    !fits_room(unified) || available.is_none_or(|a| a >= UNET_ON_CARD.saturating_add(CARD_MARGIN))
 }
 
 /// The way a removal runs on a unified machine with `room` bytes free
@@ -1617,6 +1687,50 @@ fn open_graph(path: &std::path::Path, provider: Provider) -> Result<Session> {
     Ok(loaded.session)
 }
 
+/// What became of a UNet to be opened ahead ([`ahead_in`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ahead {
+    Opened,
+    /// Held or being opened at that path already.
+    Already,
+    /// On unified memory, the system unable to give its weights now.
+    Short,
+    /// On unified memory, another sampler's or side's held, lent, or
+    /// being opened.
+    Other,
+}
+
+/// The UNet at `path` opened ahead into `slot` by `open`: on unified
+/// memory (`unified`) only while the system could give its weights
+/// (`available`, [`opens_ahead`]) and nothing else is in the slot
+/// ([`held::Slot::prepare_alone`]): a Best fill's UNet let go for a Fast
+/// one keeps its buffers in ONNX Runtime's context while any other
+/// session lives, and the removal's fit lets those go before it opens
+/// its own. On a card, as before: one for another path let go first.
+fn ahead_in<T, E>(
+    slot: &held::Slot<T>,
+    path: &std::path::Path,
+    unified: Option<bool>,
+    available: Option<u64>,
+    open: impl FnOnce() -> std::result::Result<T, E>,
+) -> std::result::Result<Ahead, E> {
+    if !opens_ahead(unified, available) {
+        return Ok(Ahead::Short);
+    }
+    if fits_room(unified) {
+        return Ok(match slot.prepare_alone(path, open)? {
+            Some(true) => Ahead::Opened,
+            Some(false) => Ahead::Already,
+            None => Ahead::Other,
+        });
+    }
+    Ok(if slot.prepare(path, open)? {
+        Ahead::Opened
+    } else {
+        Ahead::Already
+    })
+}
+
 /// The UNet a removal by `steps` will run, opened now on a thread of
 /// its own and held for it, so its load, tens of seconds on a Mac's
 /// WebGPU, overlaps the drawing of the hole: for the moment a Fill
@@ -1662,25 +1776,24 @@ pub fn prepare(store: &Store, steps: Steps) {
                 );
                 return;
             }
-            // On a Mac's unified memory, not while the system could not
-            // give its weights: the removal opens it after the shelf's
-            // bases are let go for it.
             let available = crate::ram::available();
-            if !opens_ahead(machine.unified, APPLE, available) {
-                log::info!(
-                    "remove: the UNet not opened ahead: the system able to give {:.1} GiB on unified memory, short of its {:.1}; the removal opens it once the shelf is let go",
-                    available.unwrap_or(0) as f64 / (1u64 << 30) as f64,
-                    (UNET_ON_CARD + CARD_MARGIN) as f64 / (1u64 << 30) as f64
-                );
-                return;
-            }
             let t = Instant::now();
-            let prepared = UNET.prepare(&path, || open_graph(&path, Provider::WebGpu));
-            if matches!(prepared, Ok(true)) {
+            let prepared = ahead_in(&UNET, &path, machine.unified, available, || {
+                open_graph(&path, Provider::WebGpu)
+            });
+            if matches!(prepared, Ok(Ahead::Opened)) {
                 OPENED_AHEAD.store(true, std::sync::atomic::Ordering::SeqCst);
             }
             match prepared {
-                Ok(true) => log::info!(
+                Ok(Ahead::Short) => log::info!(
+                    "remove: the UNet not opened ahead: the system able to give {:.1} GiB on unified memory, short of its {:.1}; the removal opens it once the shelf is let go",
+                    available.unwrap_or(0) as f64 / (1u64 << 30) as f64,
+                    (UNET_ON_CARD + CARD_MARGIN) as f64 / (1u64 << 30) as f64
+                ),
+                Ok(Ahead::Other) => log::info!(
+                    "remove: the UNet not opened ahead: another sampler's or side's is held on unified memory, whose buffers ONNX Runtime keeps while any session lives; the removal opens it once its fit has let them go"
+                ),
+                Ok(Ahead::Opened) => log::info!(
                     "remove: the {} UNet opened ahead of the removal in {:.2}s",
                     match steps {
                         Steps::Euler25 => "25-step",
@@ -1688,7 +1801,7 @@ pub fn prepare(store: &Store, steps: Steps) {
                     },
                     t.elapsed().as_secs_f64()
                 ),
-                Ok(false) => {}
+                Ok(Ahead::Already) => {}
                 Err(e) => log::warn!("remove: the UNet could not be opened ahead: {e}"),
             }
         });
@@ -1727,10 +1840,16 @@ pub struct Remove {
     chosen: Way,
     /// The way is fitted to the room on this machine ([`fits_room`]).
     fits: bool,
+    /// The models' share of a unified machine off Apple's hardware
+    /// ([`Machine::share`]), which no way fitted goes past.
+    share: Option<u64>,
     /// The environment chose the way.
     forced: bool,
     /// The side the last removal fitted ran at ([`Remove::fit_to`]).
     size: usize,
+    /// The sampler, side, and way the last removal ran by, none before
+    /// the first ([`Remove::left_for_other`]).
+    ran: Option<(Steps, usize, Way)>,
 }
 
 impl Remove {
@@ -1772,7 +1891,8 @@ impl Remove {
         let queued_up_to = queued_up_to(machine);
         let forced = Memory::from_env(resident.as_deref()).is_some()
             || Vae::from_env(tiled.as_deref()).is_some();
-        let fits = fits_room(machine.and_then(|m| m.unified), APPLE);
+        let fits = fits_room(machine.and_then(|m| m.unified));
+        let share = machine.and_then(|m| m.share());
         log::info!(
             "remove: {why}: {}, the decoder {}{} (GREYCARD_REMOVE_RESIDENT=1, unet, or 0 and GREYCARD_REMOVE_TILED=1 or 0 choose)",
             match memory {
@@ -1807,8 +1927,10 @@ impl Remove {
             queued_up_to,
             chosen: Way { memory, vae },
             fits,
+            share,
             forced,
             size: MAX,
+            ran: None,
         })
     }
 
@@ -1825,6 +1947,11 @@ impl Remove {
             return;
         }
         self.size = size;
+        // Never past the models' share off Apple's hardware.
+        let room = match (room, self.share) {
+            (Some(r), Some(s)) => Some(r.min(s)),
+            (r, s) => r.or(s),
+        };
         let way = fitted(self.chosen, true, false, room, size);
         if way.vae != self.vae {
             self.set_vae(way.vae);
@@ -1861,6 +1988,59 @@ impl Remove {
         self.fits
     }
 
+    /// The models' share of the machine the load found, on unified
+    /// memory off Apple's hardware ([`Machine::share`]).
+    pub fn share(&self) -> Option<u64> {
+        self.share
+    }
+
+    /// What the last removal left in ONNX Runtime's WebGPU context, its
+    /// way's peak at its side ([`Way::peak`]), where the next, by
+    /// `steps` at `size`, runs other graphs: another sampler (a Fast
+    /// fill after a Best one) or another side. A session let go keeps
+    /// its buffers in that context while any other WebGPU session
+    /// lives, so the next removal's graphs load beside the last's
+    /// however the UNet's slot lets go before it opens. None before the
+    /// first removal, or where the next runs the same graphs, which
+    /// take up what the last left.
+    ///
+    /// For another side by the same sampler only what is not the
+    /// weights counts: the two UNet graphs run over one data file, the
+    /// same tensors of the same sizes, which the provider's cache hands
+    /// the next session back (inferred from how it keys its buffers, not
+    /// measured), so a 1024 removal then a 512 one leaves the 1024's
+    /// working buffers, not a second UNet.
+    pub fn left_for_other(&self, steps: Steps, size: usize) -> Option<u64> {
+        let (s, z, way) = self.ran?;
+        if s != steps {
+            Some(way.peak(z))
+        } else if z != size {
+            Some(way.peak(z).saturating_sub(UNET_ON_CARD))
+        } else {
+            None
+        }
+    }
+
+    /// The context the last removal's buffers were kept in is known
+    /// gone (no WebGPU session outlived it): nothing it left is counted
+    /// against the next ([`Remove::left_for_other`]).
+    pub fn forget_ran(&mut self) {
+        self.ran = None;
+    }
+
+    /// The VAE's sessions kept open let go (they open again in a tenth
+    /// of a second); the UNet's is [`let_go_unet`]'s.
+    pub fn let_go_sessions(&mut self) {
+        self.resident = None;
+    }
+
+    /// The last removal as having run by `steps` at `size` this way,
+    /// for a test.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn set_ran_by_test(&mut self, steps: Steps, size: usize, way: Way) {
+        self.ran = Some((steps, size, way));
+    }
+
     /// About what the removals hold between them while a WebGPU session
     /// lives: the peak of the way and side the last ran at.
     pub fn held(&self) -> u64 {
@@ -1868,7 +2048,8 @@ impl Remove {
     }
 
     /// A remove as a load on `machine` with the environment silent
-    /// would make it, on Apple hardware or not (`apple`), without a
+    /// would make it, on Apple hardware or not (`apple`: off it, a
+    /// unified machine's memory is taken as the models' share), without a
     /// store's files or a session: for a test of what is fitted and let
     /// go around a removal.
     #[cfg(any(test, feature = "testing"))]
@@ -1889,9 +2070,13 @@ impl Remove {
             queued: false,
             queued_up_to: queued_up_to(machine),
             chosen: Way { memory, vae },
-            fits: fits_room(machine.and_then(|m| m.unified), apple),
+            fits: fits_room(machine.and_then(|m| m.unified)),
+            share: machine
+                .filter(|m| m.unified == Some(true) && !apple)
+                .and_then(|m| m.memory),
             forced: false,
             size: MAX,
+            ran: None,
         }
     }
 
@@ -1925,7 +2110,10 @@ impl Remove {
     /// Run `steps` from the next removal on: [`Error::Missing`] for
     /// the 4-step sampler when the store does not have its UNet. A UNet
     /// held open for the other sampler is let go first, with a log
-    /// line, so two are never held at once; the VAE's stay.
+    /// line, so two are never held at once; the VAE's stay. Its buffers
+    /// stay too while another WebGPU session lives
+    /// ([`Remove::left_for_other`]): on unified memory the engine lets
+    /// those go first where the two would not fit.
     pub fn set_steps(&mut self, steps: Steps) -> Result<()> {
         if steps == Steps::Lcm4 && !self.fast {
             return Err(Error::Missing(REMOVE_FAST.name));
@@ -2030,6 +2218,7 @@ impl Remove {
         told: &mut dyn FnMut(usize, usize),
     ) -> Result<Rgbf> {
         let size = self.check(image, hole)?;
+        self.ran = Some((self.steps, size, self.way()));
         let l = size / 8;
         let noise = normals(self.steps.noises() * 4 * l * l, seed);
         self.run(image, hole, &noise, Pipeline::Ours, told)
@@ -2315,6 +2504,7 @@ impl Remove {
     ) -> Result<(Rgbf, Times)> {
         let (w, h) = (image.width, image.height);
         let size = self.check(image, hole)?;
+        self.ran = Some((self.steps, size, self.way()));
         let l = size / 8;
         // A UNet a queue held at another size or sampler goes before
         // this removal's encoder opens, so it is never on the card
@@ -3451,39 +3641,272 @@ mod tests {
         assert_eq!(fitted(odd, true, false, Some(0), MAX), odd);
     }
 
-    /// The room is fitted on unified memory on Apple hardware alone: an
-    /// integrated GPU elsewhere, a discrete card, and an adapter that
-    /// will not say keep the machine's way. This build's own answer is
-    /// Apple's only on Apple hardware.
+    /// The room is fitted on unified memory, a Mac's or an integrated
+    /// GPU's elsewhere; a discrete card and an adapter that will not say
+    /// keep the machine's way.
     #[test]
-    fn the_room_is_fitted_on_apple_s_unified_memory_alone() {
-        assert!(fits_room(Some(true), true));
-        for unified in [Some(true), Some(false), None] {
-            assert!(!fits_room(unified, false), "{unified:?}");
-        }
-        assert!(!fits_room(Some(false), true));
-        assert!(!fits_room(None, true));
+    fn the_room_is_fitted_on_unified_memory() {
+        assert!(fits_room(Some(true)));
+        assert!(!fits_room(Some(false)));
+        assert!(!fits_room(None));
         assert_eq!(APPLE, cfg!(target_vendor = "apple"));
     }
 
-    /// The UNet is opened ahead of its removal on a Mac only while the
-    /// system could give its weights; everywhere else as before.
+    /// The UNet is opened ahead of its removal on unified memory only
+    /// while the system could give its weights; on a card, or with no
+    /// adapter asked, as before.
     #[test]
-    fn the_unet_opens_ahead_on_a_mac_only_with_room() {
+    fn the_unet_opens_ahead_on_unified_memory_only_with_room() {
         let need = UNET_ON_CARD + CARD_MARGIN;
-        assert!(opens_ahead(Some(true), true, Some(need)));
-        assert!(opens_ahead(Some(true), true, None));
-        assert!(!opens_ahead(Some(true), true, Some(need - 1)));
-        // Unified memory not Apple's, a discrete card, and an adapter
-        // not asked: whatever the system could give.
-        for (unified, apple) in [(Some(true), false), (Some(false), true), (None, true)] {
-            assert!(opens_ahead(unified, apple, Some(0)), "{unified:?} {apple}");
+        assert!(opens_ahead(Some(true), Some(need)));
+        assert!(opens_ahead(Some(true), None));
+        assert!(!opens_ahead(Some(true), Some(need - 1)));
+        for unified in [Some(false), None] {
+            assert!(opens_ahead(unified, Some(0)), "{unified:?}");
         }
     }
 
-    /// A fill's room sets the way on Apple's unified memory and nothing
-    /// on a discrete card, an unknown machine, unified memory elsewhere,
-    /// or where the environment chose; the room back, the machine's way
+    /// What a machine counts as the GPU's for the remove, and the way and
+    /// the queue's bound that follow, as `Machine::here` reads each: the
+    /// memory as the system reports it (a little under what was sold off
+    /// a Mac). A discrete card, a Mac, and a machine no adapter answered
+    /// for are what they were before the share; unified memory off
+    /// Apple's is sized from half of it, compared with the bounds as it
+    /// is, not rounded up to them.
+    #[test]
+    fn a_machine_s_way_before_and_after_the_share() {
+        const G: f64 = (1u64 << 30) as f64;
+        let b = |gib: f64| (gib * G) as u64;
+        let one = (Memory::OneAtATime, Vae::Tiled);
+        let unet = (Memory::UnetResident, Vae::Tiled);
+        let whole = (Memory::UnetResident, Vae::Whole);
+        let all = (Memory::Resident, Vae::Whole);
+        let way = |m: Machine| {
+            let p = policy(Some(m), None, None);
+            ((p.memory, p.vae), queued_up_to(Some(m)))
+        };
+        // The whole machine as the remove read it before.
+        let before = |gib: f64, unified: Option<bool>| Machine {
+            memory: Some(b(gib)),
+            unified,
+            source: None,
+        };
+        // (reported GiB, before, after)
+        let unified: [(f64, _, _); 7] = [
+            (7.6, (one, 0), (one, 0)),
+            (15.3, (unet, 512), (one, 0)),
+            // A 32 GB machine whose firmware keeps 2 GB or more for its
+            // integrated GPU: a share of 14.65 or 14.45 GiB, under 15.
+            (29.3, (whole, 1024), (one, 0)),
+            (28.9, (whole, 1024), (one, 0)),
+            (30.0, (all, 1024), (unet, 512)),
+            (30.5, (all, 1024), (unet, 512)),
+            (62.5, (all, 1024), (all, 1024)),
+        ];
+        for (gib, was, now) in unified {
+            assert_eq!(way(before(gib, Some(true))), was, "{gib} before");
+            let m = Machine::sized(Some(b(gib)), Some(true), false);
+            assert_eq!(m.memory, Some(b(gib) / 2), "{gib}");
+            assert_eq!(m.share(), m.memory);
+            assert_eq!(way(m), now, "{gib} after");
+        }
+        // A Mac, 8 to 64 GB: the whole, as before; its way is fitted to
+        // the room at each fill instead.
+        for gib in [8.0, 16.0, 24.0, 32.0, 64.0] {
+            let mac = Machine::sized(Some(b(gib)), Some(true), true);
+            assert_eq!(mac, before(gib, Some(true)), "{gib}");
+            assert_eq!(mac.share(), None);
+        }
+        // 16 GB of memory beside a discrete card of 8 or 16 GB: the
+        // card's own memory, as `Machine::here` reads it, and its way,
+        // untouched by the share.
+        for card in [7.8, 15.9] {
+            let m = Machine {
+                memory: Some(b(card)),
+                unified: Some(false),
+                source: Some("Vulkan's largest device-local heap"),
+            };
+            assert_eq!(m.share(), None);
+            assert_eq!(way(m).0, one, "{card}");
+            assert_eq!(way(m).1, if card > 12.0 { 512 } else { 0 }, "{card}");
+            assert_eq!(
+                Machine::sized(Some(b(card)), Some(false), false),
+                before(card, Some(false))
+            );
+        }
+        // No adapter: the whole, as before.
+        assert_eq!(
+            Machine::sized(Some(b(16.0)), None, false),
+            before(16.0, None)
+        );
+        assert_eq!(Machine::sized(None, Some(true), false).memory, None);
+        // The log names the share, as it is.
+        let m = Machine::sized(Some(b(30.5)), Some(true), false);
+        assert_eq!(
+            policy(Some(m), None, None).why,
+            format!("15.2 GiB unified ({UNIFIED_SHARE_SAID})")
+        );
+    }
+
+    /// The environment wins over the share as over the whole machine:
+    /// a forced way is the way, and a fill's room leaves it alone.
+    #[test]
+    fn the_environment_wins_over_the_share() {
+        const GIB: u64 = 1 << 30;
+        let m = Machine::sized(Some(16 * GIB), Some(true), false);
+        assert_eq!(policy(Some(m), None, None).memory, Memory::OneAtATime);
+        let p = policy(Some(m), Some("1"), Some("0"));
+        assert_eq!((p.memory, p.vae), (Memory::Resident, Vae::Whole));
+        assert!(
+            p.why
+                .ends_with("GREYCARD_REMOVE_RESIDENT=1, GREYCARD_REMOVE_TILED=0")
+        );
+        let mut forced = Remove::for_test(Some(m), false);
+        forced.memory = Memory::Resident;
+        forced.vae = Vae::Whole;
+        forced.forced = true;
+        forced.fit_to(Some(0), MAX);
+        assert_eq!((forced.memory, forced.vae), (Memory::Resident, Vae::Whole));
+    }
+
+    /// What the last removal left counts against the next only where
+    /// the next runs other graphs: all of its peak for another sampler,
+    /// all but the UNet's weights for another side; and nothing once the
+    /// context is known gone.
+    #[test]
+    fn what_the_last_removal_left_is_counted_for_other_graphs() {
+        let mut r = Remove::for_test(machine(16.0, true), false);
+        assert_eq!(r.left_for_other(Steps::Lcm4, MAX), None);
+        let tiled = Way::LADDER[2];
+        r.set_ran_by_test(Steps::Euler25, MAX, tiled);
+        assert_eq!(r.left_for_other(Steps::Euler25, MAX), None);
+        assert_eq!(r.left_for_other(Steps::Lcm4, MAX), Some(tiled.peak(MAX)));
+        assert_eq!(r.left_for_other(Steps::Lcm4, 512), Some(tiled.peak(MAX)));
+        assert_eq!(
+            r.left_for_other(Steps::Euler25, 512),
+            Some(tiled.peak(MAX) - UNET_ON_CARD)
+        );
+        r.forget_ran();
+        assert_eq!(r.left_for_other(Steps::Lcm4, MAX), None);
+    }
+
+    /// Best, then Fast chosen, then the Fast fill, through the opening
+    /// ahead: on unified memory the Fast UNet is not opened ahead beside
+    /// the Best one held (nor one being opened or lent), so it is never
+    /// in memory beside it; the fill's fit lets the Best one go and then
+    /// opens the Fast one. On a card the opening ahead lets the Best one
+    /// go before it opens, as before. Short of what the system could
+    /// give, nothing is opened ahead on unified memory.
+    #[test]
+    fn the_unet_is_not_opened_ahead_beside_another_on_unified_memory() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        #[derive(Default)]
+        struct Held {
+            now: AtomicU64,
+            peak: AtomicU64,
+        }
+        struct Fake(u64, Arc<Held>);
+        impl Drop for Fake {
+            fn drop(&mut self) {
+                self.1.now.fetch_sub(self.0, Ordering::SeqCst);
+            }
+        }
+        let opener = |held: &Arc<Held>, bytes: u64| {
+            let held = held.clone();
+            move || {
+                let now = held.now.fetch_add(bytes, Ordering::SeqCst) + bytes;
+                held.peak.fetch_max(now, Ordering::SeqCst);
+                Ok::<_, ()>(Fake(bytes, held))
+            }
+        };
+        let best = std::path::Path::new("unet-1024.onnx");
+        let fast = std::path::Path::new("unet-lcm-1024.onnx");
+        let plenty = Some(64u64 << 30);
+        let (euler, lcm) = (UNET_ON_CARD, UNET_ON_CARD + (UNET_ON_CARD / 12));
+        for unified in [Some(true), Some(false)] {
+            let held = Arc::new(Held::default());
+            let slot: held::Slot<Fake> = held::Slot::new();
+            // The Best fill's UNet, opened ahead and kept.
+            let first = ahead_in(&slot, best, unified, plenty, opener(&held, euler));
+            assert_eq!(first, Ok(Ahead::Opened));
+            drop(slot.acquire(best, opener(&held, euler)).unwrap());
+            // Fast chosen: opened ahead on a card only.
+            let ahead = ahead_in(&slot, fast, unified, plenty, opener(&held, lcm));
+            if unified == Some(true) {
+                assert_eq!(ahead, Ok(Ahead::Other));
+                assert!(slot.holds(best) && !slot.holds(fast));
+                // The fill's fit lets the Best one go, then the removal
+                // opens its own.
+                assert!(slot.let_go_unless(|_| false));
+                drop(slot.acquire(fast, opener(&held, lcm)).unwrap());
+            } else {
+                assert_eq!(ahead, Ok(Ahead::Opened));
+            }
+            assert!(slot.holds(fast) && !slot.holds(best));
+            assert_eq!(held.now.load(Ordering::SeqCst), lcm, "{unified:?}");
+            assert_eq!(held.peak.load(Ordering::SeqCst), lcm, "{unified:?}");
+            // Held or being opened at the same path: nothing more.
+            let again = ahead_in(&slot, fast, unified, plenty, opener(&held, lcm));
+            assert_eq!(again, Ok(Ahead::Already));
+        }
+        // Lent for a removal: not opened ahead beside it on unified
+        // memory.
+        let held = Arc::new(Held::default());
+        let slot: held::Slot<Fake> = held::Slot::new();
+        let lease = slot.acquire(best, opener(&held, euler)).unwrap();
+        let ahead = ahead_in(&slot, fast, Some(true), plenty, opener(&held, lcm));
+        assert_eq!(ahead, Ok(Ahead::Other));
+        drop(lease);
+        // Short of the weights on unified memory: nothing opened.
+        let empty: held::Slot<Fake> = held::Slot::new();
+        let short = ahead_in(&empty, fast, Some(true), Some(0), opener(&held, lcm));
+        assert_eq!(short, Ok(Ahead::Short));
+        assert!(!empty.holds_any());
+    }
+
+    /// The held UNet's slot lets the one held go before it opens
+    /// another, so a Best fill's UNet then a Fast fill's, of the
+    /// registry's sizes, are never both in memory: the peak is the
+    /// larger of the two, never their sum.
+    #[test]
+    fn the_slot_lets_the_held_unet_go_before_the_next_opens() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NOW: AtomicU64 = AtomicU64::new(0);
+        static PEAK: AtomicU64 = AtomicU64::new(0);
+        struct Fake(u64);
+        impl Drop for Fake {
+            fn drop(&mut self) {
+                NOW.fetch_sub(self.0, Ordering::SeqCst);
+            }
+        }
+        let open = |bytes: u64| {
+            let now = NOW.fetch_add(bytes, Ordering::SeqCst) + bytes;
+            PEAK.fetch_max(now, Ordering::SeqCst);
+            Ok::<_, ()>(Fake(bytes))
+        };
+        let size = |model: &crate::registry::Model, name: &str| {
+            model.files.iter().find(|f| f.name == name).unwrap().bytes
+        };
+        let euler = size(&REMOVE, "unet.onnx_data");
+        let lcm = euler + size(&REMOVE_FAST, "unet-lora.onnx_data");
+        let slot: held::Slot<Fake> = held::Slot::new();
+        let best = std::path::Path::new("unet-1024.onnx");
+        let fast = std::path::Path::new("unet-lcm-1024.onnx");
+        drop(slot.acquire(best, || open(euler)).unwrap());
+        assert!(slot.holds(best));
+        assert_eq!(NOW.load(Ordering::SeqCst), euler);
+        drop(slot.acquire(fast, || open(lcm)).unwrap());
+        assert!(slot.holds(fast) && !slot.holds(best));
+        assert_eq!(NOW.load(Ordering::SeqCst), lcm);
+        assert_eq!(PEAK.load(Ordering::SeqCst), euler.max(lcm));
+        assert!(slot.let_go_unless(|_| false));
+        assert_eq!(NOW.load(Ordering::SeqCst), 0);
+    }
+
+    /// A fill's room sets the way on unified memory, held to the models'
+    /// share off Apple's hardware, and nothing on a discrete card, an
+    /// unknown machine, or where the environment chose; the room back, the machine's way
     /// returns; the VAE's sessions go where the new way does not keep
     /// them; the queue's bound is the machine's throughout; what is held
     /// after is the peak of the way and side last run.
@@ -3532,13 +3955,39 @@ mod tests {
         forced.fit_to(Some(0), MAX);
         assert_eq!(forced.way(), Way::LADDER[1]);
 
-        // Unified memory not Apple's is a card's here: master's way.
+        // Unified memory off Apple's hardware: fitted as a Mac's, and
+        // never past the models' share, here the 12 GiB its machine was
+        // sized to.
+        let mut shared = Remove::for_test(machine(12.0, true), false);
+        assert!(shared.fits());
+        assert_eq!(shared.share(), Some(12 * GIB));
+        assert_eq!(shared.way(), Way::FRUGAL);
+        shared.fit_to(Some(64 * GIB), MAX);
+        assert_eq!(shared.way(), Way::FRUGAL);
+        let mut wide = Remove::for_test(machine(31.0, true), false);
+        assert_eq!(wide.way(), Way::LADDER[0]);
+        wide.fit_to(Some(64 * GIB), MAX);
+        assert_eq!(wide.way(), Way::LADDER[0]);
+        // A room past the share is fitted to the share.
+        let mut capped = Remove::for_test(machine(31.0, true), false);
+        capped.share = Some(10 * GIB);
+        capped.fit_to(Some(64 * GIB), MAX);
+        assert_eq!(capped.way(), Way::LADDER[1]);
+        capped.fit_to(None, MAX);
+        assert_eq!(capped.way(), Way::LADDER[1]);
+        // A Mac's has no share: the room alone.
+        let mut mac = Remove::for_test(machine(31.0, true), true);
+        assert_eq!(mac.share(), None);
+        mac.fit_to(Some(64 * GIB), MAX);
+        assert_eq!(mac.way(), Way::LADDER[0]);
+
+        // A discrete card, and an unknown machine: their way, untouched.
         let cases = [
             (machine(16.0, false), true),
             (machine(64.0, false), true),
+            (machine(16.0, false), false),
             (None, true),
-            (machine(24.0, true), false),
-            (machine(16.0, true), false),
+            (None, false),
         ];
         for (m, apple) in cases {
             let mut card = Remove::for_test(m, apple);

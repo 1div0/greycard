@@ -993,13 +993,12 @@ impl Worker {
         lock.lock().expect("worker queue").gave_back_by_test
     }
 
-    /// The machine as a Mac's unified memory of `ram` bytes, for a test.
+    /// The machine as unified memory of `ram` bytes, for a test.
     #[cfg(test)]
     pub(super) fn unified_by_test(&self, ram: u64) {
         self.machine_by_test(super::unified::Here {
             ram: Some(ram),
             unified: Some(true),
-            apple: true,
         });
     }
 

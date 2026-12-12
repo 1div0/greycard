@@ -114,6 +114,20 @@ pub struct Ai {
     /// fitted to it, and the shelf's bases let go for it. None outside a
     /// round of the window's fills.
     fill_room: Option<crate::memory::Beside>,
+    /// What the system could give without swapping as a round of the
+    /// window's fills began ([`Ai::set_fill_available`]): on unified
+    /// memory off Apple's hardware no removal is fitted past it, read
+    /// at each round, never held from the remove's load.
+    fill_available: Option<u64>,
+    /// The worker's other models (a set's, the masks' of frames not
+    /// open, a person's looked for), lent for a round of the window's
+    /// fills ([`Ai::lend_others`]): idle on the worker's thread while it
+    /// runs, so what keeps ONNX Runtime's context alive is read and let
+    /// go across them.
+    lent: Vec<Option<Ai>>,
+    /// Holders of WebGPU sessions on other threads, behind their own
+    /// locks ([`Elsewhere`]): the thumbnails' reducer.
+    elsewhere: Vec<std::sync::Arc<dyn Elsewhere>>,
     /// Lets the oldest bases of the shelf of frames left go, for so many
     /// bytes at least: how many went and their bytes. The worker's, for
     /// a round of the window's fills.
@@ -495,6 +509,9 @@ impl Ai {
             remove: None,
             fills_queued: false,
             fill_room: None,
+            fill_available: None,
+            lent: Vec::new(),
+            elsewhere: Vec::new(),
             shelf_let_go: None,
             removes_ran: false,
             denoiser: None,

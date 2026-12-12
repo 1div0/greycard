@@ -1,20 +1,21 @@
-//! The generative remove on a Mac's unified memory, where the card's
-//! free figure is never known and [`give_back_card`] lets nothing go:
-//! each
-//! removal's way fitted to what the machine has free beside the editor
-//! (the shelf's oldest bases let go before the way steps down), and the
-//! remove's sessions given back once that memory is needed.
+//! The generative remove on unified memory (a Mac's, or an integrated
+//! GPU's on Linux or Windows), where the card's free figure is never
+//! known and [`give_back_card`] lets nothing go: each removal's way
+//! fitted to what the machine has free beside the editor (the shelf's
+//! oldest bases let go before the way steps down), what the last
+//! removal left let go before one that runs other graphs where the two
+//! would not fit ([`lets_go_before`]), and the remove's sessions given
+//! back once that memory is needed.
 //!
 //! The machine's way ([`greycard_ai::remove::policy`]) is chosen by its
-//! size alone. On the owner's 24 GB Mac with a 102 MP frame open the
-//! UNet kept with the decoder whole took the process from 13 to 22.5 GB
-//! in the decoder, and the removals' sessions stayed held after, as the
-//! card's give-back never runs there. A Mac swaps rather than refuse,
-//! so the cost was the whole machine's, not a refusal said.
-//!
-//! Held to Apple's hardware ([`greycard_ai::remove::fits_room`], which
-//! says why and what widening it would take): an integrated GPU on
-//! Linux or Windows is left as master leaves it.
+//! size alone, off Apple's hardware by the models' share of it
+//! ([`greycard_ai::remove::Machine::sized`]). On the owner's 24 GB Mac
+//! with a 102 MP frame open the UNet kept with the decoder whole took
+//! the process from 13 to 22.5 GB in the decoder, and the removals'
+//! sessions stayed held after, as the card's give-back never runs
+//! there. A Mac swaps rather than refuse, so the cost was the whole
+//! machine's, not a refusal said; on Linux the system killed the editor
+//! and the desktop's shell with it (issue 450).
 
 use super::*;
 
@@ -124,6 +125,57 @@ pub fn unified_release(
     }
 }
 
+/// A holder of WebGPU sessions on another thread, behind a lock of its
+/// own (the thumbnails' reducer's models): read and let go from the
+/// worker's thread without waiting on it, so a run in flight there is
+/// never pulled from under it.
+pub trait Elsewhere: Send + Sync {
+    /// Whether it holds a WebGPU session; its lock held (a run in
+    /// flight) counts as holding.
+    fn holds_webgpu(&self) -> bool;
+    /// Its WebGPU sessions let go where its lock is free; false, and
+    /// nothing let go, while a run holds it.
+    fn let_go_webgpu(&self) -> bool;
+}
+
+impl Elsewhere for std::sync::Mutex<Ai> {
+    fn holds_webgpu(&self) -> bool {
+        match self.try_lock() {
+            Ok(ai) => ai.holds_webgpu(),
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner().holds_webgpu(),
+        }
+    }
+
+    fn let_go_webgpu(&self) -> bool {
+        let mut ai = match self.try_lock() {
+            Ok(ai) => ai,
+            Err(std::sync::TryLockError::WouldBlock) => return false,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        };
+        ai.drop_webgpu_sessions();
+        if let Some(r) = ai.remove.as_mut() {
+            r.let_go_sessions();
+        }
+        true
+    }
+}
+
+/// Whether every WebGPU session goes before a removal on unified
+/// memory: the last removal ran other graphs (another sampler, as a
+/// Fast fill after a Best one, or another side) and left `left` bytes
+/// ([`Remove::left_for_other`]) in ONNX Runtime's WebGPU context,
+/// which keeps them while any session lives, and something does
+/// (`kept`: another model's session, or the remove's own VAE ones);
+/// with the next's peak (`next`) that is past the `room` free for it.
+/// A UNet let go first frees nothing there, so the two would be held at
+/// once. With nothing to keep the context, the remove's own let-go
+/// ends it; with room, or none known, what is there stays, and the
+/// models after load nothing again.
+pub fn lets_go_before(left: Option<u64>, next: u64, room: Option<u64>, kept: bool) -> bool {
+    kept && matches!((left, room), (Some(l), Some(r)) if l.saturating_add(next) > r)
+}
+
 /// On unified memory, where the card's free figure is never known and
 /// [`give_back_card`] lets nothing go: the remove's sessions let go at
 /// `moment` where [`unified_release`] says they are needed, with
@@ -150,7 +202,13 @@ pub fn give_back_unified(
             .any(|a| a.remove.as_ref().is_some_and(Remove::holds_vae));
     #[cfg(any(test, feature = "testing"))]
     let remove_lives = remove_lives || ais.iter().any(|a| a.unet_by_test.is_some());
-    let webgpu_others = ais.iter().any(|a| a.holds_other_webgpu_sessions());
+    // The holders on other threads count, a run in flight among them as
+    // holding: the reducer's models keep the context as the worker's do.
+    let webgpu_others = ais.iter().any(|a| a.holds_other_webgpu_sessions())
+        || ais
+            .iter()
+            .flat_map(|a| a.elsewhere.iter())
+            .any(|e| e.holds_webgpu());
     let held = ais
         .iter()
         .filter_map(|a| a.remove.as_ref())
@@ -210,6 +268,10 @@ pub fn give_back_unified(
         if release == Release::RemoveAndWebGpu {
             ai.drop_webgpu_sessions();
             ai.refused.clear();
+            // Elsewhere, only where no run holds the lock.
+            for e in &ai.elsewhere {
+                e.let_go_webgpu();
+            }
         }
     }
     greycard_ai::remove::let_go_unet();
@@ -310,28 +372,71 @@ impl Ai {
         }
     }
 
-    /// The remove, loaded for a removal about to run at `size`, fitted to
-    /// the room beside the editor where it is fitted, and the shelf's
-    /// oldest bases let go where the way fitted, at that size's peak with
-    /// what the open frame's work takes meanwhile, is still past the
-    /// room: as many as cover the shortfall, no more. Elsewhere, or with
-    /// no room known, the remove is as it was and nothing goes.
-    pub(super) fn fit_removal(&mut self, name: &str, size: usize) {
-        let Some(remove) = self.remove.as_mut() else {
+    /// The remove, loaded for a removal of `patch` about to run at
+    /// `size`, fitted to the room beside the editor where it is fitted,
+    /// and the shelf's oldest bases let go where the way fitted, at that
+    /// size's peak with what the open frame's work takes meanwhile, is
+    /// still past the room: as many as cover the shortfall, no more.
+    /// Where the last removal ran other graphs and what it left would
+    /// not fit beside this one's ([`lets_go_before`]), every WebGPU
+    /// session goes first. Elsewhere, or with no room known, the remove
+    /// is as it was and nothing goes.
+    pub(super) fn fit_removal(&mut self, patch: &Patch, size: usize) {
+        let name = patch.name();
+        let Some(remove) = self.remove.as_ref() else {
             return;
         };
         let beside = self.fill_room;
+        // What the remove holds now the system's figure counts taken,
+        // and so its own to give for this removal.
+        let own = if greycard_ai::remove::unet_open() || remove.holds_vae() {
+            remove.held()
+        } else {
+            0
+        };
+        // The room beside the editor, held to the models' share and to
+        // what the system could give as the round began, off Apple's
+        // hardware.
+        let room = beside.map(|b| b.room.saturating_add(b.shelf).saturating_sub(b.during));
+        let pressed = remove
+            .share()
+            .map(|s| greycard_ai::ram::unified_room(s, self.fill_available, own));
+        let room = match (room, pressed) {
+            (Some(r), Some(p)) => Some(r.min(p)),
+            (r, p) => r.or(p),
+        };
+        // What the last removal left, read before the fit takes this
+        // one's side.
+        let left = remove.left_for_other(steps_for(patch), size);
+        let alive = self.context_kept();
+        let remove = self.remove.as_mut().expect("asked above");
         // The shelf is let go before the way is stepped down: its bases
         // are made again at rest, a way's picture is the edit's.
-        remove.fit_to(
-            beside.map(|b| b.room.saturating_add(b.shelf).saturating_sub(b.during)),
-            size,
-        );
+        remove.fit_to(room, size);
         let way = remove.way();
         let unified = remove.fits();
         #[cfg(any(test, feature = "testing"))]
         self.ways_by_test.push(way);
-        let Some(b) = beside.filter(|_| unified) else {
+        if !unified {
+            return;
+        }
+        let next = way.peak(size);
+        if lets_go_before(left, next, room, alive.is_some()) {
+            tracing::info!(
+                "fill {name}: the last removal's {} GiB stay in ONNX Runtime's WebGPU context while {} open, and with this one's {} GiB at {size} are past the {} GiB free for it on unified memory: every WebGPU session let go first",
+                gib_said(left.unwrap_or(0)),
+                alive.unwrap_or("a session is"),
+                gib_said(next),
+                gib_said(room.unwrap_or(0))
+            );
+            let busy = self.let_go_context();
+            if busy {
+                tracing::info!(
+                    "fill {name}: another thread's model is running, its sessions kept; what the last removal left goes once it lets them go"
+                );
+            }
+        }
+        let Some(b) = beside else {
             return;
         };
         let short = way
@@ -350,6 +455,107 @@ impl Ai {
             gib_said(short),
             gib_said(bytes)
         );
+    }
+
+    /// What keeps ONNX Runtime's one WebGPU context alive beside the
+    /// remove's UNet, said for the log, or none: a session of another
+    /// model here, in a model lent for the round ([`Ai::lend_others`]),
+    /// or on another thread ([`Elsewhere`], where a run in flight counts
+    /// as holding), or the remove's own VAE sessions, here or lent.
+    pub(super) fn context_kept(&self) -> Option<&'static str> {
+        if self.holds_other_webgpu_sessions() {
+            Some("another model's session is")
+        } else if self.lent.iter().flatten().any(|a| {
+            a.holds_other_webgpu_sessions() || a.remove.as_ref().is_some_and(Remove::holds_vae)
+        }) {
+            Some("another of the worker's models' sessions is")
+        } else if self.elsewhere.iter().any(|e| e.holds_webgpu()) {
+            Some("a session on another thread is")
+        } else if self.remove.as_ref().is_some_and(Remove::holds_vae) {
+            Some("the remove's own VAE sessions are")
+        } else {
+            None
+        }
+    }
+
+    /// Every WebGPU session let go, so ONNX Runtime's context ends and
+    /// gives back what it kept: this one's, the lent models' (idle on
+    /// this thread), the remove's VAE sessions and its held UNet, and
+    /// those of the holders on other threads that have no run in flight
+    /// ([`Elsewhere::let_go_webgpu`], which takes their lock without
+    /// waiting and lets nothing go while a run holds it). Core ML's and
+    /// the CPU's stay. True when a holder elsewhere was busy, so the
+    /// context outlives this until it lets go.
+    pub(super) fn let_go_context(&mut self) -> bool {
+        self.drop_webgpu_sessions();
+        self.refused.clear();
+        if let Some(r) = self.remove.as_mut() {
+            r.let_go_sessions();
+        }
+        for a in self.lent.iter_mut().flatten() {
+            a.drop_webgpu_sessions();
+            a.refused.clear();
+            if let Some(r) = a.remove.as_mut() {
+                r.let_go_sessions();
+            }
+        }
+        let busy = self
+            .elsewhere
+            .iter()
+            .fold(false, |busy, e| !e.let_go_webgpu() | busy);
+        greycard_ai::remove::let_go_unet();
+        #[cfg(any(test, feature = "testing"))]
+        self.let_go_unet_by_test();
+        greycard_ai::runtime::trim_heap();
+        if !busy && let Some(r) = self.remove.as_mut() {
+            r.forget_ran();
+        }
+        busy
+    }
+
+    /// After a removal: where nothing kept ONNX Runtime's WebGPU context
+    /// alive past it ([`Ai::context_kept`], the remove's UNet held
+    /// counted too), the context ended with its last session, and
+    /// nothing it left is counted against the next removal.
+    pub(super) fn note_context(&mut self) {
+        let unet = greycard_ai::remove::unet_open();
+        #[cfg(any(test, feature = "testing"))]
+        let unet = unet || self.unet_by_test.is_some();
+        if !unet
+            && self.context_kept().is_none()
+            && let Some(r) = self.remove.as_mut()
+        {
+            r.forget_ran();
+        }
+    }
+
+    /// Whether this holds a WebGPU session in ONNX Runtime's context,
+    /// the remove's VAE sessions counted ([`Elsewhere`]).
+    pub fn holds_webgpu(&self) -> bool {
+        self.holds_other_webgpu_sessions() || self.remove.as_ref().is_some_and(Remove::holds_vae)
+    }
+
+    /// What the system could give without swapping as a round of the
+    /// window's fills begins, none after it ([`Ai::fill_available`]).
+    pub fn set_fill_available(&mut self, available: Option<u64>) {
+        self.fill_available = available;
+    }
+
+    /// The worker's other models lent for a round of the window's fills,
+    /// in their order: what keeps ONNX Runtime's context alive is read
+    /// and let go across them ([`Ai::context_kept`]).
+    pub fn lend_others(&mut self, others: Vec<Option<Ai>>) {
+        self.lent = others;
+    }
+
+    /// The models lent for the round back, in the order lent.
+    pub fn take_others(&mut self) -> Vec<Option<Ai>> {
+        std::mem::take(&mut self.lent)
+    }
+
+    /// The holders of WebGPU sessions on other threads ([`Elsewhere`]).
+    pub fn set_elsewhere(&mut self, elsewhere: Vec<std::sync::Arc<dyn Elsewhere>>) {
+        self.elsewhere = elsewhere;
     }
 
     /// Whether this holds a session other than the remove's in ONNX

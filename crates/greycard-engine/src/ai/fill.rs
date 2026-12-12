@@ -995,12 +995,17 @@ impl Ai {
         if removal {
             self.load_remove(patch)?;
             self.removes_ran = true;
-            self.fit_removal(&patch.name(), side);
+            self.fit_removal(patch, side);
         }
         #[cfg(any(test, feature = "testing"))]
         if let Some(v) = self.fill_by_test {
             if v < 0.0 {
                 return Err(NoFill::Failed("the model would not load".into()));
+            }
+            // A test's removal ran: what it left is counted as a real
+            // one's is.
+            if removal {
+                self.note_context();
             }
             let data = vec![v; region.width * region.height * 3];
             let data = self.keep_fill(patch, region, image, window, (engine, lesser), data);
@@ -1137,14 +1142,16 @@ impl Ai {
                 if let Err(e) = remove.set_steps(steps_for(patch)) {
                     return Err(self.remember_failure(patch, window, size, e.to_string()));
                 }
-                let made =
-                    match remove.remove_window_at(&input, &hole, remove_seed(patch), side, told) {
-                        Ok(f) => f,
-                        Err(e) => {
-                            tracing::debug!("remove: {e}");
-                            return Err(self.remember_failure(patch, window, size, e.to_string()));
-                        }
-                    };
+                let made = remove.remove_window_at(&input, &hole, remove_seed(patch), side, told);
+                // Whether its context outlived it, for the next removal.
+                self.note_context();
+                let made = match made {
+                    Ok(f) => f,
+                    Err(e) => {
+                        tracing::debug!("remove: {e}");
+                        return Err(self.remember_failure(patch, window, size, e.to_string()));
+                    }
+                };
                 let remove = self.remove.as_ref().expect("the remove, loaded above");
                 let t = remove.times();
                 tracing::info!(

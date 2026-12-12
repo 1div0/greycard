@@ -125,6 +125,11 @@ pub(super) fn run(
     };
     let (lock, cv) = &*queue;
     let mut ai = Ai::new();
+    // The thumbnails' reducer's models, on their own threads: what keeps
+    // ONNX Runtime's context alive is read across them as well.
+    if let Some(b) = &background {
+        ai.set_elsewhere(vec![b.reducer.clone() as Arc<dyn crate::ai::Elsewhere>]);
+    }
     // A test's store, which every model set the worker makes reads.
     #[cfg(test)]
     let mut test_store: TestStore = None;
@@ -2173,6 +2178,7 @@ pub(super) fn run(
                         shelf.as_ref(),
                         gpu.as_ref(),
                     ));
+                    ai.set_fill_available(unified::available_now(available_by_test));
                     let lent = Arc::new(Mutex::new(shelf.take()));
                     ai.set_shelf_let_go(Some(unified::shelf_let_go(&lent, opened_path.clone())));
                     lent_shelf = Some(lent);
@@ -2198,6 +2204,13 @@ pub(super) fn run(
                             give_back(ai, [&mut people_ai, &mut set_ai, &mut masks_ai], true, lock);
                         });
                     }
+                    // The worker's other models, idle on this thread
+                    // through the fills, lent to it so what keeps ONNX
+                    // Runtime's context alive is read and let go across
+                    // them; back after, and after a panic. Lent after the
+                    // depth's round, whose give-back takes them as its own.
+                    let others = unified::lend_others([&mut masks_ai, &mut people_ai, &mut set_ai]);
+                    ai.lend_others(others);
                     let (mut outcome, _) = develop_round(
                         f,
                         &due.edit,
@@ -2214,6 +2227,11 @@ pub(super) fn run(
                     ai.set_card_release(None);
                     ai.set_fill_fallback(false);
                     ai.set_fill_room(None);
+                    ai.set_fill_available(None);
+                    unified::take_others(
+                        ai.take_others(),
+                        [&mut masks_ai, &mut people_ai, &mut set_ai],
+                    );
                     ai.set_shelf_let_go(None);
                     if let Some(lent) = lent_shelf.take() {
                         shelf = unified::take_lent(&lent);
@@ -2562,8 +2580,14 @@ pub(super) fn run(
         if let Some(lent) = lent_shelf.take() {
             ai.set_shelf_let_go(None);
             ai.set_fill_room(None);
+            ai.set_fill_available(None);
             shelf = unified::take_lent(&lent);
         }
+        // And the worker's other models lent to it.
+        unified::take_others(
+            ai.take_others(),
+            [&mut masks_ai, &mut people_ai, &mut set_ai],
+        );
         if let Err(payload) = held {
             fills_due = None;
             whole_due = None;

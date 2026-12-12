@@ -58,14 +58,31 @@ pub(super) fn take_lent(lent: &Arc<Mutex<Option<Shelf>>>) -> Option<Shelf> {
     lent.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
+/// The worker's other models (`slots`, the masks', a person's, a
+/// set's) taken, in that order, to lend to the open frame's for a round
+/// of its fills ([`crate::ai::Ai::lend_others`]).
+pub(super) fn lend_others(slots: [&mut Option<Ai>; 3]) -> Vec<Option<Ai>> {
+    slots.into_iter().map(Option::take).collect()
+}
+
+/// The models lent for a round back in their slots, in the order lent.
+/// Nothing when none was lent.
+pub(super) fn take_others(others: Vec<Option<Ai>>, slots: [&mut Option<Ai>; 3]) {
+    if others.is_empty() {
+        return;
+    }
+    for (slot, ai) in slots.into_iter().zip(others) {
+        *slot = ai;
+    }
+}
+
 /// What the worker reads of the machine for the remove's room: its
-/// memory, whether its GPU shares it (as the adapter says once it has
-/// been asked for), and whether it is Apple's.
+/// memory, and whether its GPU shares it (as the adapter says once it
+/// has been asked for).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Here {
     pub ram: Option<u64>,
     pub unified: Option<bool>,
-    pub apple: bool,
 }
 
 impl Here {
@@ -75,7 +92,6 @@ impl Here {
         Here {
             ram: greycard_ai::ram::physical(),
             unified: greycard_ai::runtime::webgpu_unified_if_probed(),
-            apple: greycard_ai::remove::APPLE,
         }
     }
 
@@ -95,11 +111,11 @@ impl Here {
 
     /// The machine's memory where the remove's room is fitted and its
     /// sessions given back ([`greycard_ai::remove::fits_room`]): unified
-    /// memory on Apple hardware. None elsewhere, or where the system
-    /// will not say.
+    /// memory, a Mac's or an integrated GPU's. None on a card, with no
+    /// adapter asked yet, or where the system will not say.
     pub(super) fn fitted_ram(self) -> Option<u64> {
         self.ram
-            .filter(|_| greycard_ai::remove::fits_room(self.unified, self.apple))
+            .filter(|_| greycard_ai::remove::fits_room(self.unified))
     }
 
     /// The machine's memory for a round of fills, whatever its GPU: the
@@ -177,50 +193,35 @@ mod tests {
 
     const G: u64 = 1 << 30;
 
-    /// The room is read on Apple's unified memory alone: unified memory
-    /// elsewhere (an integrated GPU on Linux or Windows), a discrete
-    /// card, and an adapter not yet asked read none, as master has it;
-    /// a round's fills read the machine's memory on every machine.
+    /// The room is read on unified memory, whoever made it: a discrete
+    /// card and an adapter not yet asked read none, as before; a round's
+    /// fills read the machine's memory on every machine.
     #[test]
-    fn the_room_is_read_on_apple_s_unified_memory_alone() {
-        let mac = Here {
+    fn the_room_is_read_on_unified_memory() {
+        let unified = Here {
             ram: Some(24 * G),
             unified: Some(true),
-            apple: true,
         };
-        assert_eq!(mac.fitted_ram(), Some(24 * G));
+        assert_eq!(unified.fitted_ram(), Some(24 * G));
         for other in [
             Here {
-                apple: false,
-                ..mac
-            },
-            Here {
                 unified: Some(false),
-                ..mac
+                ..unified
             },
             Here {
                 unified: None,
-                ..mac
+                ..unified
             },
-            Here { ram: None, ..mac },
+            Here {
+                ram: None,
+                ..unified
+            },
         ] {
             assert_eq!(other.fitted_ram(), None, "{other:?}");
             assert_eq!(other.fill_ram(), other.ram);
         }
         // A test's machine where it set one, none where it did not.
-        assert_eq!(Here::of(Some(mac)), mac);
+        assert_eq!(Here::of(Some(unified)), unified);
         assert_eq!(Here::of(None), Here::default());
-    }
-
-    /// Production's reading of this machine fits the room only on
-    /// Apple's hardware: this build's own adapter, whatever it is,
-    /// reads none off it.
-    #[test]
-    fn this_machine_fits_the_room_only_on_apple_s() {
-        let here = Here::now();
-        assert_eq!(here.apple, cfg!(target_vendor = "apple"));
-        if !cfg!(target_vendor = "apple") {
-            assert_eq!(here.fitted_ram(), None, "{here:?}");
-        }
     }
 }

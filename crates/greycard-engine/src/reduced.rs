@@ -66,7 +66,7 @@
 //! `Purpose::ModelsSee`, the retouch left out.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -770,6 +770,9 @@ pub struct Reducer {
     network: Mutex<Vec<PathBuf>>,
     /// How many develops were begun, for the tests and the log.
     develops: AtomicUsize,
+    /// Whether its models held a WebGPU session when its lock was last
+    /// let go ([`AiGuard`]), read without the lock.
+    webgpu: AtomicBool,
 }
 
 /// What a frame whose pictures could not be made waits on before it is
@@ -786,6 +789,63 @@ enum Left {
     /// A look not there, a raster that does not read back, a model run
     /// that failed: stands until the key moves, or a fetch.
     Missing,
+}
+
+/// The reducer's models on its own threads, behind their lock: the
+/// worker reads whether they keep ONNX Runtime's WebGPU context alive,
+/// and lets them go, without waiting on a develop of theirs.
+///
+/// Its lock is taken for every thumbnail's mask reads on several
+/// threads, so a held lock is no sign of a session: whether it holds one
+/// is the flag each release of the lock leaves ([`AiGuard`]), read
+/// without the lock. A session opened under the lock counts from its
+/// release; letting go still takes the lock, without waiting, so
+/// nothing is pulled from under a run.
+impl crate::ai::Elsewhere for Reducer {
+    fn holds_webgpu(&self) -> bool {
+        match self.ai.try_lock() {
+            Ok(ai) => {
+                let holds = ai.holds_webgpu();
+                self.webgpu.store(holds, Ordering::SeqCst);
+                holds
+            }
+            Err(_) => self.webgpu.load(Ordering::SeqCst),
+        }
+    }
+
+    fn let_go_webgpu(&self) -> bool {
+        let gone = self.ai.let_go_webgpu();
+        if gone {
+            self.webgpu.store(false, Ordering::SeqCst);
+        }
+        gone
+    }
+}
+
+/// The reducer's models, held: on release, whether they hold a WebGPU
+/// session is left in the reducer's flag ([`Reducer`]'s `Elsewhere`).
+struct AiGuard<'a> {
+    ai: std::sync::MutexGuard<'a, Ai>,
+    webgpu: &'a AtomicBool,
+}
+
+impl std::ops::Deref for AiGuard<'_> {
+    type Target = Ai;
+    fn deref(&self) -> &Ai {
+        &self.ai
+    }
+}
+
+impl std::ops::DerefMut for AiGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Ai {
+        &mut self.ai
+    }
+}
+
+impl Drop for AiGuard<'_> {
+    fn drop(&mut self) {
+        self.webgpu.store(self.ai.holds_webgpu(), Ordering::SeqCst);
+    }
 }
 
 impl Reducer {
@@ -825,6 +885,7 @@ impl Reducer {
             quiet: Mutex::new(IDLE),
             network: Mutex::default(),
             develops: AtomicUsize::new(0),
+            webgpu: AtomicBool::new(false),
         }
     }
 
@@ -954,10 +1015,13 @@ impl Reducer {
 
     /// The reader of the mask cache and the store, on the folder the
     /// user chose for the models as it stands.
-    fn ai(&self) -> std::sync::MutexGuard<'_, Ai> {
+    fn ai(&self) -> AiGuard<'_> {
         let mut ai = self.ai.lock().expect("reduced ai");
         ai.follow_user_store();
-        ai
+        AiGuard {
+            ai,
+            webgpu: &self.webgpu,
+        }
     }
 
     /// `frame`'s masks under `key` are to be asked of the worker; whether
@@ -1309,6 +1373,49 @@ impl Reducer {
 
 #[cfg(test)]
 mod tests {
+    /// Thumbnails being reduced hold the reducer's lock for their mask
+    /// reads: a frame left short of memory meanwhile still lets the
+    /// remove's sessions go (Remove, not Blocked), since the reducer's
+    /// models hold no WebGPU session. Where they hold one, its flag says
+    /// so through the lock, and the remove's are kept.
+    #[test]
+    fn thumbnails_being_reduced_do_not_keep_the_remove_held() {
+        use crate::ai::{Ai, Elsewhere, Moment, give_back_unified};
+        use crate::memory::Beside;
+        const GIB: u64 = 1 << 30;
+        let short = Some(Beside {
+            room: 4 * GIB,
+            during: GIB,
+            need: 2 * GIB,
+            shelf: 0,
+        });
+        let open = || {
+            let mut ai = Ai::for_test(
+                greycard_ai::Store::at("no-store"),
+                vec![greycard_ai::Provider::WebGpu],
+            );
+            ai.unet_by_test = Some((1024, 5 * GIB));
+            ai.set_removes_ran_by_test(true);
+            ai
+        };
+        for holds in [false, true] {
+            let mut models = Ai::for_test(greycard_ai::Store::at("no-store"), Vec::new());
+            models.freed_by_test = if holds { GIB } else { 0 };
+            let reducer = Arc::new(Reducer::with_ai(models));
+            // A mask read, its lock let go: the flag left.
+            drop(reducer.ai());
+            let mut ai = open();
+            ai.set_elsewhere(vec![reducer.clone() as Arc<dyn Elsewhere>]);
+            // A thumbnail's mask reads under way.
+            let reading = reducer.ai();
+            assert_eq!(reducer.holds_webgpu(), holds);
+            let gave = give_back_unified(&mut [&mut ai], short, Moment::Left(None));
+            drop(reading);
+            assert_eq!(gave, !holds, "holds {holds}");
+            assert_eq!(ai.unet_by_test.is_none(), !holds, "holds {holds}");
+        }
+    }
+
     /// A look whose tables are all made for another display curve of
     /// ours is set aside under a camera profile's own tone curve, not
     /// missing: the export does not report it and the reduced develop

@@ -32,6 +32,53 @@ pub fn measured_available() -> Option<u64> {
     read_available()
 }
 
+/// The share of the machine's memory the models may count as the GPU's
+/// on unified memory off Apple's hardware (an integrated GPU on Linux
+/// or Windows): half. Both systems hold such a GPU to about that much
+/// themselves (Windows' shared GPU memory is half the system's; Linux's
+/// TTM, which amdgpu's system memory goes through, limits what it pins
+/// to half by default), so a model sized past it is one the driver
+/// would refuse or the system would swap for. The other half is the system's, the
+/// desktop's, and the editor's own develop and shelf of frames, which
+/// size themselves from the whole machine (`greycard-engine`'s
+/// `memory::Machine`). Measured against issue 450: on a 30 GiB machine
+/// with a Radeon 780M the remove, sized from the whole machine, kept
+/// the UNet open with the decoder whole (a 9.5 GiB peak) beside a shelf
+/// allowed 17.7 GiB, and the system killed the editor with 10.3 GB on
+/// the GPU. A Mac is not capped here: its remove's way is fitted at
+/// each fill to the room the editor's account leaves (§826), as Metal's
+/// own working-set limit, about two thirds to three quarters of the
+/// machine, is far over what any of the remove's ways peaks at.
+pub const UNIFIED_SHARE: (u64, u64) = (1, 2);
+
+/// What is kept out of what the system could give at a fill when the
+/// room for the remove is read ([`unified_room`]): the making of a 45 MP
+/// base beside the open frame, 45 bytes a pixel on unified memory,
+/// about 2 GB, so a removal sized under pressure leaves the develop
+/// after it its room.
+pub const UNIFIED_KEEP: u64 = 2 << 30;
+
+/// What the models may count as the GPU's memory on unified memory off
+/// Apple's hardware: [`UNIFIED_SHARE`] of the machine's `physical`
+/// bytes. Read from the machine alone, so a moment of pressure when a
+/// model loads does not hold it small for the session; the pressure is
+/// read at each fill ([`unified_room`]).
+pub fn unified_share(physical: u64) -> u64 {
+    physical / UNIFIED_SHARE.1 * UNIFIED_SHARE.0
+}
+
+/// The room for a removal about to run on unified memory: the models'
+/// `share`, and no more than the system could give now (`available`,
+/// as [`measured_available`] reads it) and what the remove holds already
+/// (`own`, which it gives back for its own use) less [`UNIFIED_KEEP`].
+/// Where the system will not say what it could give, the share.
+pub fn unified_room(share: u64, available: Option<u64>, own: u64) -> u64 {
+    match available {
+        Some(a) => share.min(a.saturating_add(own).saturating_sub(UNIFIED_KEEP)),
+        None => share,
+    }
+}
+
 #[cfg(test)]
 thread_local! {
     static TEST_AVAILABLE: std::cell::Cell<Option<Option<u64>>> =
@@ -197,6 +244,28 @@ mod tests {
         assert_eq!(super::mem_available("MemAvailable: 0 kB\n"), Some(0));
         assert_eq!(super::mem_available("MemAvailable: 0\n"), Some(0));
         assert_eq!(super::mem_available("MemAvailableX: 1 kB\n"), None);
+    }
+
+    /// The models' share of a unified machine is half of it, whatever
+    /// the system could give; a fill's room is that share, less where
+    /// the system could give less now (what the remove holds counted as
+    /// its own to give, the keep left out), and the share alone where
+    /// the system will not say.
+    #[test]
+    fn the_models_share_of_unified_memory() {
+        const G: u64 = 1 << 30;
+        assert_eq!(super::UNIFIED_SHARE, (1, 2));
+        for gib in [8, 16, 32, 64] {
+            let share = super::unified_share(gib * G);
+            assert_eq!(share, gib * G / 2);
+            assert_eq!(super::unified_room(share, None, 0), share);
+            assert_eq!(super::unified_room(share, Some(gib * G - G), 0), share);
+        }
+        let share = super::unified_share(32 * G);
+        assert_eq!(super::unified_room(share, Some(9 * G), 0), 7 * G);
+        assert_eq!(super::unified_room(share, Some(9 * G), 5 * G), 12 * G);
+        assert_eq!(super::unified_room(share, Some(G), 0), 0);
+        assert_eq!(super::unified_room(share, Some(0), 0), 0);
     }
 
     struct RestoreAvailable(Option<Option<u64>>);

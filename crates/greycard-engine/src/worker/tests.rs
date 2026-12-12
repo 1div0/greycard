@@ -7413,14 +7413,13 @@ fn on_unified_memory_the_removals_are_let_go_only_when_needed() {
         Some(Here {
             ram: Some(ram),
             unified: Some(true),
-            apple: true,
         })
     };
     // The machine (none for a card with room, as a test's worker reads
     // none), what its system could give, what was let go once the queue
     // was over, and after the editor was left.
     type Case = (Option<Here>, u64, Vec<usize>, Vec<usize>);
-    let cases: [Case; 7] = [
+    let cases: [Case; 6] = [
         (mac(4 * GIB), 64 * GIB, vec![], vec![3]),
         (mac(4 * GIB), 0, vec![3], vec![3]),
         // Short of the frame's work at the round's end, not of the
@@ -7428,17 +7427,8 @@ fn on_unified_memory_the_removals_are_let_go_only_when_needed() {
         (mac(4 * GIB), crate::ai::PRESSURE_MARGIN, vec![], vec![3]),
         (mac(64 * GIB), 64 * GIB, vec![], vec![]),
         (None, 0, vec![], vec![]),
-        // Unified memory not Apple's, and a discrete card as production
-        // reads it (its memory known): master's path, nothing let go.
-        (
-            Some(Here {
-                apple: false,
-                ..mac(4 * GIB).unwrap()
-            }),
-            0,
-            vec![],
-            vec![],
-        ),
+        // A discrete card as production reads it (its memory known):
+        // the card's path, nothing let go here.
         (
             Some(Here {
                 unified: Some(false),
