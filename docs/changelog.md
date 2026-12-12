@@ -52,6 +52,8 @@ design note behind it.
 
 ### Export
 
+- `{num}` in an import's or export's Name keeps the camera's file number: `IMG_0042.CR3` becomes `2026-09-24-0042.CR3` (issue 382)
+  ([§876](https://github.com/jessolmstead/greycard/blob/master/docs/notes/876-the-cameras-number-in-a-name.md)).
 - The export queue writes the title, caption, keywords, rating, and label of an `.xmp` beside a frame it had not opened: they were left out (issue 382).
 - Exported JPEG, TIFF, and PNG files now say 300 pixels per inch, where viewers showed their own 72 or 96 (issue 555).
 

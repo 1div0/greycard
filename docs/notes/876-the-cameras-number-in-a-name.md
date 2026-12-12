@@ -1,4 +1,4 @@
-# The camera's number in a name
+# §876. The camera's number in a name
 
 Asked for in issue 382: a name that keeps the camera's frame number
 and drops the rest of its name, as Lightroom's "Original number

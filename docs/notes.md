@@ -887,3 +887,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§873. The lens blur's reference](notes/873-the-lens-blurs-reference.md) (2026-12-12)
 - [§874. Bloom, Halation, and Diffusion](notes/874-bloom-halation-and-diffusion.md) (2026-12-12)
 - [§875. Lens blur in the develop](notes/875-lens-blur-in-the-develop.md) (2026-12-12)
+- [§876. The camera's number in a name](notes/876-the-cameras-number-in-a-name.md) (2026-12-12)

@@ -528,9 +528,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       process boundary rather than in-process code, so a plugin's
       license and crashes stay its own
 - [ ] A `{lens}` token and other EXIF fields in an export's and an
-      import's names, the camera's model alone, the last digits of
-      the camera's file name, and the file's date chosen over the
-      capture date (issue 382)
+      import's names, the camera's model alone, and the file's date
+      chosen over the capture date (issue 382; the camera's number
+      is `{num}`, §876)
 - [ ] A counter in an import's names that starts again at each
       capture day and is kept between imports, so two cameras' frames
       of one day never share a name (issue 382, 2026-12-06)
