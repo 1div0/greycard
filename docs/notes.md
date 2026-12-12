@@ -890,3 +890,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§876. The camera's number in a name](notes/876-the-cameras-number-in-a-name.md) (2026-12-12)
 - [§877. Lens blur on the GPU](notes/877-lens-blur-on-the-gpu.md) (2026-12-12)
 - [§878. A film simulation: the plan and the data reader](notes/878-a-film-simulation-the-plan-and-the-data-reader.md) (2026-12-12)
+- [§879. Fujifilm Color, Color Chrome Effect, and Color Chrome FX Blue are not fixed](notes/879-fujifilm-color-settings-are-not-fixed.md) (2026-12-12)
+- [§880. `--all` with `--version-name` leaves out the frames without it](notes/880-all-with-a-version-name-leaves-out-the-rest.md) (2026-12-12)

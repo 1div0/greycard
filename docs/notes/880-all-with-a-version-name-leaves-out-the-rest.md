@@ -1,4 +1,4 @@
-# `--all` with `--version-name` leaves out the frames without it
+# §880. `--all` with `--version-name` leaves out the frames without it
 
 Issue 548. A version named for one use, such as `IG` for a 4:5 crop,
 is on some frames of a shoot and not the rest. `greycard export --all

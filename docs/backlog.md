@@ -497,9 +497,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Export and interop with other apps
 
-- [ ] `export --all --version-name` skipping the frames without that
-      version, named on stderr and told by the exit code, where it
-      stops at the first today (issue 548)
 - [ ] A resolution field in the export menu, for those who want
       another figure than the 300 every export says (issue 555)
 - [ ] An export into the frame's own folder named without

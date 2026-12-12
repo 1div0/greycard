@@ -1,4 +1,4 @@
-# Fujifilm Color, Color Chrome Effect, and Color Chrome FX Blue are not fixed
+# §879. Fujifilm Color, Color Chrome Effect, and Color Chrome FX Blue are not fixed
 
 Fujifilm's `Color` (`0x1003`), `ColorChromeEffect` (`0x1048`), and
 `ColorChromeFXBlue` (`0x104e`) alter a film simulation's colors in the
