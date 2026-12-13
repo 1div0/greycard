@@ -20,6 +20,10 @@
 //! ([`grain`]), the viewing glare, and the scanner's unsharp mask, on
 //! fixed separable blurs ([`spatial`]).
 //!
+//! How bright the film is exposed and printed ([`exposure`]): upstream's
+//! auto exposure, and the print exposure that lands a scene grey where
+//! greycard's own develop puts it.
+//!
 //! A tone-mapping choice, so not in `greycard-core`, which never
 //! depends on this crate.
 //!
@@ -69,6 +73,7 @@ use std::path::PathBuf;
 pub mod cie;
 pub mod color;
 pub mod curves;
+pub mod exposure;
 pub mod frame;
 pub mod gamut;
 pub mod grain;

@@ -28,3 +28,5 @@ greycard-core = { path = "../greycard-core", features = ["testing"] }
 rawcolor.workspace = true
 # All threads, for the timing test.
 rayon.workspace = true
+# The trial example's TIFF in and PNG out.
+image.workspace = true

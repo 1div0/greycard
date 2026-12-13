@@ -1083,6 +1083,17 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Develop tools and film
 
+- [ ] The film's grey match builds a whole model each call, and
+      the render builds it again: a match inside `Film`, or one that
+      takes the model's cache, before a slider calls it (§905)
+- [ ] The film's grey match probes with the output's encoding off;
+      a folded render with it on lands grey slightly off (§905)
+- [ ] A `GreyFit` does not say which exposure it moves, so one
+      matched for a print and applied to a scan goes unnoticed; the
+      scanned clamp's direction and the match under the print's
+      exposure compensation are untested (§905)
+- [ ] The film meter's test values are worked by hand, not taken
+      from a run of upstream (§905)
 - [ ] Texture after its looser edge guard (§841): halos at a hard edge
       are 0.32 stops at +100 against 0.12 before, and a denoised deep
       shadow is doubled as before; a shadow fade like Clarity's would

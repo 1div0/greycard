@@ -2130,6 +2130,7 @@ dependencies = [
  "dirs 7.0.0",
  "greycard-core",
  "half",
+ "image",
  "libm",
  "log",
  "rawcolor",

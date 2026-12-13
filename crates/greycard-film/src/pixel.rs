@@ -573,6 +573,18 @@ impl Model {
     pub fn print_factor(&self) -> Option<f64> {
         self.print.as_ref().map(|p| p.factor)
     }
+
+    /// This model with the print exposure times `k` (a printed film)
+    /// or the film's exposure times `k` (a film scanned), nothing
+    /// rebuilt: what [`crate::exposure::match_grey`] searches over.
+    pub(crate) fn scaled_by(&self, k: f64) -> Model {
+        let mut m = self.clone();
+        match &mut m.print {
+            Some(p) => p.print_exposure *= k,
+            None => m.gain *= k,
+        }
+        m
+    }
 }
 
 /// A film's log10 exposure from its linear exposure: upstream's
@@ -1004,7 +1016,7 @@ pub(crate) mod tests {
     /// The synthetic pack with three slides beside its film: two that
     /// upstream gives their own coupler gammas, and one that takes the
     /// positives' own.
-    fn pack_with_slides() -> Pack {
+    pub(crate) fn pack_with_slides() -> Pack {
         let mut pack = synthetic_pack();
         let base = pack.profiles["test_film"].clone();
         for id in ["fujifilm_velvia_100", "fujifilm_provia_100f", "test_slide"] {

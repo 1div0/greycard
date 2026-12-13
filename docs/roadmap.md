@@ -374,8 +374,9 @@ What we mean to build, in no order within a theme.
       print stock chosen in a Film section, which takes the tone
       curve's place. The data reader (§878) and the per-pixel
       model on the CPU, checked against upstream's own renders
-      (§886), and its spatial passes, halation, the couplers'
-      spread, grain, glare, and the unsharp mask (§897), are in;
+      (§886), its spatial passes, halation, the couplers'
+      spread, grain, glare, and the unsharp mask (§897), and the
+      print's match at mid grey (§905), are in;
       and a trial on real frames ran (2026-12-13: it reads as
       film; the ochre yellow-greens and Crystal Archive's cyan
       blacks are upstream's own); next the section and the GPU.
