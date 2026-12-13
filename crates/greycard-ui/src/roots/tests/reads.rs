@@ -93,6 +93,7 @@ fn a_list_read_out_across_the_lens_switch_lands_as_it_says_now() {
             from_row: rows::FromRow::read(),
             id: None,
             trouble: None,
+            gone: false,
         },
     )]
     .into();
@@ -132,6 +133,7 @@ fn a_merge_over_folders_all_gone_completes() {
                     from_row: rows::FromRow::read(),
                     id: None,
                     trouble: None,
+                    gone: false,
                 },
             )
         })

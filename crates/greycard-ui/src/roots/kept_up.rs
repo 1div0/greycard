@@ -237,6 +237,7 @@ pub(crate) fn merge(
                     },
                     id: None,
                     trouble: None,
+                    gone: false,
                 });
                 sidecars.push(held.sidecar);
                 from_row.push(held.from_row);

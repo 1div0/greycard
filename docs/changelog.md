@@ -65,6 +65,7 @@ design note behind it.
 
 ### Library
 
+- A photo whose sidecar was deleted from a local disk opens as a new frame, where it was refused until a restart (issue 603).
 - **Cull** shows the histogram and the other scopes of the camera's JPEG too, so the panel no longer jumps between **Camera JPEG** and **Developed** (issue 595)
   ([§900](https://github.com/jessolmstead/greycard/blob/master/docs/notes/900-culls-scopes-of-the-camera-jpeg.md)).
 - The Library filter is laid out in sections and columns with a count beside every value, and Alt-click excludes one

@@ -96,9 +96,9 @@ pub use sections::{
     Tone, WhiteBalance,
 };
 pub use sidecar::{
-    Asides, Bytes, Checked, CopyIs, FileStat, Floors, NotSaved, OnDisk, Placement, SIDECAR_FOLDER,
-    Saved, Settled, Sidecar, Staged, aside_at, asides_among, asides_of, replace_synced,
-    write_synced,
+    Asides, Bytes, Checked, CopyIs, FileStat, Floors, Listing, NotSaved, OnDisk, Placement,
+    SIDECAR_FOLDER, Saved, Settled, Sidecar, Staged, aside_at, asides_among, asides_of,
+    replace_synced, write_synced,
 };
 #[cfg(feature = "testing")]
 pub use sidecar::{changed_reads, synced_writes};

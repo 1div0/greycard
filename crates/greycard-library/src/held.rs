@@ -199,6 +199,11 @@ pub struct Held {
     /// in from its row, that is not taken as the frame's sidecar
     /// (the editor's `rows::take`).
     pub trouble: Option<Trouble>,
+    /// The `.gcd` was not there, and the reader looked again and found it
+    /// surely deleted rather than out of reach (the editor's
+    /// `rows::look_again`, `Sidecar::surely_none_in`); false when nobody
+    /// looked.
+    pub gone: bool,
 }
 
 /// The frames whose sidecars were read from disk since the process
@@ -243,6 +248,7 @@ pub fn from_row(path: &Path, row: &RowMeta, write_sidecars: bool, fresh: Fresh) 
         from_row: FromRow::of(row),
         id: Some(row.id),
         trouble: None,
+        gone: false,
     }
 }
 
@@ -315,6 +321,7 @@ pub fn from_disk_knowing(
         from_row: FromRow::read(),
         id: None,
         trouble,
+        gone: false,
     }
 }
 
@@ -327,6 +334,7 @@ pub fn from_nothing(path: &Path, fresh: Fresh, lift: Lift) -> Held {
         from_row: FromRow::read(),
         id: None,
         trouble: None,
+        gone: false,
     }
 }
 

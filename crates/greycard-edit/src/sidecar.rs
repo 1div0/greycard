@@ -772,6 +772,52 @@ impl Sidecar {
         }
     }
 
+    /// Whether `raw` surely has no sidecar now, as against one out of
+    /// reach this moment, by the listings of its folder (`beside`) and of
+    /// the hidden folder in it (`hidden`), each [`Listing::of`] once for
+    /// every frame of the folder: the frame itself answers a stat; each
+    /// place's `.gcd` answers "not found" (never a permission error, a
+    /// timeout, or a path that is not a folder); the frame's folder lists,
+    /// and the hidden one lists or is not there; and neither listing holds
+    /// the `.gcd`'s name (a stat's stale "not found") or a write of it on
+    /// its way ([`Names::on_its_way`]). [`Self::find`] takes any failed
+    /// stat for none; this is for a reader that must tell a sidecar
+    /// deleted on purpose from one a moment's trouble hides. It asks the
+    /// disk: never on the window's thread.
+    pub fn surely_none_in(raw: &Path, beside: &Listing, hidden: &Listing) -> bool {
+        if !raw.symlink_metadata().is_ok_and(|m| !m.is_dir()) {
+            return false;
+        }
+        let Some(names) = Names::of(raw) else {
+            return false;
+        };
+        let listed = |listing: &Listing, may_be_missing: bool| match listing {
+            Listing::Names(all) => !all.iter().any(|n| names.stands_for(n)),
+            Listing::Missing => may_be_missing,
+            Listing::Failed => false,
+        };
+        let gone = |placement| {
+            matches!(
+                Self::path_in(raw, placement).symlink_metadata(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound
+            )
+        };
+        gone(Placement::Beside)
+            && gone(Placement::Folder)
+            && listed(beside, false)
+            && listed(hidden, true)
+    }
+
+    /// [`Self::surely_none_in`] with both folders listed now.
+    pub fn surely_none(raw: &Path) -> bool {
+        let folder = raw.parent().unwrap_or(Path::new("."));
+        Self::surely_none_in(
+            raw,
+            &Listing::of(folder),
+            &Listing::of(&folder.join(SIDECAR_FOLDER)),
+        )
+    }
+
     /// Which of two copies of one frame's sidecar was saved later, by
     /// the rule [`Self::find`] uses between the two places: the counter
     /// when both carry one and they differ, the mtime otherwise.
@@ -1791,6 +1837,109 @@ impl Sidecar {
     }
 }
 
+/// A folder's names as one listing found them, for
+/// [`Sidecar::surely_none_in`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listing {
+    Names(Vec<std::ffi::OsString>),
+    /// The folder is not there.
+    Missing,
+    /// It would not list, or a name in it would not read.
+    Failed,
+}
+
+impl Listing {
+    /// `folder` listed now, keeping only the names that hold `.gcd`
+    /// (without regard to ASCII case on Windows and macOS): every name
+    /// that can stand for a sidecar holds its own, so a large folder's
+    /// raws are dropped once here, not matched against each frame.
+    pub fn of(folder: &Path) -> Self {
+        let holds_gcd = |n: &std::ffi::OsStr| {
+            n.as_encoded_bytes()
+                .windows(EXTENSION.len())
+                .any(|w| same(w, EXTENSION.as_bytes()))
+        };
+        match std::fs::read_dir(folder) {
+            Ok(entries) => entries
+                .filter_map(|e| match e {
+                    Ok(e) => holds_gcd(&e.file_name()).then(|| Ok(e.file_name())),
+                    Err(e) => Some(Err(e)),
+                })
+                .collect::<std::io::Result<Vec<_>>>()
+                .map_or(Listing::Failed, Listing::Names),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Listing::Missing,
+            Err(_) => Listing::Failed,
+        }
+    }
+}
+
+/// What every sidecar's name ends with.
+const EXTENSION: &str = ".gcd";
+
+/// The names that stand for a frame's sidecar in a folder's listing,
+/// made once for every entry they are matched against.
+struct Names {
+    /// The `.gcd`'s own name.
+    name: String,
+    /// The starts of a name that is a write of it on its way, or a
+    /// placeholder standing in for it.
+    starts: [String; 4],
+}
+
+impl Names {
+    /// What follows the `.gcd`'s name in a write's temporary file.
+    const AFTER: [&str; 5] = [".part", ".partial", ".tmp", ".download", ".!sync"];
+
+    fn of(raw: &Path) -> Option<Self> {
+        let name = Sidecar::path_for(raw).file_name()?.to_str()?.to_string();
+        Some(Names {
+            starts: [
+                format!(".{name}."),
+                format!(".syncthing.{name}"),
+                format!("~syncthing~{name}"),
+                format!(".unison.{name}"),
+            ],
+            name,
+        })
+    }
+
+    /// Whether the entry `other` is the `.gcd` itself, or a write of it
+    /// on its way ([`Self::on_its_way`]).
+    fn stands_for(&self, other: &std::ffi::OsStr) -> bool {
+        let other = other.as_encoded_bytes();
+        same(other, self.name.as_bytes()) || self.on_its_way(other)
+    }
+
+    /// Whether the entry `other` is a write of the `.gcd` on its way, or a
+    /// placeholder standing in for it, by its name: `.<name>.*` (our own
+    /// staged write `.<name>.<pid>-<n>.tmp`, [`Staged::write`]; rsync's in
+    /// place of it, `.<name>.XXXXXX`, without `--partial-dir` or
+    /// `--temp-dir`; Nextcloud's `.<name>.~XXXX`; an iCloud placeholder,
+    /// `.<name>.icloud`), Syncthing's (`.syncthing.<name>.tmp`, and
+    /// `~syncthing~<name>.tmp` on Windows), Unison's (`.unison.<name>.*`),
+    /// and `<name>` followed by `.part`, `.partial`, `.tmp`, `.download`, or
+    /// `.!sync` (Resilio). Without regard to ASCII case on Windows and
+    /// macOS.
+    fn on_its_way(&self, other: &[u8]) -> bool {
+        let starts = |p: &str| other.len() >= p.len() && same(&other[..p.len()], p.as_bytes());
+        self.starts.iter().any(|p| starts(p))
+            || (starts(&self.name)
+                && Self::AFTER
+                    .iter()
+                    .any(|a| same(&other[self.name.len()..], a.as_bytes())))
+    }
+}
+
+/// Whether two names are the same, as this platform's folders compare
+/// them: without regard to ASCII case on Windows and macOS.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if cfg!(any(windows, target_os = "macos")) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
 /// Replace the file at `path` with `bytes`, whole: written and synced
 /// under a temporary name beside it, then renamed over it
 /// ([`Staged`]). A crash leaves the old file or the new one, never an
@@ -1999,6 +2148,101 @@ mod tests {
     use super::*;
     use crate::testing::scratch;
     use crate::{Adjustment, Snapshot, geometry, preset};
+
+    /// A sidecar deleted beside a frame that answers is surely none; a
+    /// frame that does not answer, a sidecar in either place, a write of
+    /// one on its way, or a place that is no folder is not.
+    #[test]
+    fn surely_none_tells_a_deleted_sidecar_from_one_out_of_reach() {
+        let dir = scratch("surely-none");
+        let raw = dir.join("IMG_0001.CR3");
+        assert!(!Sidecar::surely_none(&raw), "no frame to answer");
+        std::fs::write(&raw, b"raw").unwrap();
+        assert!(Sidecar::surely_none(&raw), "nothing beside it");
+        for placement in [Placement::Beside, Placement::Folder] {
+            let path = Sidecar::path_in(&raw, placement);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"{}").unwrap();
+            assert!(!Sidecar::surely_none(&raw), "{}", path.display());
+            std::fs::remove_file(&path).unwrap();
+        }
+        assert!(Sidecar::surely_none(&raw), "an empty hidden folder");
+        let name = "IMG_0001.CR3.gcd";
+        for writing in [
+            format!(".{name}.4242-0.tmp"),
+            format!(".{name}.a1B2c3"),
+            format!(".{name}.~1f2e"),
+            format!(".{name}.icloud"),
+            format!(".syncthing.{name}.tmp"),
+            format!("~syncthing~{name}.tmp"),
+            format!(".unison.{name}.1a2b.unison.tmp"),
+            format!("{name}.part"),
+            format!("{name}.partial"),
+            format!("{name}.tmp"),
+            format!("{name}.download"),
+            format!("{name}.!sync"),
+        ] {
+            for folder in [dir.clone(), dir.join(SIDECAR_FOLDER)] {
+                let at = folder.join(&writing);
+                std::fs::write(&at, b"").unwrap();
+                assert!(!Sidecar::surely_none(&raw), "{}", at.display());
+                std::fs::remove_file(&at).unwrap();
+            }
+        }
+        // Kept copies and the sidecars of other frames are no write.
+        for stray in [
+            format!("{name}.other"),
+            format!("{name}.1.bad"),
+            "IMG_0002.CR3.gcd".to_string(),
+            ".IMG_0002.CR3.gcd.4242-0.tmp".to_string(),
+        ] {
+            std::fs::write(dir.join(stray), b"").unwrap();
+        }
+        assert!(Sidecar::surely_none(&raw), "strays only");
+        // The listing keeps only names holding `.gcd`, in any case where
+        // folders ignore it.
+        std::fs::write(dir.join("IMG_0003.CR3"), b"").unwrap();
+        std::fs::write(dir.join("IMG_0004.CR3.GCD"), b"").unwrap();
+        let Listing::Names(kept) = Listing::of(&dir) else {
+            panic!("a listing");
+        };
+        assert!(
+            !kept
+                .iter()
+                .any(|n| n == "IMG_0003.CR3" || n == "IMG_0001.CR3")
+        );
+        assert_eq!(
+            kept.iter().any(|n| n == "IMG_0004.CR3.GCD"),
+            cfg!(any(windows, target_os = "macos"))
+        );
+        assert!(kept.iter().any(|n| n == "IMG_0002.CR3.gcd"));
+        // A stat's stale "not found" while a listing holds the name, and
+        // a name of another case where folders ignore it.
+        let stale = |beside: &[&str], hidden: &[&str]| {
+            let names = |n: &[&str]| Listing::Names(n.iter().map(Into::into).collect());
+            Sidecar::surely_none_in(&raw, &names(beside), &names(hidden))
+        };
+        assert!(stale(&[], &[]));
+        assert!(!stale(&[name], &[]), "the name beside");
+        assert!(!stale(&[], &[name]), "the name in the hidden folder");
+        let upper = name.to_ascii_uppercase();
+        let syncing = format!(".SYNCTHING.{upper}.TMP");
+        let ignored = cfg!(any(windows, target_os = "macos"));
+        assert_eq!(stale(&[upper.as_str()], &[]), !ignored, "{upper}");
+        assert_eq!(stale(&[syncing.as_str()], &[]), !ignored, "{syncing}");
+        // A frame's folder that would not list, or a hidden one.
+        let names = Listing::Names(Vec::new());
+        assert!(!Sidecar::surely_none_in(&raw, &Listing::Failed, &names));
+        assert!(!Sidecar::surely_none_in(&raw, &Listing::Missing, &names));
+        assert!(!Sidecar::surely_none_in(&raw, &names, &Listing::Failed));
+        assert!(Sidecar::surely_none_in(&raw, &names, &Listing::Missing));
+        // The hidden folder's place is a file: not "not found".
+        std::fs::remove_dir(dir.join(SIDECAR_FOLDER)).unwrap();
+        std::fs::write(dir.join(SIDECAR_FOLDER), b"").unwrap();
+        #[cfg(unix)]
+        assert!(!Sidecar::surely_none(&raw), "a place that is no folder");
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
 
     #[test]
     fn a_sidecar_with_the_old_tone_curve_switch_off_still_reads() {

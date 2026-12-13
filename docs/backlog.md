@@ -1129,6 +1129,18 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] A sidecar deleted on a network share still refuses its frame
+      until a restart; only a local disk is sure enough of "gone"
+      to open it as new (issue 603)
+- [ ] A staged sidecar write left by a crash (`.NAME.gcd.PID-N.tmp`)
+      is never cleaned up, and holds its frame refused once the
+      sidecar is deleted; removing it wants a per-platform check
+      that the process is dead (issue 603)
+- [ ] The scan clears a row's marks on a stat I/O error, the watcher
+      ignores a `.gcd` deleted, and a refused frame on screen is not
+      read again after the launch pass (issue 603's review)
+- [ ] A rating joined by time lets a machine whose clock runs ahead
+      win with its older rating (issue 603's review)
 - [ ] A Lightroom root at the path the catalog names is taken on one sampled file being there,
       with no check of sizes; the guess's size check would turn down another library at a
       reused drive letter (issue 497's review)
@@ -1330,6 +1342,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
+- [ ] On one Windows PC `dxcompiler.dll` sat beside the editor and
+      FXC still compiled the shaders; nothing in the log says which
+      compiler loaded or why DXC did not (issue 600)
 - [ ] The FXC guard accepts a component write whose index is not
       its counted loop's own counter (§904)
 - [ ] A display shader that fails to compile ends the run in a

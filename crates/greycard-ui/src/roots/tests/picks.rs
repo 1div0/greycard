@@ -274,9 +274,11 @@ fn a_failed_read_keeps_the_stand_in() {
     crate::rows::land_pending(&state, &app, &worker);
     assert_eq!(std::fs::read(&gcd).unwrap(), b"{ not a sidecar");
     assert!(!state.borrow().from_row[1].read);
-    // Not there at all, though the row says there is a develop:
-    // the same.
+    // Not there, though the row says there is a develop, while a write
+    // of it is on its way: the same. (Surely deleted, it opens as new:
+    // `versions::tests::a_deleted_sidecar_opens_as_a_new_frame`.)
     std::fs::remove_file(&gcd).unwrap();
+    std::fs::write(gcd.with_file_name(".y.tif.gcd.4242-0.tmp"), b"").unwrap();
     {
         let mut st = state.borrow_mut();
         st.from_row[1].unread = None;
