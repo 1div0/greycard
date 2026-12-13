@@ -355,6 +355,18 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] A catalog import's Write, and the index pass after it, stopped
+      from the window; a word before a root far larger than the
+      catalog is added, since the library lists every picture under
+      it (a 57,000-frame catalog listed 377,000; Facebook,
+      2026-12-13)
+- [ ] Edits kept outside the photo folder, in a store of our own,
+      for a shoot folder never written to (issue 605)
+- [ ] An edit not saved kept in a journal of our own across a quit;
+      today it is lost with a line in the log (issue 605)
+- [ ] A reset of everything on a frame, its history, snapshots,
+      versions, export records, and rating, behind a confirmation;
+      today that takes deleting the sidecar (issue 603)
 - [ ] The filter columns' other counts off the window's thread: the
       Camera, Lens, Keyword, File type, and Style columns' count takes
       about 230 ms at 100,000 frames in a debug build, on the window's
@@ -675,6 +687,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### The interface
 
+- [ ] The camera's JPEG shown in Develop on a key, as the Original
+      is on the backslash (pixls, 2026-12-13)
 - [ ] A press beside a slider's handle scrubbing the value from where it
       is, not jumping to the press; tried on a touchpad before deciding
       (pixls, 2026-12-07)
