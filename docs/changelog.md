@@ -80,6 +80,8 @@ design note behind it.
 
 ### Export
 
+- A GPS position added to a frame's XMP sidecar by a geotagger, such as GeoSetter, goes into the export's GPS tags (issue 574)
+  ([§895](https://github.com/jessolmstead/greycard/blob/master/docs/notes/895-a-sidecars-position-in-the-export.md)).
 - `greycard export --filter` exports only the frames whose rating, flag, label, name, keywords, or kind pass a filter in the filter bar's syntax (issue 572)
   ([§884](https://github.com/jessolmstead/greycard/blob/master/docs/notes/884-export-filter-on-the-sidecars-meta.md)).
 - `greycard export --all --version-name NAME` exports the frames that have the version and leaves out the rest, exiting 2 (issue 548)

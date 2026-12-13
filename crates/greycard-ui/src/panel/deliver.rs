@@ -2416,6 +2416,13 @@ fn sidecar_beside(st: &State, source: &Path) -> greycard_edit::Sidecar {
     }
 }
 
+/// Whether the worker reads the position a geotagger put in the XMP
+/// beside the file at `source` (`queue::Frame::read_position`): when
+/// its sidecar would be read, with sidecars on and its root online.
+fn reads_position(st: &State, source: &Path) -> bool {
+    st.window.sidecars().is_some() && crate::rows::offline_root_of(st, source).is_none()
+}
+
 /// The version cell `c` is, as an export names it: none for the file's
 /// own.
 pub(crate) fn frame_version(st: &State, c: usize) -> Option<queue::Version> {
@@ -2693,6 +2700,7 @@ fn start_set_beside(
                         None => sidecar.meta.time_shift,
                     },
                     said: Box::new(greycard_render::export::said_of(&sidecar.meta)),
+                    read_position: reads_position(st, &source),
                     source,
                     edit,
                     version,

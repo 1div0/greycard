@@ -93,7 +93,10 @@ Under **All** and **No edit**, the frame's star rating and color label
 go in too, as Lightroom writes them (`xmp:Rating` and `xmp:Label`); a
 reject is not written. The frame's title, caption, and place from its
 **METADATA** section (a sublocation, a city, a state or province, and
-a country) go in as well. A Nikon raw whose camera recorded the time
+a country) go in as well. A GPS position a geotagger such as GeoSetter
+wrote into the frame's XMP sidecar goes into the file's GPS tags in
+place of the camera's; one that only repeats the camera's position
+keeps the camera's GPS tags as they are. A Nikon raw whose camera recorded the time
 only in its World Time setting keeps its time zone.
 
 ### Watermark

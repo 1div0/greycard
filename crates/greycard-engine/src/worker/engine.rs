@@ -1101,7 +1101,15 @@ pub(super) fn run(
         }
         // A frame of a set: written, counted, and the set said to be
         // done after its last; a panic in it is that frame's failure.
-        if let Job::ExportFrame { set, index, frame } = job {
+        if let Job::ExportFrame {
+            set,
+            index,
+            mut frame,
+        } = job
+        {
+            // Read here, not on the window's thread, and before the
+            // fingerprint, which it is part of.
+            frame.take_position();
             let mut panicked = false;
             // The frame was tried again for a short.
             let mut retried = false;

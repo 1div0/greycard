@@ -5531,6 +5531,65 @@ fn an_unlisted_frame_exports_with_the_words_of_the_xmp_beside_it() {
     crate::testing::remove_scratch(state, &dir);
 }
 
+/// A position a geotagger put in the XMP beside a frame is in its
+/// export's EXIF, read on the worker and never on the window's thread
+/// (this test's); with sidecars off it is read nowhere.
+#[test]
+fn a_geotagged_frames_position_is_read_on_the_worker_not_the_window() {
+    let app = crate::testing::window(1);
+    let dir = crate::testing::scratch_dir("export-geotagged");
+    let listed = dir.join("shoot").join("listed.png");
+    picture(&listed);
+    let source = dir.join("elsewhere").join("frame.png");
+    picture(&source);
+    std::fs::write(
+        source.with_extension("xmp"),
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/"
+   exif:GPSLatitude="60,23.478N" exif:GPSLongitude="5,19,19.56E"/>
+ </rdf:RDF></x:xmpmeta>"#,
+    )
+    .unwrap();
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (state, _worker) = crate::testing::state_for(&app, vec![listed]);
+    state.borrow_mut().window.write_sidecars = true;
+    let reads = |source: &Path| {
+        greycard_edit_io::xmp::POSITION_READS
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(p, _)| p == source)
+            .map(|(_, t)| *t)
+            .collect::<Vec<_>>()
+    };
+    let gps_of = |stem: &str| {
+        greycard_core::picture::decode_picture_path(&out.join(format!("{stem}.jpg")))
+            .unwrap()
+            .metadata
+            .exif
+            .gps
+    };
+
+    exported_unlisted(&state, &app, &source, &out, "on");
+    let gps = gps_of("on").expect("the XMP's position");
+    assert_eq!(gps.gps_latitude_ref.as_deref(), Some("N"));
+    assert_eq!(gps.gps_latitude.map(|d| d[0].n), Some(60));
+    let read = reads(&source);
+    assert!(!read.is_empty(), "read on the worker");
+    let window = std::thread::current().id();
+    assert!(
+        read.iter().all(|t| *t != window),
+        "never on the window's thread"
+    );
+
+    state.borrow_mut().window.write_sidecars = false;
+    exported_unlisted(&state, &app, &source, &out, "off");
+    assert_eq!(gps_of("off"), None, "sidecars off");
+    assert_eq!(reads(&source).len(), read.len(), "and not read at all");
+    crate::testing::remove_scratch(state, &dir);
+}
+
 /// A `.gcd` that already holds keywords, beside an XMP another program
 /// wrote and the `.gcd` never took: the export of the frame the window
 /// does not list carries what an open of it shows, the XMP's word taken
