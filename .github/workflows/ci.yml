@@ -189,6 +189,10 @@ jobs:
         # test build) can't be cached. Written from master only, like
         # rust-cache: a pull request reads master's entries. Only the
         # build and test steps go through it, so clippy is untouched.
+        # SCCACHE_IDLE_TIMEOUT is 0 where it runs: its server otherwise
+        # quits ten minutes after the last compile was asked for, even
+        # with one still running, and on the Mac greycard-slint outlasts
+        # that and starts over.
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
@@ -207,6 +211,7 @@ jobs:
           WGPU_BACKEND: ${{ runner.os == 'Linux' && 'vulkan' || '' }}
           SCCACHE_GHA_ENABLED: 'on'
           SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/master' && 'READ_WRITE' || 'READ_ONLY' }}
+          SCCACHE_IDLE_TIMEOUT: '0'
           RUSTC_WRAPPER: sccache
         run: cargo nextest run --locked --profile ci --no-run --timings
 
@@ -246,6 +251,7 @@ jobs:
           WGPU_BACKEND: ${{ runner.os == 'Linux' && 'vulkan' || '' }}
           SCCACHE_GHA_ENABLED: 'on'
           SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/master' && 'READ_WRITE' || 'READ_ONLY' }}
+          SCCACHE_IDLE_TIMEOUT: '0'
           RUSTC_WRAPPER: sccache
         run: cargo nextest run --locked --profile ci
 
