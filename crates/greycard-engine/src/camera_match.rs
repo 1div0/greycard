@@ -1184,6 +1184,16 @@ pub(crate) struct Laid {
     pub(crate) first: Pairs,
 }
 
+/// [`fit_edit`] carrying the frame's capture lift, so a lifted frame
+/// (such as Fujifilm DR200/DR400 or D-Range Priority) finishes against
+/// the same lifted baseline and display white that the editor uses.
+fn fit_edit_for(developed: &crate::worker::FrameDevelop, curve: DisplayCurve) -> Edit {
+    Edit {
+        lift: developed.lift(),
+        ..fit_edit(curve)
+    }
+}
+
 /// Lay `jpeg` over `developed` finished under `curve`; an error when
 /// the two are not the same picture.
 pub(crate) fn lay(
@@ -1191,8 +1201,9 @@ pub(crate) fn lay(
     jpeg: &Picture,
     curve: DisplayCurve,
 ) -> Result<Laid, String> {
+    let edit = fit_edit_for(developed, curve);
     let render = developed
-        .finish(&fit_edit(curve), &settings())
+        .finish(&edit, &settings())
         .map_err(|e| e.to_string())?;
     let render = picture_of(&render);
     let reg = register_through_grain(&render, jpeg);
@@ -1223,7 +1234,7 @@ pub(crate) fn pairs_at(
     curve: DisplayCurve,
     offset: f32,
 ) -> Pairs {
-    let mut at = fit_edit(curve);
+    let mut at = fit_edit_for(developed, curve);
     at.light.exposure += offset;
     pairs_under(developed, laid, &at)
 }
@@ -4226,6 +4237,43 @@ mod tests {
     /// iteration lands it within [`CONVERGED`] of the exposure the
     /// camera's JPEG was made at, under both curves, the pairs the fit
     /// takes being the converged finish's.
+    /// A lifted frame (such as Fujifilm D-Range Priority Strong or DR400,
+    /// +2 stops) finishes in [`lay`] and [`pairs_at`] with its `Edit::lift`
+    /// set, so the exposure match converges near 0 stops and highlights
+    /// land on the lifted display white rather than clipping early.
+    #[test]
+    fn a_lifted_frame_measures_with_its_capture_lift() {
+        for curve in DisplayCurve::ALL {
+            let mut developed = patches(0.01, 0.45).with_lift(Some(2.0));
+            let lifted_edit = Edit {
+                lift: Some(2.0),
+                ..fit_edit(curve)
+            };
+            let jpeg = picture_of(&developed.finish(&lifted_edit, &settings()).unwrap());
+            let laid = lay(&mut developed, &jpeg, curve).unwrap();
+            let m = matched(&mut developed, &laid, curve).unwrap();
+            assert!(
+                m.exposure.offset.abs() < 0.01,
+                "{curve:?}: expected ~0 offset with lift, got {:+.4}",
+                m.exposure.offset
+            );
+            assert!(
+                !m.pairs.pairs.is_empty(),
+                "{curve:?}: expected matched block pairs"
+            );
+            let max_diff = m
+                .pairs
+                .pairs
+                .iter()
+                .flat_map(|p| (0..3).map(move |c| (p.render[c] - p.jpeg[c]).abs()))
+                .fold(0.0f32, f32::max);
+            assert!(
+                max_diff < 0.005,
+                "{curve:?}: expected lifted pairs to match target across highlights, max_diff={max_diff:.4}"
+            );
+        }
+    }
+
     #[test]
     fn the_exposure_match_converges_where_one_pass_does_not() {
         let target = 1.2f32;

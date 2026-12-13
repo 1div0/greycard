@@ -375,7 +375,8 @@ pub(crate) fn measure(
             edit.light.baseline = Some(greycard_edit::baseline::BEFORE_BODIES);
         }
         let mut developed = crate::worker::FrameDevelop::develop(&c.path, &edit, lenses)?;
-        line.baseline = developed.source().baseline(&edit.light);
+        edit.lift = developed.lift();
+        line.baseline = developed.source().lifted(&edit).baseline(&edit.light);
         let jpeg = cm::camera_jpeg(&c.path)?;
         let laid = cm::lay(&mut developed, &jpeg, curve)?;
         line.ncc = laid.reg.ncc;

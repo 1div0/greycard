@@ -1224,6 +1224,10 @@ struct InHand<'a> {
 pub struct FrameDevelop {
     image: Arc<WorkingImage>,
     input: crate::finish::FinishInput,
+    /// The frame's capture lift (`greycard_edit::baseline::lift` of
+    /// `Shot::exposure_lift`), carried into the finish by the camera
+    /// match and baseline measures.
+    lift: Option<f32>,
     /// What of the develop's edit was left out, said with each finish.
     left_out: Vec<String>,
 }
@@ -1239,9 +1243,10 @@ impl FrameDevelop {
         lenses: Option<&greycard_lens::Database>,
     ) -> Result<FrameDevelop, String> {
         let (input, _) = timed_open(path).map_err(|e| format!("{e:#}"))?;
-        if !matches!(input, Input::Raw(_)) {
+        let Input::Raw(ref raw) = input else {
             return Err("not a raw".into());
-        }
+        };
+        let lift = greycard_edit::baseline::lift(raw.shot.exposure_lift);
         let mut ai = Ai::new();
         let deliver: Deliver = Arc::new(|_| {});
         let (image, input, left_out) = walk_for_export(
@@ -1265,6 +1270,7 @@ impl FrameDevelop {
         Ok(FrameDevelop {
             image,
             input,
+            lift,
             left_out,
         })
     }
@@ -1296,14 +1302,28 @@ impl FrameDevelop {
                 eight_bit: false,
                 own_curve: None,
             },
+            lift: None,
             left_out: Vec::new(),
         }
+    }
+
+    /// Set the frame's capture lift on a synthetic develop, for tests.
+    #[cfg(test)]
+    pub(crate) fn with_lift(mut self, stops: Option<f32>) -> Self {
+        self.lift = greycard_edit::baseline::lift(stops);
+        self
     }
 
     /// What the finish is handed: a raw's develop and its body's
     /// baseline, as the export finishes it.
     pub fn source(&self) -> greycard_render::finish::Source {
         self.input.kind
+    }
+
+    /// The stops the frame's capture lifts its meant brightness by
+    /// (`greycard_edit::baseline::lift` of `Shot::exposure_lift`).
+    pub fn lift(&self) -> Option<f32> {
+        self.lift
     }
 
     /// The developed picture finished under `edit` (whose develop is
