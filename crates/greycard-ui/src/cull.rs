@@ -31,6 +31,7 @@ pub use crate::rejects::{
 };
 
 pub mod lightbox;
+pub mod scope;
 
 /// [`move_rejects_as`] as the shoot's own folder has it, for the tests:
 /// an orphaned sidecar written over, and the camera's JPEG beside a raw

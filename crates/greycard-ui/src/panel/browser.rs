@@ -2637,6 +2637,8 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 owed: _,
                 // By path and version, as the develop's `laid` is.
                 laid: _,
+                // By the picture's copy, whose number is the process's.
+                scope: _,
             },
         views:
             Views {

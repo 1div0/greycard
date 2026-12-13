@@ -950,6 +950,18 @@ impl State {
                 drawn: None,
                 owed: None,
                 laid: None,
+                // The scopes come back as the previews do.
+                scope: {
+                    let app_weak = app.as_weak();
+                    cull::scope::Binner::new(move |key, bins, asked| {
+                        let app_weak = app_weak.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = app_weak.upgrade() {
+                                crate::panel::cull::scope_landed(&app, key, bins, asked);
+                            }
+                        });
+                    })
+                },
             },
             views: owners::Views {
                 companions: HashMap::new(),

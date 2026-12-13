@@ -911,3 +911,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§897. The film's spatial passes](notes/897-the-films-spatial-passes.md) (2026-12-13)
 - [§898. A merged DNG's mask and crop](notes/898-a-merged-dngs-mask-and-crop.md) (2026-12-13)
 - [§899. The grain past 1:1](notes/899-the-grain-past-one-to-one.md) (2026-12-13)
+- [§900. Cull's scopes of the camera's JPEG](notes/900-culls-scopes-of-the-camera-jpeg.md) (2026-12-13)

@@ -157,6 +157,10 @@ over a shoot you have edited. Each frame takes a moment to develop, as
 in Develop, and the camera's JPEG stands in until it does. greycard
 remembers the switch.
 
+The scopes at the top of the panel read whichever picture is on
+screen, so they stay in place as you switch
+([The histogram and the scopes](scopes-and-color.md#the-histogram-and-the-scopes)).
+
 Compare (**V**, and the **Compare** buttons) is the camera JPEG's
 alone, and is not offered while Developed is on: switch back to
 **Camera JPEG** to compare frames side by side.

@@ -59,6 +59,8 @@ design note behind it.
 
 ### Library
 
+- **Cull** shows the histogram and the other scopes of the camera's JPEG too, so the panel no longer jumps between **Camera JPEG** and **Developed** (issue 595)
+  ([§900](https://github.com/jessolmstead/greycard/blob/master/docs/notes/900-culls-scopes-of-the-camera-jpeg.md)).
 - The Library filter is laid out in sections and columns with a count beside every value, and Alt-click excludes one
   ([§893](https://github.com/jessolmstead/greycard/blob/master/docs/notes/893-the-library-filter-in-sections-and-columns.md)).
 - In Cull's compare, C or the pin keeps the open frame on the left while the arrows change the frame beside it (issue 507)

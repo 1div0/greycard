@@ -5444,6 +5444,10 @@ fn move_back_takes_the_frame_home_unflagged_and_leaves_a_taken_name_whole() {
 fn the_culling_section_offers_move_back_for_a_frame_in_rejects() {
     let (dir, shoot, files) = shoot_with_rejects("section");
     let app = window(files.len());
+    // Tall enough for the button under the scopes' room, which the
+    // camera's JPEG keeps as Developed fills it.
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1000.0));
     let (state, _worker) = opened_with_sidecars(&app, &files);
     {
         let mut st = state.borrow_mut();
@@ -8329,4 +8333,359 @@ fn the_kept_frame_wears_its_word_and_the_status_names_it() {
     kept.redraw();
     assert!(tiles().iter().all(|(_, k, _)| !k));
     assert!(!app.get_status().contains("kept"), "{}", app.get_status());
+}
+
+/// Cull's Picture choice moves nothing under the panel's head: the
+/// camera's JPEG shows the scopes as Developed does, for each scope,
+/// and folded neither shows any.
+#[test]
+fn the_picture_choice_moves_nothing_under_the_head() {
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    app.set_panel_tab(CULL_TAB.into());
+    let top = |app: &App| {
+        ElementHandle::find_by_element_id(app, "CullSection::camera-jpeg")
+            .next()
+            .expect("the Picture choice is built")
+            .absolute_position()
+            .y
+    };
+    for (scope, companion) in [
+        ("RGB", ""),
+        ("Wave", ""),
+        ("Parade", ""),
+        ("Vector", ""),
+        ("Vector", "+ JPEG"),
+    ] {
+        app.set_scope(scope.into());
+        app.set_file_companion(companion.into());
+        for folded in [false, true] {
+            app.set_head_folded(folded);
+            app.set_cull_developed(false);
+            app.set_culling(true);
+            let jpeg = top(&app);
+            let shown = ElementHandle::find_by_element_id(&app, "PanelHead::scope-box")
+                .next()
+                .is_some();
+            assert_eq!(shown, !folded, "the JPEG's scope, {scope} folded {folded}");
+            app.set_culling(false);
+            app.set_cull_developed(true);
+            let developed = top(&app);
+            assert_eq!(jpeg, developed, "{scope} {companion:?}, folded {folded}");
+        }
+        app.set_cull_developed(false);
+    }
+    // Folded, no scopes in either.
+    app.set_head_folded(false);
+    app.set_culling(true);
+    let open = top(&app);
+    app.set_head_folded(true);
+    assert!(top(&app) < open);
+}
+
+/// The camera's picture of `file` as a decode thread delivers one, an
+/// 8 by 6 run of levels about `rgb`, so two frames bin apart.
+fn colored_picture(st: &State, file: usize, rgb: [u8; 3]) -> cull::Loaded {
+    let (w, h) = (8u32, 6u32);
+    let rgba = (0..w * h)
+        .flat_map(|i| {
+            let d = (i % 16) as u8;
+            [
+                rgb[0].saturating_add(d),
+                rgb[1].saturating_add(d),
+                rgb[2].saturating_add(d),
+                255,
+            ]
+        })
+        .collect();
+    cull::Loaded::Ok {
+        file,
+        frame: st.key_of(file).unwrap(),
+        size: 1024,
+        preview: Arc::new(cull::Preview::new(w, h, rgba, (w, h), false)),
+    }
+}
+
+type Caught = Arc<std::sync::Mutex<Vec<(cull::scope::Key, Vec<u32>)>>>;
+
+impl Kept {
+    /// The scopes' thread made again to hand what it makes to the test
+    /// rather than to the event loop.
+    fn catch_scopes(&self) -> Caught {
+        let got: Caught = Arc::default();
+        let g = got.clone();
+        self.state.borrow_mut().culling.scope =
+            cull::scope::Binner::new(move |key, bins, _| g.lock().unwrap().push((key, bins)));
+        got
+    }
+
+    /// The arrow onto `cell`, its picture `rgb` in, the loupe drawn.
+    fn show(&self, cell: usize, rgb: [u8; 3]) {
+        cull_select(&mut self.state.borrow_mut(), &self.app, cell);
+        let picture = colored_picture(&self.state.borrow(), cell, rgb);
+        deliver_preview(&self.app, picture);
+        self.redraw();
+    }
+
+    fn scope_asked(&self) -> Option<cull::scope::Key> {
+        self.state
+            .borrow()
+            .culling
+            .cull
+            .as_ref()
+            .unwrap()
+            .scope_asked
+    }
+
+    fn scope_shown(&self) -> Option<cull::scope::Key> {
+        self.state
+            .borrow()
+            .culling
+            .cull
+            .as_ref()
+            .unwrap()
+            .scope_shown
+    }
+
+    fn scope_drawn(&self) -> bool {
+        self.app.get_scope_picture().size().width > 0
+    }
+}
+
+/// What the scopes' thread made until one of `cell` is among it, landed
+/// on the window in the order made.
+fn land_scopes_until(kept: &Kept, got: &Caught, cell: usize) -> Vec<(cull::scope::Key, Vec<u32>)> {
+    let start = std::time::Instant::now();
+    while !got.lock().unwrap().iter().any(|(k, _)| k.cell == cell) {
+        assert!(start.elapsed().as_secs() < 30, "no scope of frame {cell}");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let made = std::mem::take(&mut *got.lock().unwrap());
+    for (key, bins) in &made {
+        scope_landed(&kept.app, *key, bins.clone(), std::time::Instant::now());
+    }
+    made
+}
+
+/// On Cull's camera JPEG the scopes show the picture the loupe shows,
+/// binned as the reference bins its pixels; an arrow takes the last
+/// frame's scope down at once, and after two quick arrows the first
+/// one's scope, landing late, is never shown. Skipped without a GPU.
+#[test]
+fn the_camera_jpeg_shows_the_scope_of_the_frame_on_screen() {
+    let Some(kept) = Kept::new("cull-jpeg-scope", 3) else {
+        return;
+    };
+    let got = kept.catch_scopes();
+    kept.show(0, [200, 40, 40]);
+    let asked = kept.scope_asked().expect("the frame's scope asked");
+    assert_eq!(asked.cell, 0);
+    let made = land_scopes_until(&kept, &got, 0);
+    assert_eq!(kept.scope_shown(), Some(asked));
+    assert!(kept.scope_drawn());
+    // The reference's bins over the picture's own pixels.
+    let picture = kept
+        .state
+        .borrow()
+        .culling
+        .cull
+        .as_ref()
+        .unwrap()
+        .cache
+        .get(0)
+        .unwrap()
+        .clone();
+    let pixels: Vec<[f32; 3]> = picture
+        .rgba
+        .chunks(4)
+        .map(|c| {
+            [
+                c[0] as f32 / 255.0,
+                c[1] as f32 / 255.0,
+                c[2] as f32 / 255.0,
+            ]
+        })
+        .collect();
+    let reference = greycard_viewport::scope::bins(asked.scope, &pixels, 8, 6);
+    assert_eq!(made.last().unwrap().1, reference);
+
+    // Two arrows before anything lands: the first frame's scope is
+    // down at the first, and only the second's is shown.
+    kept.show(1, [40, 200, 40]);
+    assert!(!kept.scope_drawn(), "frame 0's scope under frame 1");
+    let first = kept.scope_asked().unwrap();
+    kept.show(2, [40, 40, 200]);
+    assert!(!kept.scope_drawn());
+    land_scopes_until(&kept, &got, 2);
+    assert_eq!(kept.scope_shown().map(|k| k.cell), Some(2));
+    // Frame 1's, made late, lands on nothing.
+    let bins = cull::scope::bins(first.scope, &[0; 4], 1, 1, &cull::scope::UPRIGHT, None);
+    scope_landed(&kept.app, first, bins, std::time::Instant::now());
+    assert_eq!(kept.scope_shown().map(|k| k.cell), Some(2));
+
+    // Another scope, the same frame: asked again, of the same pixels.
+    kept.state.borrow_mut().develop.scope = greycard_viewport::scope::Scope::Waveform;
+    kept.redraw();
+    let wave = kept.scope_asked().unwrap();
+    assert_eq!(
+        (wave.cell, wave.scope),
+        (2, greycard_viewport::scope::Scope::Waveform)
+    );
+    let made = land_scopes_until(&kept, &got, 2);
+    assert_eq!(
+        made.last().unwrap().1.len(),
+        greycard_viewport::scope::Scope::Waveform.bin_count()
+    );
+    assert_eq!(kept.scope_shown(), Some(wave));
+}
+
+/// Folded, the head asks nothing of the scopes' thread, which makes
+/// nothing; unfolded, the frame's scope is asked. Skipped without a
+/// GPU.
+#[test]
+fn a_folded_head_makes_no_scope_of_the_camera_jpeg() {
+    let Some(kept) = Kept::new("cull-jpeg-scope-folded", 2) else {
+        return;
+    };
+    let got = kept.catch_scopes();
+    kept.app.set_head_folded(true);
+    kept.show(0, [120, 120, 120]);
+    kept.show(1, [60, 60, 60]);
+    assert_eq!(kept.scope_asked(), None);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(got.lock().unwrap().is_empty(), "a scope made while folded");
+    kept.app.set_head_folded(false);
+    kept.redraw();
+    assert_eq!(kept.scope_asked().map(|k| k.cell), Some(1));
+    land_scopes_until(&kept, &got, 1);
+    assert!(kept.scope_drawn());
+}
+
+/// An arrow onto a frame with no picture yet, or one whose decode
+/// failed, takes the last frame's scope down, and that frame's scope,
+/// made late, is not put up over it. Skipped without a GPU.
+#[test]
+fn a_frame_with_no_picture_takes_the_last_scope_down() {
+    let Some(kept) = Kept::new("cull-jpeg-scope-none", 3) else {
+        return;
+    };
+    let got = kept.catch_scopes();
+    kept.show(0, [200, 120, 40]);
+    let first = kept.scope_asked().unwrap();
+    land_scopes_until(&kept, &got, 0);
+    assert!(kept.scope_drawn());
+    // Frame 1: nothing decoded yet.
+    cull_select(&mut kept.state.borrow_mut(), &kept.app, 1);
+    kept.redraw();
+    assert!(!kept.scope_drawn(), "frame 0's scope under frame 1");
+    assert_eq!(kept.scope_asked(), None);
+    let bins = cull::scope::bins(first.scope, &[0; 4], 1, 1, &cull::scope::UPRIGHT, None);
+    scope_landed(&kept.app, first, bins, std::time::Instant::now());
+    assert!(!kept.scope_drawn(), "frame 0's late scope over frame 1");
+    // Frame 2: its decode failed.
+    kept.show(0, [200, 120, 40]);
+    land_scopes_until(&kept, &got, 0);
+    assert!(kept.scope_drawn());
+    cull_select(&mut kept.state.borrow_mut(), &kept.app, 2);
+    let failed = cull::Loaded::Failed {
+        file: 2,
+        frame: kept.state.borrow().key_of(2).unwrap(),
+        size: 1024,
+        message: "no picture".into(),
+    };
+    deliver_preview(&kept.app, failed);
+    kept.redraw();
+    assert!(!kept.scope_drawn(), "frame 0's scope under a failed frame");
+    assert_eq!(kept.scope_asked(), None);
+}
+
+/// A turned frame's waveform is of the picture as the loupe shows it,
+/// turned, and the turn key asks for it again. Skipped without a GPU.
+#[test]
+fn a_turned_frames_waveform_is_of_the_turned_picture() {
+    use greycard_viewport::scope::Scope;
+    let Some(kept) = Kept::new("cull-jpeg-scope-turn", 2) else {
+        return;
+    };
+    let got = kept.catch_scopes();
+    kept.state.borrow_mut().develop.scope = Scope::Waveform;
+    kept.show(0, [10, 90, 170]);
+    let upright = kept.scope_asked().unwrap();
+    land_scopes_until(&kept, &got, 0);
+    kept.app.invoke_frame_turned(1);
+    kept.redraw();
+    let turned = kept.scope_asked().unwrap();
+    assert_ne!(turned.orient, upright.orient, "the turn did not ask again");
+    let made = land_scopes_until(&kept, &got, 0);
+    assert_eq!(kept.scope_shown(), Some(turned));
+    // The reference over the stored picture laid out as shown: each
+    // shown pixel's center through the loupe's own geometry.
+    let (turns, flip) = {
+        let st = kept.state.borrow();
+        thumb_turns_of(&st.sidecars, &st.from_row, &st.cells, 0, &kept.app, false)
+    };
+    let geometry = Geometry {
+        turns,
+        flip,
+        ..Geometry::default()
+    };
+    let picture = kept
+        .state
+        .borrow()
+        .culling
+        .cull
+        .as_ref()
+        .unwrap()
+        .cache
+        .best(0)
+        .unwrap()
+        .clone();
+    let (w, h) = (picture.width as f32, picture.height as f32);
+    let (sw, sh) = geometry.plane_size(w, h);
+    let mut shown = Vec::new();
+    for y in 0..sh as usize {
+        for x in 0..sw as usize {
+            let (sx, sy) = geometry.to_source((x as f32 + 0.5, y as f32 + 0.5), w, h);
+            let i = (sy as usize * picture.width as usize + sx as usize) * 4;
+            let c = &picture.rgba[i..i + 3];
+            shown.push([
+                c[0] as f32 / 255.0,
+                c[1] as f32 / 255.0,
+                c[2] as f32 / 255.0,
+            ]);
+        }
+    }
+    let reference =
+        greycard_viewport::scope::bins(Scope::Waveform, &shown, sw as usize, sh as usize);
+    assert_eq!(made.last().unwrap().1, reference);
+    // And it is not the upright picture's.
+    let upright_bins = cull::scope::bins(
+        Scope::Waveform,
+        &picture.rgba,
+        picture.width,
+        picture.height,
+        &cull::scope::UPRIGHT,
+        None,
+    );
+    assert_ne!(upright_bins, reference);
+}
+
+/// Cull left with no frame open: no develop comes to take the camera's
+/// scope's place, so it goes with the mode. Skipped without a GPU.
+#[test]
+fn leaving_cull_with_no_frame_takes_the_scope_down() {
+    let Some(kept) = Kept::new("cull-jpeg-scope-leave", 2) else {
+        return;
+    };
+    let got = kept.catch_scopes();
+    kept.show(0, [90, 90, 90]);
+    land_scopes_until(&kept, &got, 0);
+    assert!(kept.scope_drawn());
+    let mut st = kept.state.borrow_mut();
+    st.current = None;
+    leave_cull(&mut st, &kept.app, &kept.worker, None);
+    drop(st);
+    assert!(!kept.scope_drawn());
 }

@@ -108,6 +108,10 @@ pub(crate) struct Cull {
     /// one is kept (`keep_pair`, which alone sets it). Never with a
     /// `set`.
     pub(crate) pair: Option<Pair>,
+    /// The scope last asked of the camera's picture on screen, and the
+    /// one the panel shows (`ask_scope`).
+    pub(crate) scope_asked: Option<cull::scope::Key>,
+    pub(crate) scope_shown: Option<cull::scope::Key>,
 }
 
 /// Two frames compared with one of them kept: by cell, not by row, so a
@@ -278,6 +282,8 @@ impl Cull {
             stack_of: None,
             set: None,
             pair: None,
+            scope_asked: None,
+            scope_shown: None,
         }
     }
 }
@@ -399,6 +405,8 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
         drop_placeholder(st, app);
         st.culling.hold = None;
         app.set_status("".into());
+        // The camera's scope, which no develop will replace.
+        app.set_scope_picture(slint::Image::default());
         return;
     };
     // The camera's picture is kept until the develop lands; only the
@@ -2774,6 +2782,11 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
         ready && !holding,
     );
     app.set_texture(slint::Image::try_from(texture).expect("the texture imports"));
+    // The scope of the picture just put up, after it: it never holds
+    // the picture back.
+    if !holding {
+        ask_scope(st, app, c);
+    }
     // The open frame's picture drawn in the loupe: past what the open
     // note guards (`open_note::shown`).
     if shown_now {
@@ -2781,6 +2794,96 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
         // And the frame to come back to, once it settles.
         crate::panel::startup::loupe_drew(st);
     }
+}
+
+/// The scope of the camera's picture the loupe shows of `c`, the open
+/// frame (in a compare, the chosen tile's, which the shot's lines over
+/// the scope describe), asked of the scopes' thread when it is not the
+/// one last asked: a frame, a copy of its picture, a scope, or an
+/// export space other than the last. Folded, or behind the grid,
+/// nothing is asked and nothing is made. Another frame's or another
+/// scope's picture comes down at once, so the one under the picture is
+/// never a frame before's.
+pub(crate) fn ask_scope(st: &mut State, app: &App, c: usize) {
+    // Turned and mirrored as the loupe draws it (`tile_views`).
+    let (turns, flip) = thumb_turns_of(&st.sidecars, &st.from_row, &st.cells, c, app, false);
+    let orient = Geometry {
+        turns,
+        flip,
+        ..Geometry::default()
+    }
+    .matrix();
+    let scope = st.develop.scope;
+    let Some(cull) = st.culling.cull.as_mut() else {
+        return;
+    };
+    if app.get_head_folded() || app.get_grid_open() {
+        if cull.scope_asked.take().is_some() {
+            st.culling.scope.forget();
+        }
+        return;
+    }
+    // Another frame's or another scope's picture comes down first,
+    // whether or not this frame has a picture to bin yet.
+    if cull
+        .scope_shown
+        .is_some_and(|k| (k.cell, k.scope) != (c, scope))
+    {
+        cull.scope_shown = None;
+        app.set_scope_picture(slint::Image::default());
+    }
+    // The copy the loupe draws: the window's, or at 1:1 the full one.
+    let Some(picture) = cull.cache.best(c) else {
+        // None yet, or none to come: nothing is waited for, so the
+        // last frame's, made late, is not taken for this one's.
+        if cull.scope_asked.take().is_some() {
+            st.culling.scope.forget();
+        }
+        return;
+    };
+    let key = cull::scope::Key {
+        cell: c,
+        picture: picture.id,
+        orient,
+        scope,
+        to_output: crate::panel::viewport::srgb_to_output(app),
+    };
+    if cull.scope_asked == Some(key) {
+        return;
+    }
+    cull.scope_asked = Some(key);
+    let picture = picture.clone();
+    st.culling.scope.ask(cull::scope::Job {
+        key,
+        picture,
+        asked: std::time::Instant::now(),
+    });
+}
+
+/// A scope of the camera's picture made: shown when it is the one last
+/// asked and the mode is still on, else let go.
+pub(crate) fn scope_landed(
+    app: &App,
+    key: cull::scope::Key,
+    bins: Vec<u32>,
+    asked: std::time::Instant,
+) {
+    let Some(state) = STATE.with(|s| s.borrow().clone()) else {
+        return;
+    };
+    let mut st = state.borrow_mut();
+    let Some(cull) = st.culling.cull.as_mut() else {
+        return;
+    };
+    if cull.scope_asked != Some(key) || app.get_head_folded() {
+        return;
+    }
+    tracing::debug!(
+        "cull scope: {:.1} ms after it was asked",
+        asked.elapsed().as_secs_f64() * 1e3
+    );
+    cull.scope_shown = Some(key);
+    app.set_scope_picture(crate::scope::draw(key.scope, &bins));
 }
 
 /// `thumb_turns` without the state, for a frame with the state's

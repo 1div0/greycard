@@ -352,10 +352,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
-- [ ] A histogram of the camera's JPEG in Cull, where the scopes are
-      hidden today as there is no develop to read (issue 595): the
-      shown preview's pixels through the scopes' CPU bins, off the
-      window's thread
 - [ ] The filter columns' other counts off the window's thread: the
       Camera, Lens, Keyword, File type, and Style columns' count takes
       about 230 ms at 100,000 frames in a debug build, on the window's

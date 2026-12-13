@@ -1997,6 +1997,19 @@ fn shown_output(key: &str) -> export::Output {
     })
 }
 
+/// Linear sRGB to the primaries the develop's scopes read in, the
+/// export sheet's as the viewport shows them, rows; `None` for sRGB
+/// itself, whose encoded values the camera's JPEG already holds.
+pub(crate) fn srgb_to_output(app: &App) -> Option<[[f32; 3]; 3]> {
+    use greycard_core::color::{invert3, mul3};
+    let to = shown_output(app.get_export_space().as_str())
+        .in_color()
+        .matrix();
+    let m = mul3(to, invert3(export::Space::Srgb.matrix())?);
+    let identity = (0..3).all(|r| (0..3).all(|c| (m[r][c] - f32::from(r == c)).abs() < 1e-4));
+    (!identity).then_some(m)
+}
+
 /// The monitor's table on the renderer, for the panel's output
 /// space, its proof and its monitor, rebuilt when any of them moved.
 pub(crate) fn sync_display(
