@@ -374,10 +374,13 @@ What we mean to build, in no order within a theme.
       model on the CPU, checked against upstream's own renders
       (§886), and its spatial passes, halation, the couplers'
       spread, grain, glare, and the unsharp mask (§897), are in;
-      next a trial on real frames, the section, and the GPU. To
-      decide: where our wide blurs leave upstream's (24 pixels
-      now; 64 to 100 would follow upstream closer at today's
-      sizes). The download waits
+      and a trial on real frames ran (2026-12-13: it reads as
+      film, a stop dark for want of upstream's auto exposure, and
+      yellow-greens go ochre on the negative stocks); next those
+      two, the section, and the GPU. Our wide blurs leave
+      upstream's at 24 pixels, decided 2026-12-13: the same look
+      at every size over the last percent toward upstream. The
+      download waits
       on the author's word on three files' licenses
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,
       who saw light and dark dots, not crystals, at a high Amount and
