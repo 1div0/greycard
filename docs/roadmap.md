@@ -30,6 +30,9 @@ and Diffusion, and a Lens blur by the picture's depth.
       saved filter.", "Save current filter...", and "Picked"
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
+- [ ] The filter's reasons for a bad value signed off: "iso wants a
+      number, not "high" (value 2 of 3)" and "a rating is 0 to 5
+      stars, not "9"", which the status bar shows after "filter:"
 
 ## Planned
 

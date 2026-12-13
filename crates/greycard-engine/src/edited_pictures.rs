@@ -1854,11 +1854,13 @@ pub fn unturned(thumb: Thumb, (turns, flip): (u8, bool)) -> Thumb {
 }
 
 /// `picture` area-averaged to `size` on its long edge; left as it is
-/// when it is no larger. How every made size is made from the 2048.
+/// when it is no larger. How every made size is made from the 2048. A
+/// size of 0 is taken as 1, and a picture with no pixels is left as it is.
 pub fn shrunk(picture: &Thumb, size: u32) -> Thumb {
+    let size = size.max(1);
     let (w, h) = (picture.width, picture.height);
     let long = w.max(h);
-    if long <= size {
+    if w == 0 || h == 0 || long <= size {
         return picture.clone();
     }
     let scale = size as f64 / long as f64;
@@ -3164,6 +3166,23 @@ pub mod tests {
         assert_eq!(shrunk(&big, 128).width, 128);
         assert_eq!(shrunk(&big, 128).height, 85);
         assert_eq!(shrunk(&big, 360), big);
+    }
+
+    /// A size of nothing gives one pixel, and a picture with no width or
+    /// height is left as it is: neither panics.
+    #[test]
+    fn shrinking_to_or_from_nothing_does_not_panic() {
+        let one = shrunk(&picture(300, 200), 0);
+        assert_eq!((one.width, one.height, one.rgb.len()), (1, 1, 3));
+        for (w, h) in [(0, 200), (300, 0), (0, 0)] {
+            let empty = Thumb {
+                width: w,
+                height: h,
+                rgb: Vec::new(),
+            };
+            assert_eq!(shrunk(&empty, 128), empty);
+            assert_eq!(shrunk(&empty, 0), empty);
+        }
     }
 
     /// Two frames of one content showing the same key (a New version's

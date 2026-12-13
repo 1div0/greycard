@@ -1766,7 +1766,7 @@ msgstr "Étiquette"
 msgid "Filters"
 msgstr "Filtre"
 
-#. The Library filter's tab: flags, stars, labels and the kind
+#. The Library filter's tab: flags, stars, labels, and the kind
 #: crates/greycard-slint/ui/panel/filter.slint
 msgid "Attribute"
 msgstr ""

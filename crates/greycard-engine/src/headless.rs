@@ -211,6 +211,12 @@ pub fn plan(
             "--filter on a folder tests every frame of it: add --all"
         );
     }
+    // A version lives in the frame's sidecar: with none read, no frame
+    // would have it, and the run would blame the frames.
+    anyhow::ensure!(
+        req.version_name.is_none() || !req.no_sidecars,
+        "--version-name reads each frame's sidecar, and --no-sidecars reads none: drop one of them"
+    );
     let target = req.target.as_path();
     // The files, and which of them is the one opened: as the window
     // opens them, the file named, or a folder's last file when the

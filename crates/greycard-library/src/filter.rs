@@ -604,12 +604,12 @@ fn parse_term(token: &str) -> Result<Term, ParseError> {
     if let Some(field) = number_field {
         let read = |part: &str| {
             let n = number(part, field)
-                .ok_or_else(|| err(format!("{name} wants a number, not {value:?}")))?;
+                .ok_or_else(|| err(format!("{name} wants a number, not {part:?}")))?;
             if field == NumberField::Rating && (n < 0.0 || n > f64::from(STARS)) {
-                return Err(err(format!("a rating is 0 to {STARS} stars")));
+                return Err(err(format!("a rating is 0 to {STARS} stars, not {part:?}")));
             }
             if field == NumberField::Focus && n > 1.0 {
-                return Err(err("a focus score is 0 to 1".to_string()));
+                return Err(err(format!("a focus score is 0 to 1, not {part:?}")));
             }
             // A whole-number field takes a whole number: `rating>2.5`
             // rounded to `rating>3` would drop the three-star frames it
@@ -621,12 +621,24 @@ fn parse_term(token: &str) -> Result<Term, ParseError> {
         };
         // A comma lists values, a decimal being written with a full
         // stop. An ordering has one bound, so there a comma is left
-        // to be refused as no number.
+        // to be refused as no number. A bad value is named with its
+        // place in the list, so a long list need not be searched.
         if matches!(cmp, Cmp::Eq | Cmp::Ne) && value.contains(',') {
+            let count = value.split(',').count();
+            let values = value
+                .split(',')
+                .enumerate()
+                .map(|(i, part)| {
+                    read(part).map_err(|mut e| {
+                        e.reason = format!("{} (value {} of {count})", e.reason, i + 1);
+                        e
+                    })
+                })
+                .collect::<Result<_, _>>()?;
             return Ok(Term::NumberList {
                 field,
                 is: cmp == Cmp::Eq,
-                values: value.split(',').map(read).collect::<Result<_, _>>()?,
+                values,
             });
         }
         return Ok(Term::Number {
@@ -1634,6 +1646,36 @@ mod tests {
         assert!(refused("rating:3,9").contains("0 to 5"));
         assert!(refused("iso:400,1.5").contains("whole number"));
         assert!(refused("focus:0.5,2").contains("0 to 1"));
+    }
+
+    /// A bad value in a list is named, with its place in the list.
+    #[test]
+    fn a_bad_value_in_a_list_is_named_with_its_place() {
+        assert_eq!(
+            refused("iso:400,high,800"),
+            r#"iso:400,high,800: iso wants a number, not "high" (value 2 of 3)"#
+        );
+        assert_eq!(
+            refused("iso:400,"),
+            r#"iso:400,: iso wants a number, not "" (value 2 of 2)"#
+        );
+        assert_eq!(
+            refused("rating:9,3"),
+            r#"rating:9,3: a rating is 0 to 5 stars, not "9" (value 1 of 2)"#
+        );
+        assert_eq!(
+            refused("focus:0.5,2"),
+            r#"focus:0.5,2: a focus score is 0 to 1, not "2" (value 2 of 2)"#
+        );
+        assert_eq!(
+            refused("iso:400,1.5"),
+            "iso:400,1.5: iso is a whole number; 1.5 is not one (value 2 of 2)"
+        );
+        // One value alone has no place to name.
+        assert_eq!(
+            refused("iso:high"),
+            r#"iso:high: iso wants a number, not "high""#
+        );
     }
 
     #[test]
