@@ -915,3 +915,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§901. Named Fujifilm recipe groups in Camera Match](notes/901-fujifilm-recipe-groups.md) (2026-12-13)
 - [§902. The zoom kept between frames](notes/902-the-zoom-kept-between-frames.md) (2026-12-13)
 - [§903. The next frame of a walk begun sooner](notes/903-the-next-frame-of-a-walk-begun-sooner.md) (2026-12-13)
+- [§904. Shaders kept to what FXC compiles](notes/904-shaders-kept-to-what-fxc-compiles.md) (2026-12-13)

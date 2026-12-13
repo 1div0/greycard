@@ -1305,6 +1305,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
+- [ ] The FXC guard accepts a component write whose index is not
+      its counted loop's own counter (§904)
+- [ ] A display shader that fails to compile ends the run in a
+      panic: the viewport's pipeline is made outside an error
+      scope. A clean stop with a message wants words (§904)
+- [ ] The Windows on ARM package ships no `dxcompiler.dll`, so it
+      compiles with FXC always; untried there (§904)
 - [ ] A Mac window closed full screen with no folder to reopen comes
       back windowed: the open dialog and the full-screen restore
       fire together

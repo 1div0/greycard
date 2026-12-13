@@ -54,6 +54,10 @@ mod dehaze;
 mod demosaic;
 mod denoise;
 mod effects;
+/// What FXC will not compile, found without Windows: for the tests of
+/// every crate with shaders.
+#[cfg(any(test, feature = "testing"))]
+pub mod fxc;
 mod lens;
 mod lens_blur;
 mod local_contrast;

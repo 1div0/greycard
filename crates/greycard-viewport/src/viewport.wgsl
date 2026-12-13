@@ -628,15 +628,22 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     look.vibrance = select(0.0, p.vibrance, look.color);
     look.bw = p.bw.x > 0.5;
     look.tint = p.tint.xy;
+    // The bands are filled in arrays of their own and stored whole: FXC
+    // cannot index an array in a struct to write it (issue 600).
+    var bw_w: array<f32, 8>;
+    var hue: array<f32, 8>;
+    var sat: array<f32, 8>;
+    var lum: array<f32, 8>;
     for (var b = 0u; b < 8u; b = b + 1u) {
         // The strength is one scalar on the summed gain
         // (`BlackWhite::stops`), and nothing but the picture's own
         // section writes these, so it rides on the weights here.
-        look.bw_w[b] = select(0.0, band_value(p.bw_w0, p.bw_w1, b) * p.bw.y, look.bw);
-        look.hue[b] = select(0.0, band_value(p.mix_hue0, p.mix_hue1, b), look.mixer);
-        look.sat[b] = select(0.0, band_value(p.mix_sat0, p.mix_sat1, b), look.mixer);
-        look.lum[b] = select(0.0, band_value(p.mix_lum0, p.mix_lum1, b), look.mixer);
+        bw_w[b] = select(0.0, band_value(p.bw_w0, p.bw_w1, b) * p.bw.y, look.bw);
+        hue[b] = select(0.0, band_value(p.mix_hue0, p.mix_hue1, b), look.mixer);
+        sat[b] = select(0.0, band_value(p.mix_sat0, p.mix_sat1, b), look.mixer);
+        lum[b] = select(0.0, band_value(p.mix_lum0, p.mix_lum1, b), look.mixer);
     }
+    look.bw_w = bw_w;
     let count = min(u32(p.locals), MAX_LOCALS);
     var weights: array<f32, 16>;
     let uv = at / p.image.x;
@@ -738,9 +745,9 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if (l.mixer > 0.5) {
             look.mixer = true;
             for (var b = 0u; b < 8u; b = b + 1u) {
-                look.hue[b] = look.hue[b] + w * band_value(l.mix_hue0, l.mix_hue1, b);
-                look.sat[b] = look.sat[b] + w * band_value(l.mix_sat0, l.mix_sat1, b);
-                look.lum[b] = look.lum[b] + w * band_value(l.mix_lum0, l.mix_lum1, b);
+                hue[b] = hue[b] + w * band_value(l.mix_hue0, l.mix_hue1, b);
+                sat[b] = sat[b] + w * band_value(l.mix_sat0, l.mix_sat1, b);
+                lum[b] = lum[b] + w * band_value(l.mix_lum0, l.mix_lum1, b);
             }
         }
         if (l.color > 0.5) {
@@ -752,6 +759,9 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if (l.shaded > 0.5) { look.shaded = true; }
     }
     // #endif
+    look.hue = hue;
+    look.sat = sat;
+    look.lum = lum;
     // The summed contrast held at `MIN_CONTRAST`, as `finish_pixel_with`
     // holds it: two stacked flattenings cannot flatten past it, and
     // `pow` of zero to a power of zero or under is undefined here.
@@ -3168,7 +3178,6 @@ struct Turns {
     n: i32,
 };
 fn gamut_turns(h: vec4<f32>, len: f32) -> Turns {
-    var t = Turns(array<f32, 4>(0.0, len, len, len), 1);
     let qa = 3.0 * h.w;
     let qb = 2.0 * h.z;
     let qc = h.y;
@@ -3186,17 +3195,14 @@ fn gamut_turns(h: vec4<f32>, len: f32) -> Turns {
     } else if (qb != 0.0) {
         r0 = -qc / qb;
     }
-    if (r0 > 0.0 && r0 < len) {
-        t.cuts[t.n] = r0;
-        t.n = t.n + 1;
-    }
-    if (r1 > 0.0 && r1 < len) {
-        t.cuts[t.n] = r1;
-        t.n = t.n + 1;
-    }
-    t.cuts[t.n] = len;
-    t.n = t.n + 1;
-    return t;
+    // The turns in (0, len) after the 0, then len; each written in its
+    // place rather than at `n`: FXC cannot index an array in a struct to
+    // write it (issue 600).
+    let in0 = r0 > 0.0 && r0 < len;
+    let in1 = r1 > 0.0 && r1 < len;
+    let first = select(select(len, r1, in1), r0, in0);
+    let second = select(len, r1, in0 && in1);
+    return Turns(array<f32, 4>(0.0, first, second, len), 2 + i32(in0) + i32(in1));
 }
 // The channels as cubics in the share of the way out, and where each
 // turns to the span (`gamut::depth`).
@@ -3254,11 +3260,15 @@ fn gamut_reach(g: Gamut, r: Ray, lab: vec3<f32>) -> f32 {
     let t0 = min(chord, 1.0);
     let at = ray_at(r, t0);
     let n = max(max(at.x, max(at.y, at.z)), grey);
-    var c: Chans;
-    for (var k = 0; k < 3; k++) {
-        c.h[k] = vec4<f32>(r.p0[k], r.p1[k], r.p2[k], r.p3[k]);
-        c.t[k] = gamut_turns(c.h[k], span);
-    }
+    // Made whole, not by channel in a loop: FXC cannot index an array in
+    // a struct to write it (issue 600).
+    let h0 = vec4<f32>(r.p0.x, r.p1.x, r.p2.x, r.p3.x);
+    let h1 = vec4<f32>(r.p0.y, r.p1.y, r.p2.y, r.p3.y);
+    let h2 = vec4<f32>(r.p0.z, r.p1.z, r.p2.z, r.p3.z);
+    let c = Chans(
+        array<vec4<f32>, 3>(h0, h1, h2),
+        array<Turns, 3>(gamut_turns(h0, span), gamut_turns(h1, span), gamut_turns(h2, span)),
+    );
     if (gamut_depth(c, t0, span) / n + GAMUT_SPRING * (span - chord) <= 0.0) {
         return 0.0;
     }

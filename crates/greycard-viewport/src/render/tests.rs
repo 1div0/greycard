@@ -35,6 +35,51 @@ fn the_shaders_parse_and_validate() {
     }
 }
 
+/// No shader of the window's writes where FXC, the DX12 compiler where
+/// wgpu finds no DXC, cannot (`greycard_gpu::fxc`): with one, the
+/// window's pipeline is refused and the start dies (issue 600). A
+/// variant is the full shader with parts left out, so the full one
+/// stands for them.
+#[test]
+fn no_shader_writes_where_fxc_cannot() {
+    let shaders = [
+        ("viewport.wgsl", include_str!("../viewport.wgsl")),
+        ("scope.wgsl", include_str!("../scope.wgsl")),
+        ("peaking.wgsl", include_str!("../peaking.wgsl")),
+        ("osharp.wgsl", include_str!("../osharp.wgsl")),
+    ];
+    // Every shader file in the crate is in the list, so a new one is
+    // not missed.
+    fn wgsl_files(dir: &std::path::Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).expect("the source folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                wgsl_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "wgsl") {
+                out.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut files = Vec::new();
+    wgsl_files(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    for file in files {
+        assert!(
+            shaders.iter().any(|(name, _)| *name == file),
+            "{file} is not in this test's list"
+        );
+    }
+    for (name, source) in shaders {
+        let bad = greycard_gpu::fxc::unaddressable_writes(source);
+        assert!(
+            bad.is_empty(),
+            "{name}: writes FXC cannot compile: {bad:#?}"
+        );
+    }
+}
+
 /// A literal of the viewport shader's, `const NAME: f32 = value;` at
 /// the start of a line.
 fn shader_literal(name: &str) -> f32 {

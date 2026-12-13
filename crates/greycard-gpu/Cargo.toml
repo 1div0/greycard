@@ -11,6 +11,11 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# `fxc`, the check of a shader for what FXC will not compile, for
+# other crates' tests.
+testing = []
+
 [dependencies]
 greycard-core = { path = "../greycard-core" }
 # The major Slint 1.19 pins (notes §91): the editor hands this crate
