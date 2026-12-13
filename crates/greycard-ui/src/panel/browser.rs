@@ -3556,6 +3556,8 @@ pub(crate) fn meta_on_keys(
             && st.culling.cull_move_on
             && paths.len() == 1
             && change.is_key()
+            // The frame kept on the left is rated where it is.
+            && !crate::panel::cull::kept_is_open(&st)
     };
     // On the last row the step has nowhere to go, so a key that takes
     // the frame out of the filtered list leaves nothing on screen
@@ -3565,9 +3567,13 @@ pub(crate) fn meta_on_keys(
     // once or waited for its read.
     let at_end = {
         let st = state.borrow();
-        st.current
-            .and_then(|c| row_of(&st, c))
-            .is_some_and(|r| r + 1 == st.views.shown.len())
+        match crate::panel::cull::step_kept(&st, 1) {
+            Some((_, moves)) => !moves,
+            None => st
+                .current
+                .and_then(|c| row_of(&st, c))
+                .is_some_and(|r| r + 1 == st.views.shown.len()),
+        }
     };
     let may_select = !move_on || at_end;
     let what = match change {
@@ -3822,6 +3828,12 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            // Beside a frame kept in Cull, the one on the right steps.
+            let kept = crate::panel::cull::step_kept(&state.borrow(), by);
+            if let Some((next, moves)) = kept {
+                step_to(&state, &app, &worker, next as i32, moves, extend);
+                return;
+            }
             // Along the browser's rows, which the filter may have
             // shortened; a selection the filter hid steps from the
             // nearest row shown.
@@ -3978,7 +3990,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 return;
             };
             let count = state.borrow().views.shown.len() as i32;
-            let next = grid::end(end, count);
+            let next = crate::panel::cull::end_beside(&state.borrow(), grid::end(end, count));
             if next >= 0 {
                 if extend {
                     let mut st = state.borrow_mut();

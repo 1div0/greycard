@@ -979,6 +979,13 @@ export component App inherits Window {
     in property <int> compare: 1;
     in-out property <string> compare-text: "1";
     callback compare-changed(int);
+    /// Whether a frame is kept on the left of the compare; asked for
+    /// and let go by C and the pin, and with one kept, the two frames
+    /// swapped (false), or the one beside kept and the next brought in
+    /// (true).
+    in property <bool> frame-kept: false;
+    callback keep-asked();
+    callback kept-moved(bool);
     /// The compared frames on the view: each one's box, its name, and
     /// whether it is the selection.
     in property <[CompareTile]> compare-tiles: [];
@@ -4261,6 +4268,19 @@ export component App inherits Window {
                 root.compare-changed(root.compare == 1 ? 2 : root.compare == 2 || root.compare == 3 ? 4 : 1);
                 return accept;
             }
+            // C in Cull keeps the open frame on the left of two, or lets
+            // it go; with one kept, Down swaps it with the frame beside
+            // it and Up keeps that one and brings in the next:
+            // Lightroom's Compare keys. Held, one press.
+            if (root.culling && !root.grid-open && !root.sheet-open() && chord == "C") {
+                if (!e.repeat) { root.keep-asked(); }
+                return accept;
+            }
+            if (root.culling && !root.grid-open && !root.sheet-open() && root.frame-kept
+                && (chord == "Down" || chord == "Up")) {
+                if (!e.repeat) { root.kept-moved(chord == "Up"); }
+                return accept;
+            }
             // Undo and redo move the frame under the sheet, and a sheet
             // reads that frame: a sync would carry the undone state.
             // Under a sheet they are nobody's. Ctrl+Y, redo's second
@@ -5046,6 +5066,8 @@ export component App inherits Window {
                                     cull-leave => { root.cull-leave(); }
                                     compare-text <=> root.compare-text;
                                     compare-changed(a) => { root.compare-changed(a); }
+                                    frame-kept: root.frame-kept;
+                                    keep-asked => { root.keep-asked(); }
                                     move-on <=> root.cull-move-on;
                                     move-on-changed => { root.cull-move-on-changed(); }
                                     filter-bar: root.filter-bar;

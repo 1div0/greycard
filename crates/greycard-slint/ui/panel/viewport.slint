@@ -962,7 +962,7 @@ export component Viewport inherits Rectangle {
         height: t.h * 1px;
         border-width: t.on ? 2px : 0;
         border-color: Theme.overlay;
-        Rectangle {
+        name-plate := Rectangle {
             x: Theme.space-2;
             y: Theme.space-2;
             width: tile-name.width + 2 * Theme.space-2;
@@ -972,6 +972,22 @@ export component Viewport inherits Rectangle {
             tile-name := Text {
                 text: t.name;
                 color: t.on ? Theme.over-text : Theme.over-text-secondary;
+                font-size: Theme.font-xs;
+                vertical-alignment: center;
+            }
+        }
+        // The frame that stays while the arrows change the other.
+        if t.kept: Rectangle {
+            x: name-plate.x + name-plate.width + Theme.space-1;
+            y: name-plate.y;
+            width: kept-word.width + 2 * Theme.space-2;
+            height: name-plate.height;
+            border-radius: Theme.radius-sm;
+            background: Theme.accent;
+            kept-word := Text {
+                // Compare view: on the frame kept on the left
+                text: @tr("Kept");
+                color: Theme.on-accent;
                 font-size: Theme.font-xs;
                 vertical-alignment: center;
             }

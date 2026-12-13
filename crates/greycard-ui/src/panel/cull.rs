@@ -105,21 +105,62 @@ pub(crate) struct Cull {
     /// file's frame. By cell, not by row, so a filter that moves the
     /// rows does not move the set. Gone with the note.
     pub(crate) set: Option<Vec<usize>>,
+    /// The frame kept on the left of two, and the one beside it, while
+    /// one is kept (`keep_pair`, which alone sets it). Never with a
+    /// `set`.
+    pub(crate) pair: Option<Pair>,
+}
+
+/// Two frames compared with one of them kept: by cell, not by row, so a
+/// filter that moves the rows moves neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pair {
+    /// On the left, where it stays while the arrows go by.
+    pub(crate) kept: usize,
+    /// On the right: the frame the arrows move, and the open one but
+    /// while a click has opened the kept one where it is.
+    pub(crate) beside: usize,
 }
 
 impl Cull {
     /// The browser rows the view shows, in tile order: a versions
-    /// compare's own cells where they are listed, else the run of
-    /// `compare` rows from the anchor. `shown` is the browser's rows.
-    /// The one place the compare's rows are made.
+    /// compare's own cells where they are listed, a kept frame and the
+    /// one beside it, else the run of `compare` rows from the anchor.
+    /// `shown` is the browser's rows. The one place the compare's rows
+    /// are made.
     pub(crate) fn rows(&self, shown: &[usize]) -> Vec<usize> {
-        match &self.set {
-            Some(set) => set
+        let listed = |cells: &[usize]| {
+            cells
                 .iter()
                 .filter_map(|c| shown.binary_search(c).ok())
-                .collect(),
-            None => cull::compare_rows(self.anchor, self.compare, shown.len()),
+                .collect()
+        };
+        match (&self.set, self.pair) {
+            (Some(set), _) => listed(set),
+            (None, Some(pair)) => listed(&[pair.kept, pair.beside]),
+            (None, None) => cull::compare_rows(self.anchor, self.compare, shown.len()),
         }
+    }
+
+    /// The pair kept, or none, with the window's pin lit to match. The
+    /// status line's word for a kept frame goes with it.
+    pub(crate) fn keep_pair(&mut self, app: &App, pair: Option<Pair>) {
+        if self.pair.is_some() {
+            self.note = None;
+        }
+        self.pair = pair;
+        app.set_frame_kept(pair.is_some());
+    }
+
+    /// The pair as the frame open now, `current`, makes it: the frame
+    /// beside is the open one, which a pick waiting on its sidecar is
+    /// before the view is placed on it, but while the kept one is open.
+    fn pair_at(&self, current: Option<usize>) -> Option<Pair> {
+        let pair = self.pair?;
+        Some(Pair {
+            beside: current.filter(|&c| c != pair.kept).unwrap_or(pair.beside),
+            ..pair
+        })
     }
 
     /// The frames held whole at 1:1, in the order they are asked for:
@@ -237,6 +278,7 @@ impl Cull {
             versions_of: None,
             stack_of: None,
             set: None,
+            pair: None,
         }
     }
 }
@@ -363,6 +405,7 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     // The camera's picture is kept until the develop lands; only the
     // one frame's is needed for that.
     cull.compare = 1;
+    cull.keep_pair(app, None);
     let dropped = cull.cache.keep_full(&[c]);
     cull.let_go(dropped);
     cull.full_asked.retain(|f| *f == c);
@@ -763,7 +806,26 @@ pub(crate) fn cull_select(st: &mut State, app: &App, cell: usize) {
     show_frame_tags(st, app);
     let count = st.views.shown.len();
     if let Some(cull) = st.culling.cull.as_mut() {
-        cull.forward = was.is_none_or(|w| cell >= w);
+        // A step of the frame beside a kept one is from the one that
+        // stood there, not from the kept one.
+        let from = cull.pair.map(|p| p.beside).or(was);
+        if cull.pair.is_none_or(|p| p.kept != cell) {
+            cull.forward = from.is_none_or(|w| cell >= w);
+        }
+        // A kept frame is let go with its row, under a filter; the one
+        // beside it gives way to the nearest shown.
+        if let Some(pair) = cull.pair_at(Some(cell)) {
+            let shown = &st.views.shown;
+            let beside = if shown.binary_search(&pair.beside).is_ok() {
+                Some(pair.beside)
+            } else {
+                cull::nearest_beside(shown, pair.beside, pair.kept).map(|r| shown[r])
+            };
+            let pair = beside
+                .filter(|_| shown.binary_search(&pair.kept).is_ok())
+                .map(|beside| Pair { beside, ..pair });
+            cull.keep_pair(app, pair);
+        }
         // A versions compare holds while the focus is one of its cells,
         // wherever they stand in the list; off them it is no longer the
         // file's compare, and the view is placed again as V's views are,
@@ -772,7 +834,7 @@ pub(crate) fn cull_select(st: &mut State, app: &App, cell: usize) {
         if in_set == Some(false) {
             cull.leave_versions(app);
         }
-        if in_set != Some(true) {
+        if in_set != Some(true) && cull.pair.is_none() {
             cull.anchor = cull::anchor_for(cull.anchor, row, cull.compare, count);
         }
         cull.switched = Some(std::time::Instant::now());
@@ -798,6 +860,133 @@ pub(crate) fn cull_select(st: &mut State, app: &App, cell: usize) {
     app.window().request_redraw();
 }
 
+/// C and the pin in Cull: the open frame kept on the left of two, the
+/// frame beside it open in its place, or the one kept let go, and the
+/// compare back to frames that stand together. The frame beside is the
+/// other of two compared already, else the next one shown, else the one
+/// before. Nothing with no other frame shown. A versions or a stack's
+/// compare is ended, as V ends it.
+pub(crate) fn keep_or_let_go(st: &mut State, app: &App, worker: &Worker) {
+    let Some(c) = st.current else {
+        return;
+    };
+    let Some(row) = row_of(st, c) else {
+        return;
+    };
+    let count = st.views.shown.len();
+    let Some(cull) = st.culling.cull.as_mut() else {
+        return;
+    };
+    if cull.pair.is_some() {
+        cull.keep_pair(app, None);
+        cull.anchor = cull::anchor_for(cull.anchor, row, cull.compare, count);
+        cull_refresh(st);
+        app.window().request_redraw();
+        return;
+    }
+    let rows = cull.rows(&st.views.shown);
+    let other = rows
+        .iter()
+        .position(|&r| r == row)
+        .and_then(|at| {
+            rows.get(at + 1)
+                .or(if rows.len() == 2 { rows.first() } else { None })
+        })
+        .copied()
+        .filter(|&r| r != row)
+        .or_else(|| cull::nearest_beside(&st.views.shown, c, c));
+    let Some(other) = other else {
+        return;
+    };
+    cull.leave_versions(app);
+    let beside = st.views.shown[other];
+    cull.keep_pair(app, Some(Pair { kept: c, beside }));
+    if cull.compare != 2 {
+        cull.compare = 2;
+        app.set_compare(2);
+        app.set_compare_text("2".into());
+        // The tiles are another size: fitted afresh.
+        st.develop.zoom = 0.0;
+        st.develop.image_size = (0, 0);
+    }
+    crate::panel::browser::open_row(st, app, worker, other as i32, false);
+}
+
+/// The up and the down arrow with a frame kept. Down (`on` false) swaps
+/// the two; up keeps the one beside and brings in the next frame shown
+/// after it, or, at the last, the one kept before, as down does.
+pub(crate) fn move_kept(st: &mut State, app: &App, worker: &Worker, on: bool) {
+    let Some(pair) = st
+        .culling
+        .cull
+        .as_ref()
+        .and_then(|cull| cull.pair_at(st.current))
+    else {
+        return;
+    };
+    let Some(at) = row_of(st, pair.beside) else {
+        return;
+    };
+    let beside = match st.views.shown.get(at + 1) {
+        Some(&next) if on => next,
+        _ => pair.kept,
+    };
+    let Some(row) = row_of(st, beside) else {
+        return;
+    };
+    if let Some(cull) = st.culling.cull.as_mut() {
+        let kept = pair.beside;
+        cull.keep_pair(app, Some(Pair { kept, beside }));
+    }
+    crate::panel::browser::open_row(st, app, worker, row as i32, false);
+}
+
+/// The row an open asked for at `row` goes to: its own, but when the
+/// open frame has just left the list, and the nearest to it is the kept
+/// one, the row nearest the frame that stood beside that.
+pub(crate) fn row_to_open(st: &State, row: usize) -> usize {
+    let gone = st.current.is_none_or(|c| row_of(st, c).is_none());
+    st.culling
+        .cull
+        .as_ref()
+        .and_then(|cull| cull.pair)
+        .filter(|p| gone && st.views.shown.get(row) == Some(&p.kept))
+        .and_then(|p| cull::nearest_beside(&st.views.shown, p.beside, p.kept))
+        .unwrap_or(row)
+}
+
+/// Whether the open frame is the one kept in Cull: a click opened it to
+/// be rated where it is.
+pub(crate) fn kept_is_open(st: &State) -> bool {
+    let pair = st.culling.cull.as_ref().and_then(|cull| cull.pair);
+    pair.is_some_and(|p| Some(p.kept) == st.current)
+}
+
+/// The row Home or End goes to, `row`, but the next one in where a kept
+/// frame stands at that end.
+pub(crate) fn end_beside(st: &State, row: i32) -> i32 {
+    let Some(pair) = st.culling.cull.as_ref().and_then(|cull| cull.pair) else {
+        return row;
+    };
+    let shown = &st.views.shown;
+    match usize::try_from(row) {
+        Ok(r) if shown.get(r) == Some(&pair.kept) => {
+            cull::nearest_beside(shown, pair.kept, pair.kept).map_or(row, |r| r as i32)
+        }
+        _ => row,
+    }
+}
+
+/// The row a step `by` lands on and whether it moves, with a frame kept
+/// in Cull: the frame beside it steps, past the kept one, also while the
+/// kept one is the open one. None with none kept.
+pub(crate) fn step_kept(st: &State, by: i32) -> Option<(usize, bool)> {
+    let pair = st.culling.cull.as_ref()?.pair_at(st.current)?;
+    let from = row_of(st, pair.beside)?;
+    let to = cull::step_beside(&st.views.shown, from, by.into(), pair.kept);
+    Some((to, to != from))
+}
+
 /// The decodes wanted now, in order: the compared frames first, then
 /// the window about the selection outward, the way the arrow went
 /// first; a full-size copy of the frame at 1:1 before any of them.
@@ -814,6 +1003,12 @@ pub(crate) fn cull_refresh(st: &mut State) {
     let Some(cull) = st.culling.cull.as_mut() else {
         return;
     };
+    // With a frame kept the arrows go on from the one beside it, also
+    // while the kept one is open.
+    let row = cull
+        .pair
+        .and_then(|p| cull::row_of_shown(&st.views.shown, p.beside))
+        .unwrap_or(row);
     let rows = cull.rows(&st.views.shown);
     let whole = cull.whole(c, &st.views.shown);
     let mut order: Vec<usize> = rows.clone();
@@ -852,6 +1047,10 @@ pub(crate) fn cull_refresh(st: &mut State) {
         .into_iter()
         .flatten()
         .filter(|&r| r < st.views.shown.len())
+        .map(|r| match cull.pair {
+            Some(p) => cull::step_beside(&st.views.shown, row, r as i64 - row as i64, p.kept),
+            None => r,
+        })
         .map(|r| st.views.shown[r])
         .collect();
     let mut wants = Vec::new();
@@ -2221,6 +2420,7 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
             )
             .into(),
             on: file == c,
+            kept: cull.pair.is_some_and(|p| p.kept == file),
             rating: meta.rating.min(meta::STARS) as i32,
             flag: meta.flag.code(),
             label: meta.label.code(),
@@ -2315,6 +2515,15 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
     }
     // The status: what is on screen and how, or why not yet.
     if !holding {
+        // The kept frame is named after the open one's words.
+        let kept = cull.pair.map(|p| {
+            let cell = &st.cells[p.kept];
+            let name = version_name_of(&st.sidecars, &st.cells, p.kept);
+            tile_name(&st.files[cell.file], cell.version.as_ref(), name.as_deref())
+        });
+        if let Some(name) = kept {
+            cull.note = Some(tr!("{name} kept on the left", name = name));
+        }
         let status = cull_status(cull, c, st.develop.zoom, shown_now, &names);
         if shown_now && let Some(said) = cull.said.take() {
             app.set_status(tr!("{said}; {status}", said = said, status = status).into());
@@ -3488,6 +3697,11 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             let Some(cull) = st.culling.cull.as_mut() else {
                 return;
             };
+            // Two with a frame kept is two already: the kept one stays.
+            if n == 2 && cull.pair.is_some() {
+                return;
+            }
+            cull.keep_pair(&app, None);
             cull.compare = n;
             cull.anchor = cull::anchor_for(cull.anchor, row, n, count);
             cull.note = None;
@@ -3499,6 +3713,24 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             st.develop.image_size = (0, 0);
             cull_refresh(&mut st);
             app.window().request_redraw();
+        });
+    }
+    // C and the pin: the open frame kept on the left, or let go; and
+    // with one kept, the two arrows that change which it is.
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_keep_asked(move || {
+            if let Some(app) = app_weak.upgrade() {
+                keep_or_let_go(&mut state.borrow_mut(), &app, &worker);
+            }
+        });
+    }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_kept_moved(move |on| {
+            if let Some(app) = app_weak.upgrade() {
+                move_kept(&mut state.borrow_mut(), &app, &worker, on);
+            }
         });
     }
     // The section's switch: kept in the settings as it is flipped,

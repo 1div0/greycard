@@ -180,6 +180,9 @@ They fill in once greycard has indexed the folder.
 - **V** cycles through comparing 1, 2 or 4 frames side by side. The
   **Compare** buttons (**1**, **2**, **4**) do the same. Click a frame
   in the compare view to choose it.
+- **C**, or the pin beside the **Compare** buttons, keeps the open
+  frame on the left while you go through the others beside it
+  ([Keeping one frame](#keeping-one-frame)).
 - **Ctrl+Z** and **Ctrl+Shift+Z** undo and redo your rating, flag, and
   label changes from this session. They don't touch any edit. In
   the library the same keys take back a rating, flag, or label too
@@ -198,6 +201,30 @@ They fill in once greycard has indexed the folder.
 A word over the picture confirms each key, such as the new rating.
 When the key makes the frame fall outside the filter, the word says
 so too ("No stars; hidden by the filter").
+
+### Keeping one frame
+
+To find the best of a burst, keep the best so far in place and go
+through the rest beside it. Press **C**, or click the pin beside the
+**Compare** buttons: the open frame goes to the left, marked **Kept**,
+and compare goes to two frames if it was not there already. Then:
+
+- **← →** change only the frame on the right, through the frames the
+  filter shows.
+- **↓** swaps the two.
+- **↑** keeps the frame on the right in place of the left one, and
+  brings in the next. At the last frame the one it replaces comes in
+  beside it.
+
+The frame on the right is the open one, so ratings, flags, labels,
+and **Move on** are its own. To rate the kept frame, click it: it stays
+on the left, and the next arrow goes back to the frames on the right.
+**Space** and **Z** zoom both to the same spot, and the status line
+names the kept frame.
+
+**C** or the pin again lets the frame go, and compare goes back to
+frames next to each other. So do **V**, the **1** and **4** buttons,
+leaving Cull, and a filter that hides the kept frame.
 
 ### Comparing versions
 

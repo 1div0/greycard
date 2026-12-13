@@ -7137,3 +7137,322 @@ fn the_wheel_over_a_stand_in_keeps_its_aim() {
         }
     }
 }
+
+/// A window in Cull over `count` frames, `compare` up, `open` open.
+fn culling_on(count: usize, compare: usize, open: i32) -> (App, Rc<Shared>, Rc<Worker>) {
+    let app = window(count);
+    app.window()
+        .set_size(slint::LogicalSize::new(1200.0, 800.0));
+    let (state, worker) = state_for(&app, folder(count));
+    app.invoke_select(open);
+    enter_cull(&mut state.borrow_mut(), &app, compare);
+    (app, state, worker)
+}
+
+/// The compare's cells in tile order, and the open one.
+fn tiles_and_open(state: &Rc<Shared>) -> (Vec<usize>, Option<usize>) {
+    let st = state.borrow();
+    let cull = st.culling.cull.as_ref().expect("in Cull");
+    let cells = cull.rows(&st.views.shown);
+    (
+        cells.into_iter().map(|r| st.views.shown[r]).collect(),
+        st.current,
+    )
+}
+
+/// A click in the middle of the left one of two tiles.
+fn click_left(app: &App) {
+    let scale = app.window().scale_factor();
+    let (w, h) = (app.get_view_width() as f32, app.get_view_height() as f32);
+    app.invoke_toggle_zoom(w / scale / 4.0, h / scale / 2.0);
+}
+
+fn filter_to(app: &App, state: &Rc<Shared>, name: &str) {
+    state.borrow_mut().views.filter = filter::Filter::from_name(name).expect("it parses");
+    refilter(state, app, true);
+}
+
+/// C keeps the open frame on the left, the other of the two open on
+/// the right; the arrows then change the right one alone, past the
+/// kept one; C again lets it go, two neighbors up about the open one.
+#[test]
+fn c_keeps_the_open_frame_on_the_left_and_the_arrows_change_the_other() {
+    let (app, state, _worker) = culling_on(6, 2, 2);
+    press(&app, Key::RightArrow);
+    press(&app, Key::LeftArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 3], Some(2)));
+    press(&app, "c");
+    assert!(app.get_frame_kept());
+    assert!(!app.get_crop_mode());
+    assert_eq!(tiles_and_open(&state), (vec![2, 3], Some(3)));
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 4], Some(4)));
+    press(&app, Key::LeftArrow);
+    press(&app, Key::LeftArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 1], Some(1)), "past it");
+    press(&app, Key::LeftArrow);
+    press(&app, Key::LeftArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 0], Some(0)), "the first");
+    press(&app, Key::End);
+    assert_eq!(tiles_and_open(&state), (vec![2, 5], Some(5)));
+    press(&app, "c");
+    assert!(!app.get_frame_kept());
+    assert_eq!(app.get_compare(), 2);
+    assert_eq!(tiles_and_open(&state), (vec![4, 5], Some(5)));
+    // The right one of two kept: the left one goes beside it.
+    press(&app, "c");
+    assert_eq!(tiles_and_open(&state), (vec![5, 4], Some(4)));
+}
+
+/// The kept frame at an end of the folder: the arrow toward it stays,
+/// and Home and End stop at the frame next to it.
+#[test]
+fn a_frame_kept_at_an_end_is_never_stepped_onto() {
+    let (app, state, _worker) = culling_on(4, 2, 3);
+    press(&app, "c");
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+    press(&app, Key::Home);
+    assert_eq!(tiles_and_open(&state), (vec![3, 0], Some(0)));
+    press(&app, Key::End);
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+}
+
+/// From one frame or four, C goes to two; with one frame shown there
+/// is nothing to put beside it.
+#[test]
+fn keeping_a_frame_goes_to_two_up() {
+    for (compare, open, want) in [(1, 1, vec![1, 2]), (4, 2, vec![2, 3]), (1, 4, vec![4, 3])] {
+        let (app, state, _worker) = culling_on(5, compare, open);
+        state.borrow_mut().develop.zoom = 1.0;
+        app.invoke_keep_asked();
+        assert_eq!(app.get_compare(), 2);
+        assert_eq!(app.get_compare_text(), "2");
+        assert_eq!(tiles_and_open(&state), (want.clone(), Some(want[1])));
+        assert_eq!(state.borrow().develop.zoom, 0.0, "tiles of another size");
+    }
+    // Two up already: the zoom stands.
+    let (app, state, _worker) = culling_on(5, 2, 1);
+    state.borrow_mut().develop.zoom = 1.0;
+    app.invoke_keep_asked();
+    assert_eq!(state.borrow().develop.zoom, 1.0);
+    let (app, state, _worker) = culling_on(1, 1, 0);
+    press(&app, "c");
+    assert!(!app.get_frame_kept());
+    assert_eq!(app.get_compare(), 1);
+    assert_eq!(tiles_and_open(&state), (vec![0], Some(0)));
+}
+
+/// Down swaps the two and the arrows go on from there; Up keeps the one
+/// beside and brings in the next, and at the last frame the one it
+/// replaces. With none kept neither does anything.
+#[test]
+fn down_swaps_the_two_and_up_keeps_the_one_beside() {
+    let (app, state, _worker) = culling_on(5, 2, 0);
+    press(&app, Key::DownArrow);
+    press(&app, Key::UpArrow);
+    assert_eq!(tiles_and_open(&state), (vec![0, 1], Some(0)));
+    press(&app, "c");
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![0, 2], Some(2)));
+    press(&app, Key::DownArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 0], Some(0)));
+    press(&app, Key::RightArrow);
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 3], Some(3)));
+    press(&app, Key::UpArrow);
+    assert_eq!(tiles_and_open(&state), (vec![3, 4], Some(4)));
+    press(&app, Key::UpArrow);
+    assert_eq!(tiles_and_open(&state), (vec![4, 3], Some(3)));
+    assert!(app.get_frame_kept());
+}
+
+/// A click on the kept frame opens it where it stands: rated there,
+/// with Move on leaving it alone, and the arrows still change the other.
+#[test]
+fn a_click_on_the_kept_frame_opens_it_in_its_place() {
+    let (app, state, _worker) = culling_on(6, 2, 1);
+    app.set_cull_move_on(true);
+    app.invoke_cull_move_on_changed();
+    press(&app, "c");
+    press(&app, Key::RightArrow);
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![1, 3], Some(3)));
+    click_left(&app);
+    assert_eq!(tiles_and_open(&state), (vec![1, 3], Some(1)));
+    press(&app, "4");
+    assert_eq!(tiles_and_open(&state), (vec![1, 3], Some(1)), "no move");
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![1, 4], Some(4)));
+    // The one beside is rated and moved on from.
+    press(&app, "2");
+    assert_eq!(tiles_and_open(&state), (vec![1, 5], Some(5)));
+    let ratings: Vec<u8> = {
+        let st = state.borrow();
+        st.sidecars.iter().map(|s| s.meta.rating).collect()
+    };
+    assert_eq!(ratings, [0, 4, 0, 0, 2, 0]);
+    // Down from the kept one open swaps too, the same frame open.
+    click_left(&app);
+    press(&app, Key::DownArrow);
+    assert_eq!(tiles_and_open(&state), (vec![5, 1], Some(1)));
+}
+
+/// V, the 1 and 4 buttons, and leaving Cull let the kept frame go; the
+/// 2 it is already at does not, nor the grid over Cull.
+#[test]
+fn another_count_or_leaving_cull_lets_the_kept_frame_go() {
+    let (app, state, worker) = culling_on(6, 2, 1);
+    let keep = || {
+        app.invoke_compare_changed(2);
+        app.invoke_keep_asked();
+        assert!(app.get_frame_kept());
+    };
+    keep();
+    press(&app, Key::RightArrow);
+    press(&app, "v");
+    assert!(!app.get_frame_kept());
+    assert_eq!(app.get_compare(), 4);
+    assert_eq!(tiles_and_open(&state), (vec![0, 1, 2, 3], Some(2)));
+    keep();
+    app.invoke_compare_changed(1);
+    assert!(!app.get_frame_kept());
+    assert_eq!(tiles_and_open(&state).0.len(), 1);
+    keep();
+    let was = tiles_and_open(&state);
+    app.invoke_compare_changed(2);
+    assert!(app.get_frame_kept(), "two up as it was");
+    press(&app, "g");
+    press(&app, "g");
+    assert_eq!(tiles_and_open(&state), was);
+    leave_cull(&mut state.borrow_mut(), &app, &worker, None);
+    assert!(!app.get_frame_kept());
+    assert_eq!(state.borrow().culling.hold.as_ref().unwrap().pair, None);
+    enter_cull(&mut state.borrow_mut(), &app, 2);
+    assert!(!app.get_frame_kept());
+}
+
+/// A filter narrows what the arrows reach, hands a frame it hides from
+/// beside the kept one on to the nearest other, and lets the kept one
+/// go when it hides that.
+#[test]
+fn a_filter_steps_past_a_hidden_frame_and_lets_a_hidden_kept_one_go() {
+    let (app, state, _worker) = culling_on(6, 2, 4);
+    filter_to(&app, &state, "No rejects");
+    press(&app, "c");
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![4, 5], Some(5)));
+    // The last frame rejected: the nearest row is the kept one's, and
+    // the one before it comes in instead.
+    press(&app, "x");
+    assert_eq!(tiles_and_open(&state), (vec![4, 3], Some(3)));
+    press(&app, "x");
+    assert_eq!(tiles_and_open(&state), (vec![4, 2], Some(2)), "past it");
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![4, 2], Some(2)));
+    // The kept one rejected where it is.
+    click_left(&app);
+    assert_eq!(state.borrow().current, Some(4));
+    press(&app, "x");
+    assert!(!app.get_frame_kept());
+    assert_eq!(app.get_compare(), 2);
+    assert_eq!(tiles_and_open(&state), (vec![1, 2], Some(2)));
+}
+
+/// With Move on, the last frame beside a kept one, rejected under a
+/// filter, hands on as a step would.
+#[test]
+fn move_on_at_the_end_beside_a_kept_frame_stays_beside_it() {
+    let (app, state, _worker) = culling_on(4, 2, 3);
+    filter_to(&app, &state, "No rejects");
+    app.set_cull_move_on(true);
+    app.invoke_cull_move_on_changed();
+    press(&app, "c");
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+    press(&app, "5");
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+    press(&app, "x");
+    assert_eq!(tiles_and_open(&state), (vec![3, 1], Some(1)));
+    assert!(app.get_frame_kept());
+}
+
+/// The frames an arrow shows next beside a kept one are the ones asked
+/// for ahead, with the kept one's neighbor across it among them.
+#[test]
+fn the_decodes_ahead_follow_the_frame_beside() {
+    let (app, state, _worker) = culling_on(40, 2, 1);
+    press(&app, "c");
+    app.invoke_select(30);
+    assert_eq!(tiles_and_open(&state), (vec![1, 30], Some(30)));
+    app.invoke_select(1);
+    assert_eq!(tiles_and_open(&state), (vec![1, 30], Some(1)));
+    let st = state.borrow();
+    let asked = st.culling.prefetch.asked();
+    let at = |f: usize| asked.iter().position(|w| w.file == f);
+    assert!(at(1) < at(31) && at(30) < at(31), "the two shown first");
+    assert!(at(31).is_some() && at(29).is_some());
+    assert!(at(2).is_none() || at(31) < at(2), "about the one beside");
+}
+
+/// The kept frame is followed through a list renumbered under it, and
+/// goes when its cell does; a frame deleted from beside it hands on.
+#[test]
+fn a_kept_frame_follows_the_list() {
+    let (app, state, worker) = culling_on(6, 2, 3);
+    press(&app, "c");
+    press(&app, Key::RightArrow);
+    assert_eq!(tiles_and_open(&state), (vec![3, 4], Some(4)));
+    let drop_file = |gone: usize| {
+        let mut st = state.borrow_mut();
+        let cells: Vec<crate::versions::Cell> = st.cells.clone();
+        let from: Vec<Option<usize>> = (0..cells.len()).filter(|&c| c != gone).map(Some).collect();
+        let cells = from.iter().map(|c| cells[c.unwrap()].clone()).collect();
+        crate::versions::carry(&mut st, &app, &worker, cells, &from);
+        st.culling.cull.as_ref().unwrap().pair
+    };
+    assert_eq!(drop_file(0), Some(Pair { kept: 2, beside: 3 }));
+    assert_eq!(drop_file(3), Some(Pair { kept: 2, beside: 3 }));
+    assert!(app.get_frame_kept());
+    assert_eq!(drop_file(2), None);
+    assert!(!app.get_frame_kept());
+}
+
+/// The word is on the kept frame's tile and no other, the rule round
+/// the open one's, and the status line names the kept frame. Skipped
+/// without a GPU.
+#[test]
+fn the_kept_frame_wears_its_word_and_the_status_names_it() {
+    let Some(kept) = Kept::new("kept-word", 4) else {
+        return;
+    };
+    let (app, state) = (&kept.app, &kept.state);
+    app.invoke_compare_changed(2);
+    app.invoke_keep_asked();
+    let picture = camera_picture(&state.borrow(), 0, (8, 6));
+    deliver_preview(app, picture);
+    kept.step(2);
+    let tiles = || -> Vec<(String, bool, bool)> {
+        let model = state.borrow().culling.compare_tiles.clone();
+        model
+            .iter()
+            .map(|t| (t.name.to_string(), t.kept, t.on))
+            .collect()
+    };
+    assert_eq!(
+        tiles(),
+        [
+            ("IMG_0000.CR3".to_string(), true, false),
+            ("IMG_0002.CR3".to_string(), false, true)
+        ]
+    );
+    assert!(
+        app.get_status().ends_with("IMG_0000.CR3 kept on the left"),
+        "{}",
+        app.get_status()
+    );
+    app.invoke_keep_asked();
+    kept.redraw();
+    assert!(tiles().iter().all(|(_, k, _)| !k));
+    assert!(!app.get_status().contains("kept"), "{}", app.get_status());
+}

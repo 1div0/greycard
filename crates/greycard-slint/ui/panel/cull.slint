@@ -18,6 +18,10 @@ export component CullSection inherits Section {
     callback cull-leave();
     in-out property <string> compare-text;
     callback compare-changed(int);
+    /// Whether a frame is kept on the left of the compare, and the pin
+    /// that keeps the open one or lets it go.
+    in property <bool> frame-kept;
+    callback keep-asked();
     in-out property <bool> move-on;
     callback move-on-changed();
     /// Whether the filter bar is shown here; off, the filter set
@@ -134,6 +138,14 @@ export component CullSection inherits Section {
             options: root.compare-text == "3" ? ["1", "2", "3", "4"] : ["1", "2", "4"];
             current <=> root.compare-text;
             selected(c) => { root.compare-changed(c == "2" ? 2 : c == "3" ? 3 : c == "4" ? 4 : 1); }
+        }
+        keep-button := PanelButton {
+            width: self.height;
+            icon: @image-url("../icons/pin.svg");
+            words: @tr("Keep this frame on the left");
+            primary: root.frame-kept;
+            accessible-checked: root.frame-kept;
+            clicked => { root.focus-keys(); root.keep-asked(); }
         }
     }
     Rectangle { height: Theme.space-1; }
