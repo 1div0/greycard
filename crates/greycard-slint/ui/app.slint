@@ -24,7 +24,8 @@ import { WhiteBalanceSection, ColorSection, MixerSection, BlackWhiteSection, Gra
 import { CurvesSection } from "panel/curve.slint";
 import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, SharpenSection, VignetteSection, GrainSection, EffectsSection, LensBlurSection, DemosaicSection } from "panel/edit.slint";
 export { DetailWords, NoiseWords } from "panel/edit.slint";
-export { FilterState } from "stores/filters.slint";
+export { FilterPresetState, FilterState } from "stores/filters.slint";
+export { MenuOption } from "kit/dropdown.slint";
 import { LensSection } from "panel/lens.slint";
 import { ProofSection, MonitorSection } from "panel/display.slint";
 import { CropSection, RotateSection, PerspectiveSection } from "panel/crop.slint";
@@ -1162,7 +1163,8 @@ export component App inherits Window {
     /// frame, from its row to before another's.
     in property <bool> collection-reorder: false;
     callback collection-moved(int, int);
-    /// The filter bar's Save...: the filter kept as a smart collection.
+    /// The filter kept as a smart collection, its name asked for: the
+    /// saved filters' menu offers it (`FilterPresetState`).
     callback filter-save-smart();
     /// The collection sheet: a name asked for, or a delete.
     in-out property <bool> collection-sheet-open: false;
@@ -1174,6 +1176,10 @@ export component App inherits Window {
     /// The field's hint: a collection's name, or a version's.
     in property <string> collection-sheet-placeholder: @tr("Name, or Set/Name");
     callback collection-sheet-done();
+    /// Why the name typed in the sheet will not do (a saved filter's
+    /// taken), Rust's from `collection-sheet-edited`; empty when it will.
+    in property <string> collection-sheet-error;
+    callback collection-sheet-edited(string);
     // The archive roots (`panel::archive`, notes §197, §216).
     /// The grid header's Back up or Bring back: its words, empty for
     /// none, and its choices by name.
@@ -3434,6 +3440,20 @@ export component App inherits Window {
     /// grid and in culling's section.
     in-out property <bool> filter-bar: true;
     callback filter-bar-changed();
+    /// Which of the grid's filter sections are open (Text, Attribute,
+    /// Metadata), kept in the settings; a toggle of one.
+    in-out property <bool> filter-text-open: false;
+    in-out property <bool> filter-attribute-open: false;
+    in-out property <bool> filter-metadata-open: false;
+    callback filter-tabs-changed();
+    /// The CULLING section's own, shut at every launch. Its Metadata
+    /// opened has the columns counted, as the grid's does.
+    in-out property <bool> cull-filter-text-open: false;
+    in-out property <bool> cull-filter-attribute-open: false;
+    in-out property <bool> cull-filter-metadata-open: false;
+    changed cull-filter-metadata-open => {
+        if (self.cull-filter-metadata-open) { root.filter-tabs-changed(); }
+    }
     callback update-check-now();
     in property <string> update-note: "";
     in property <bool> update-checking: false;
@@ -5071,6 +5091,9 @@ export component App inherits Window {
                                     move-on <=> root.cull-move-on;
                                     move-on-changed => { root.cull-move-on-changed(); }
                                     filter-bar: root.filter-bar;
+                                    filter-text-open <=> root.cull-filter-text-open;
+                                    filter-attribute-open <=> root.cull-filter-attribute-open;
+                                    filter-metadata-open <=> root.cull-filter-metadata-open;
                                     collapsed-culling <=> root.collapsed-culling;
                                     sort-menu: root.sort-menu;
                                     sort-picked(a) => { root.sort-picked(a); }
@@ -6456,10 +6479,10 @@ export component App inherits Window {
         bar-awake <=> root.grid-bar-awake;
         loupe-asked => { root.show-loupe(); }
         filter-bar: root.filter-bar;
-        filter-save-smart => { root.filter-save-smart(); }
-        // No Save... over a collection: its list is no place a filter
-        // can be kept over.
-        filter-can-save: root.collection-open == "";
+        filter-text-open <=> root.filter-text-open;
+        filter-attribute-open <=> root.filter-attribute-open;
+        filter-metadata-open <=> root.filter-metadata-open;
+        filter-tabs-changed => { root.filter-tabs-changed(); }
         reorder: root.collection-reorder;
         frame-moved(a, b) => { root.collection-moved(a, b); }
         drag-count(r) => { return root.frame-drag-count(r); }
@@ -7589,6 +7612,8 @@ export component App inherits Window {
         verb: root.collection-sheet-verb;
         name <=> root.collection-sheet-name;
         placeholder: root.collection-sheet-placeholder;
+        error: root.collection-sheet-error;
+        edited(t) => { root.collection-sheet-edited(t); }
         done => { root.collection-sheet-done(); }
     }
     // The group sheet: the collection sheet's card, asking a preset

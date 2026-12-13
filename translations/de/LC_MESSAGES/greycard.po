@@ -299,6 +299,10 @@ msgstr "Reset"
 msgid "{} value"
 msgstr "{} Wert"
 
+#: crates/greycard-slint/ui/kit/tray.slint
+msgid "excluded"
+msgstr "ausgeschlossen"
+
 #: crates/greycard-slint/ui/panel/archive-sheet.slint
 msgid "To this folder:"
 msgstr "In diesen Ordner:"
@@ -1187,6 +1191,7 @@ msgstr "Farbprofil aus einer Datei hinzufügen..."
 msgid "Embed profile"
 msgstr "Profil einbetten"
 
+#. The Library filter's tab: the columns of facets
 #: crates/greycard-slint/ui/panel/deliver.slint
 msgid "Metadata"
 msgstr "Metadaten"
@@ -1587,6 +1592,7 @@ msgstr "KÖRNUNG"
 msgid "Roughness"
 msgstr "Rauheit"
 
+#. The Attribute section: the file types' group
 #: crates/greycard-slint/ui/panel/edit.slint
 msgid "Type"
 msgstr "Typ"
@@ -1656,50 +1662,105 @@ msgstr "DEMOSAICING"
 msgid "Demosaic"
 msgstr "Demosaicing"
 
-#. Spoken: a filter chip that hides its matches
+#. Spoken: a Library filter tab whose criteria apply while it is shut
 #: crates/greycard-slint/ui/panel/filter.slint
-msgid "excluded"
-msgstr "ausgeschlossen"
+msgid "in use"
+msgstr ""
 
-#. Filter bar: the rating row
+#. A Metadata column's header: the menu of facets it can show
 #: crates/greycard-slint/ui/panel/filter.slint
-msgid "Stars"
-msgstr "Sterne"
+msgid "Column: {}"
+msgstr ""
 
-#. Filter bar: the rating's two modes
+#. A Metadata column's menu
 #: crates/greycard-slint/ui/panel/filter.slint
-msgid "exactly"
-msgstr "genau"
+#, fuzzy
+msgid "Remove column"
+msgstr "Aus {} entfernen"
 
-#. Filter bar: the rating's two modes
+#. Named for a screen reader: the Metadata section's add button
 #: crates/greycard-slint/ui/panel/filter.slint
-msgid "or more"
-msgstr "oder mehr"
-
-#. Filter bar: the flag row
-#: crates/greycard-slint/ui/panel/filter.slint
-msgid "Flag"
-msgstr "Markierung"
-
-#. Filter bar: the label row
-#: crates/greycard-slint/ui/panel/filter.slint
-msgid "Label"
-msgstr "Farbmarke"
-
-#. Filter bar's search hint; camera: and iso>= stay English
-#: crates/greycard-slint/ui/panel/filter.slint
-msgid "Name, keyword, or camera:R6 iso>=3200"
-msgstr "Name, Stichwort oder camera:R6 iso>=3200"
+msgid "Add column"
+msgstr ""
 
 #. Filter bar: frames shown of the frames in the folder
 #: crates/greycard-slint/ui/panel/filter.slint
 msgid "{} of {}"
 msgstr "{} von {}"
 
-#. Filter bar: save the filter as a smart collection
+#. Filter bar: take every filter off
 #: crates/greycard-slint/ui/panel/filter.slint
-msgid "Save..."
-msgstr "Sichern..."
+#, fuzzy
+msgid "Clear the filter"
+msgstr "Aus der Datei"
+
+#. The Attribute section's Type menu: every file type shown
+#: crates/greycard-slint/ui/panel/filter.slint
+#, fuzzy
+msgid "All"
+msgstr "Alle"
+
+#. The Attribute section: the file types' menu, to a screen reader
+#: crates/greycard-slint/ui/panel/filter.slint
+#, fuzzy
+msgid "File type"
+msgstr "Datei"
+
+#. The Attribute section's Type menu: raws, a raw paired with a JPEG among them
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Raw"
+msgstr "Raw"
+
+#. The Attribute section's Type menu: every file but a raw
+#: crates/greycard-slint/ui/panel/filter.slint
+#, fuzzy
+msgid "Not raw"
+msgstr "Nicht jetzt"
+
+#. The Attribute section: the flags' group
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Flag"
+msgstr "Markierung"
+
+#. The Attribute section: the stars' group
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Rating"
+msgstr "Bewertung"
+
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "exactly"
+msgstr "genau"
+
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "or more"
+msgstr "oder mehr"
+
+#. Filter bar: shown beside the stars when = 0 filters to unrated frames
+#: crates/greycard-slint/ui/panel/filter.slint
+#, fuzzy
+msgid "Unrated"
+msgstr "unbewertet"
+
+#. The Attribute section: the color labels' group
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Label"
+msgstr "Farbmarke"
+
+#. The Library filter's label, before its sections' toggles
+#: crates/greycard-slint/ui/panel/filter.slint
+#, fuzzy
+msgid "Filters"
+msgstr "Filter"
+
+#. The Library filter's tab: flags, stars, labels and the kind
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Attribute"
+msgstr ""
+
+#. Filter bar's search hint; camera: and iso>= stay English
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "Name, keyword, or camera:R6 iso>=3200"
+msgstr "Name, Stichwort oder camera:R6 iso>=3200"
 
 #: crates/greycard-slint/ui/panel/folders.slint
 msgid "FOLDERS"
@@ -1828,10 +1889,6 @@ msgstr "Leuchttisch verlassen"
 #: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "Lightbox"
 msgstr "Leuchttisch"
-
-#: crates/greycard-slint/ui/panel/frame-menu.slint
-msgid "Rating"
-msgstr "Bewertung"
 
 #: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "No stars"
@@ -2710,6 +2767,10 @@ msgstr "Bearbeitung speichern oder ein Lightroom-Preset importieren."
 msgid "Remove {} from the list?"
 msgstr "{} aus der Liste entfernen?"
 
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save..."
+msgstr "Sichern..."
+
 #. Presets section: the button that opens the sync sheet
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "Sync..."
@@ -3294,11 +3355,6 @@ msgstr "STANDARDS"
 msgid "Name for {}"
 msgstr "Name für {}"
 
-#. Edit in: what an app is handed, a rendered TIFF or the raw itself
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Raw"
-msgstr "Raw"
-
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Hand the app the frame rendered with its edit, as a 16-bit TIFF"
 msgstr ""
@@ -3548,6 +3604,34 @@ msgstr "An zwei Linien entlangziehen, die senkrecht stehen sollen"
 #: crates/greycard-slint/ui/panel/viewport.slint
 msgid "Drag along two lines that should lie flat"
 msgstr "An zwei Linien entlangziehen, die waagerecht liegen sollen"
+
+#. The saved filters' button: keep the filter on show under a name
+#: crates/greycard-slint/ui/widgets/filter-presets.slint
+#, fuzzy
+msgid "Save current filter..."
+msgstr "In diesen Ordner:"
+
+#. Named for a screen reader: the saved filters' dropdown
+#: crates/greycard-slint/ui/widgets/filter-presets.slint
+msgid "Saved filter"
+msgstr ""
+
+#: crates/greycard-slint/ui/widgets/rating-controls.slint
+#, fuzzy
+msgid "Picked"
+msgstr "markiert"
+
+#: crates/greycard-slint/ui/widgets/rating-controls.slint
+msgid "Rejected"
+msgstr "Abgelehnt"
+
+#: crates/greycard-slint/ui/widgets/rating-controls.slint
+msgid "Unflagged"
+msgstr "Unmarkiert"
+
+#: crates/greycard-slint/ui/widgets/rating-controls.slint
+msgid "No label"
+msgstr "Keine Farbmarke"
 
 #. Spoken by a screen reader for a thumbnail: its flag
 #: crates/greycard-slint/ui/widgets/thumb-chrome.slint
@@ -3968,29 +4052,20 @@ msgstr "keine Bilder passen zum Filter; Leeren zeigt wieder den Ordner"
 msgid "Camera"
 msgstr "Kamera"
 
-#. Filter bar: a facet's chip
-#: crates/greycard-ui/src/filter.rs
-msgid "Kind"
-msgstr "Art"
-
 #. Filter bar: a facet's chip, the focal length
 #: crates/greycard-ui/src/filter.rs
-msgid "Focal"
-msgstr "Brennweite"
+msgid "Focal length"
+msgstr ""
 
 #. Filter bar: a facet's chip, the capture day
 #: crates/greycard-ui/src/filter.rs
-msgid "Day"
-msgstr "Tag"
+msgid "Date"
+msgstr ""
 
 #. Filter bar: a facet's chip
 #: crates/greycard-ui/src/filter.rs
 msgid "Keyword"
 msgstr "Stichwort"
-
-#: crates/greycard-ui/src/filter.rs crates/greycard-ui/src/tags.rs
-msgid "Unflagged"
-msgstr "Unmarkiert"
 
 #: crates/greycard-ui/src/filter.rs crates/greycard-ui/src/tags.rs
 msgid "unflagged"
@@ -4033,8 +4108,9 @@ msgid "lens {}"
 msgstr "Objektiv {}"
 
 #: crates/greycard-ui/src/filter.rs
-msgid "kind {}"
-msgstr "Art {}"
+#, fuzzy
+msgid "file type {}"
+msgstr "{} löschen?"
 
 #: crates/greycard-ui/src/filter.rs
 msgid "style {}"
@@ -6392,6 +6468,25 @@ msgstr[0] "{n} Bild aus der Warteschlange nehmen?"
 msgstr[1] "{n} Bilder aus der Warteschlange nehmen?"
 
 #: crates/greycard-ui/src/panel/collections.rs
+#, fuzzy
+msgid "Save filter"
+msgstr "Filterleiste zeigen"
+
+#: crates/greycard-ui/src/panel/collections.rs
+#, fuzzy
+msgid "Delete saved filter {}?"
+msgstr "Filter als {name} gespeichert"
+
+#: crates/greycard-ui/src/panel/collections.rs
+msgid "Your photos will not be affected."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/collections.rs
+#: crates/greycard-ui/src/panel/filter_presets/tests.rs
+msgid "Name is already in use by a saved filter."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/collections.rs
 msgid "made {name}"
 msgstr "{name} angelegt"
 
@@ -7151,6 +7246,123 @@ msgstr "die Warteschlange läuft; halten Sie sie zuerst an"
 #: crates/greycard-ui/src/panel/export_queue.rs
 msgid "export queue cleared ({sets})"
 msgstr "Exportwarteschlange geleert ({sets})"
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+#, fuzzy
+msgid "January"
+msgstr "Manuell"
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "February"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "March"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "April"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+#, fuzzy
+msgid "May"
+msgstr "Tag"
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "June"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "July"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "August"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "September"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "October"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "November"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "December"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Monday"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Tuesday"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Wednesday"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Thursday"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Friday"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+#, fuzzy
+msgid "Saturday"
+msgstr "Sättigung"
+
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "Sunday"
+msgstr ""
+
+#. The Date column's day row: the day of the month, and its weekday
+#: crates/greycard-ui/src/panel/filter_columns.rs
+msgid "{day} - {weekday}"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#: crates/greycard-ui/src/panel/filter_presets/tests.rs
+#, fuzzy
+msgid "No filter"
+msgstr "Filter"
+
+#. The saved filters' dropdown: a filter set that no saved one is
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#: crates/greycard-ui/src/panel/filter_presets/tests.rs
+#, fuzzy
+msgid "Custom filter"
+msgstr "Eigenes"
+
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#, fuzzy
+msgid "Save as smart collection..."
+msgstr "Den Filter als Smart-Sammlung speichern"
+
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#, fuzzy
+msgid "Delete {}..."
+msgstr "Löschen..."
+
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#, fuzzy
+msgid "filter saved as {name}"
+msgstr "Filter als {name} gespeichert"
+
+#: crates/greycard-ui/src/panel/filter_presets.rs
+#, fuzzy
+msgid "deleted the saved filter {name}"
+msgstr "Version {name} gelöscht"
 
 #. History: the raw handed to another app by Edit in
 #: crates/greycard-ui/src/panel/history.rs
@@ -10076,14 +10288,6 @@ msgid "{which} is offline: {} is open from its copy on {where_}"
 msgstr "{which} ist offline: {} ist aus seiner Kopie auf {where_} geöffnet"
 
 #: crates/greycard-ui/src/tags.rs
-msgid "Rejected"
-msgstr "Abgelehnt"
-
-#: crates/greycard-ui/src/tags.rs
-msgid "No label"
-msgstr "Keine Farbmarke"
-
-#: crates/greycard-ui/src/tags.rs
 msgid "Keyword {words}"
 msgid_plural "Keywords {words}"
 msgstr[0] "Stichwort {words}"
@@ -10229,6 +10433,21 @@ msgstr "Wird geprüft..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "die Release-Seite ist im Browser geöffnet: {url}"
+
+#~ msgid "Stars"
+#~ msgstr "Sterne"
+
+#~ msgid "Kind"
+#~ msgstr "Art"
+
+#~ msgid "Focal"
+#~ msgstr "Brennweite"
+
+#~ msgid "Day"
+#~ msgstr "Tag"
+
+#~ msgid "kind {}"
+#~ msgstr "Art {}"
 
 #~ msgid "Not part of the edit."
 #~ msgstr "Nicht Teil der Bearbeitung."

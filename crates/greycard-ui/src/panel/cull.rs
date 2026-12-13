@@ -23,8 +23,7 @@ use crate::panel::viewport::{sync_display, zoom_label};
 use crate::render::{self, View};
 use crate::worker::Worker;
 use crate::{
-    App, CompareTile, FacetChip, FacetRow, FilterChip, FilterState, STATE, Shared, State, cull,
-    filter, placeholder,
+    App, CompareTile, FilterChip, FilterState, STATE, Shared, State, cull, filter, placeholder,
 };
 
 // The status line's words for a picture and its zoom, in the library
@@ -3431,7 +3430,12 @@ pub(crate) fn show_filter(st: &State, app: &App) {
         .iter()
         .enumerate()
         .map(|(n, f)| FilterChip {
-            text: crate::i18n::text(f.name()).into(),
+            text: match f {
+                meta::Flag::None => tr!("Unflagged"),
+                meta::Flag::Pick => tr!("Picked"),
+                meta::Flag::Reject => tr!("Rejected"),
+            }
+            .into(),
             count: counts.flags[n] as i32,
             on: st.views.filter.flags.contains(f),
             out: st.views.filter.not_flags.contains(f),
@@ -3464,31 +3468,58 @@ pub(crate) fn show_filter(st: &State, app: &App) {
     keep_rows(store.get_stars(), |m| store.set_stars(m), stars);
     keep_rows(store.get_flags(), |m| store.set_flags(m), flags);
     keep_rows(store.get_labels(), |m| store.set_labels(m), labels);
+    show_kind(&st.views.filter, &store);
     store.set_exact(exact);
     store.set_shown(counts.shown as i32);
     store.set_total(counts.total as i32);
     store.set_on(!st.views.filter.is_empty());
-    // The facets: the EXIF's counted by the index, none until it has
-    // rows for the folder; the keyword's and the kind's counted from
-    // the frames in hand. The note beside them says how the index is
-    // getting on, or why there are none; a row shown disabled (one
-    // kind) is none.
-    let rows = crate::library::facet_rows(st);
-    let note = crate::library::facet_note(st, rows.iter().any(|r| !r.inert));
-    let (long, short) = crate::library::split_facet_rows(&rows);
-    // ISO and the focal length are the CULLING section's ranges over
-    // the folder's values, and chips nowhere.
-    let mut ranges = crate::library::facet_ranges(st).into_iter();
-    store.set_iso_range(ranges.next().unwrap_or_default());
-    store.set_focal_range(ranges.next().unwrap_or_default());
-    keep_facets(store.get_facets(), |m| store.set_facets(m), rows);
-    keep_facets(store.get_facets_long(), |m| store.set_facets_long(m), long);
-    keep_facets(
-        store.get_facets_short(),
-        |m| store.set_facets_short(m),
-        short,
-    );
+    // The facets, for the Metadata columns, which are all that shows
+    // them: the EXIF's counted by the index, none until it has rows
+    // for the folder; the keyword's and the kind's counted from the
+    // frames in hand. Counted only while a Metadata section is open,
+    // the grid's or the CULLING section's: the count is a pass over
+    // the folder and a query a facet, at every key that rates a frame
+    // and every word of an index pass. Opening a section counts
+    // (`filter_columns::install`). The note beside the tabs says how
+    // the index is getting on, or, with the columns up, why there are
+    // none; a row shown disabled (one kind) is none.
+    let rows = crate::panel::filter_columns::shown(app).then(|| {
+        let rows = crate::library::facet_rows(st);
+        crate::panel::filter_columns::show(st, app, &rows, counts.total);
+        rows.iter().any(|r| !r.inert)
+    });
+    crate::panel::filter_columns::show_in_force(st, app);
+    let note = crate::library::facet_note(st, rows.unwrap_or(true));
     store.set_facet_note(note.into());
+}
+
+/// The Attribute section's Type menu as the File type chips stand:
+/// its choice, its words, and the formats it offers, each kind this
+/// build reads but a raw.
+fn show_kind(filter: &filter::Filter, store: &FilterState) {
+    let choice = filter.kind_choice();
+    let label = match choice.as_str() {
+        // The Attribute section's Type menu: every file type shown
+        "" => tr!("All"),
+        // The Attribute section's Type menu: every file but a raw shown
+        "!raw" => tr!("Not raw"),
+        // The Attribute section's Type menu: File type chips set in Metadata that it has no name for
+        "mixed" => tr!("Mixed"),
+        kind => filter::facet_chip_text(filter::Facet::Kind, kind),
+    };
+    store.set_kind_current(choice.into());
+    store.set_kind_label(label.into());
+    if store.get_kind_formats().row_count() == 0 {
+        let formats: Vec<crate::MenuOption> = greycard_library::filter::kinds()
+            .into_iter()
+            .filter(|k| *k != greycard_library::filter::RAW)
+            .map(|k| crate::MenuOption {
+                key: k.into(),
+                label: filter::facet_chip_text(filter::Facet::Kind, k).into(),
+            })
+            .collect();
+        store.set_kind_formats(ModelRc::new(VecModel::from(formats)));
+    }
 }
 
 /// `rows` into the window's list `now`, in place when it is one this
@@ -3502,40 +3533,6 @@ fn keep_rows<T: Clone + PartialEq + 'static>(
         Some(model) => sync_rows(model, rows),
         None => set(ModelRc::new(VecModel::from(rows))),
     }
-}
-
-/// [`keep_rows`] for facet rows, each with its chips: a row that is
-/// still the same facet keeps its chips' list and has the chips put
-/// into it in place, so the row is not made again either; the rest of
-/// the row is the new one's.
-fn keep_facets(now: ModelRc<FacetRow>, set: impl FnOnce(ModelRc<FacetRow>), rows: Vec<FacetRow>) {
-    let Some(model) = now.as_any().downcast_ref::<VecModel<FacetRow>>() else {
-        set(ModelRc::new(VecModel::from(rows)));
-        return;
-    };
-    let rows: Vec<FacetRow> = rows
-        .into_iter()
-        .enumerate()
-        .map(|(i, row)| {
-            let Some(was) = model
-                .row_data(i)
-                .filter(|was| was.name == row.name && was.code == row.code)
-            else {
-                return row;
-            };
-            match was.chips.as_any().downcast_ref::<VecModel<FacetChip>>() {
-                Some(chips) => {
-                    sync_rows(chips, row.chips.iter().collect());
-                    FacetRow {
-                        chips: was.chips,
-                        ..row
-                    }
-                }
-                None => row,
-            }
-        })
-        .collect();
-    sync_rows(model, rows);
 }
 
 /// The browser has nothing left to show and the filter is why, which
@@ -3572,15 +3569,12 @@ fn apply_filter_typed(state: &Rc<Shared>, app: &App) {
 
 /// The filter's text put by a control rather than typed: a range's
 /// terms. The field holds its own text, so it is given the new one;
-/// `settled` as for [`apply_filter_said`].
-fn set_filter_text(state: &Rc<Shared>, app: &App, text: String, settled: bool) {
-    {
-        let mut st = state.borrow_mut();
-        if st.views.filter.text == text {
-            return;
-        }
-        st.views.filter.text = text.clone();
-    }
+/// `settled` as for [`apply_filter_said`]. Applied whether or not the
+/// text moved: a control that changed the picks alone (a column's All,
+/// a Ctrl+click) leaves the text as it was and still changes what
+/// shows.
+pub(crate) fn set_filter_text(state: &Rc<Shared>, app: &App, text: String, settled: bool) {
+    state.borrow_mut().views.filter.text = text.clone();
     app.global::<FilterState>().set_text(text.into());
     apply_filter_said(state, app, settled, true);
 }
@@ -3851,6 +3845,16 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     }
     {
         let (state, app_weak) = (state.clone(), app.as_weak());
+        app.global::<FilterState>().on_kind_picked(move |key| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            state.borrow_mut().views.filter.choose_kind(&key);
+            apply_filter(&state, &app);
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
         app.global::<FilterState>().on_text_edited(move |text| {
             let Some(app) = app_weak.upgrade() else {
                 return;
@@ -3863,40 +3867,6 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 st.views.filter.text = text.to_string();
             }
             apply_filter_typed(&state, &app);
-        });
-    }
-    // A range's end moved, or the whole range asked for: the terms it
-    // stands for written into the text, which the field shows, and the
-    // filter applied and logged. The slider asks once a move is done,
-    // on a drag's release or an arrow's, so each ask was meant.
-    {
-        let (state, app_weak) = (state.clone(), app.as_weak());
-        app.global::<FilterState>()
-            .on_range_moved(move |code, end, low, high| {
-                let Some(app) = app_weak.upgrade() else {
-                    return;
-                };
-                let Some(&facet) = filter::Facet::ALL.get(code.max(0) as usize) else {
-                    return;
-                };
-                let text = {
-                    let st = state.borrow();
-                    filter::with_range(&st.views.filter.text, facet, end == 0, &low, &high)
-                };
-                set_filter_text(&state, &app, text, true);
-            });
-    }
-    {
-        let (state, app_weak) = (state.clone(), app.as_weak());
-        app.global::<FilterState>().on_range_reset(move |code| {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let Some(&facet) = filter::Facet::ALL.get(code.max(0) as usize) else {
-                return;
-            };
-            let text = filter::without_range(&state.borrow().views.filter.text, facet);
-            set_filter_text(&state, &app, text, true);
         });
     }
     {

@@ -27,6 +27,11 @@ export component CullSection inherits Section {
     /// Whether the filter bar is shown here; off, the filter set
     /// still applies.
     in property <bool> filter-bar: true;
+    /// Which of the bar's sections are open here: apart from the
+    /// grid's, and shut at every launch.
+    in-out property <bool> filter-text-open;
+    in-out property <bool> filter-attribute-open;
+    in-out property <bool> filter-metadata-open;
     in-out property <bool> collapsed-culling;
     /// The bar's Sort menu, and its two picks.
     in property <SortMenu> sort-menu;
@@ -106,10 +111,9 @@ export component CullSection inherits Section {
         }
     }
     Rectangle { height: Theme.space-1; }
-    // The same filter the grid's header holds,
-    // a group of chips to a row: the panel,
-    // 280px at its narrowest, could not hold
-    // the header's one row.
+    // The same filter the grid's header holds, its
+    // sections stacked: the panel, 280px at its
+    // narrowest, could not hold the header's rows.
     if root.filter-bar: Text {
         // Culling section: the row with the filter bar's toggle
         text: @tr("Show");
@@ -120,6 +124,9 @@ export component CullSection inherits Section {
     if root.filter-bar: FilterBar {
         stacked: true;
         takes-focus: !root.grid-open;
+        text-open <=> root.filter-text-open;
+        attribute-open <=> root.filter-attribute-open;
+        metadata-open <=> root.filter-metadata-open;
         released => { root.focus-keys(); }
         sort: root.sort-menu;
         sort-picked(i) => { root.sort-picked(i); }

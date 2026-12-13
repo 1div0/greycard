@@ -174,8 +174,9 @@ next start ([Scale](guide/settings.md#scale)).
 Working with your photos:
 
 - [Folders and the library](guide/library.md): opening folders, library
-  roots, the folder tree, filtering, sorting, collections, a raw's
-  camera JPEG, where edits are kept, RawTherapee profiles
+  roots, the folder tree, the filter and saved filters, sorting,
+  collections, a raw's camera JPEG, where edits are kept, RawTherapee
+  profiles
 - [Importing](guide/import.md): from a card, a folder where it is, or
   a Lightroom Classic catalog
 - [Culling and rating](guide/culling.md): ratings, flags, labels,
@@ -330,7 +331,7 @@ with a drag moves the picture; a tap of **Space** still zooms.
 
 | Key | Does |
 |---|---|
-| Ctrl+F or / | Filter the folder by rating, flag, label or words |
+| Ctrl+F or / | Type in the filter, which also narrows by rating, flag, label, or metadata |
 | Ctrl+O | Open a folder |
 | Ctrl+Shift+I | Import from a card |
 | Ctrl+Shift+E | Export |

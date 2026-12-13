@@ -44,6 +44,9 @@ SOFTWARE.
 
 ---
 
+`flag-filled.svg` is a filled variant of Lucide's Feather-derived
+`flag.svg` (MIT License above).
+
 `keystone.svg`, `film.svg`, `color-rings.svg`, and `square-stop.svg` are not Lucide
 icons: they are drawn for greycard in Lucide's shape and conventions
 (24 by 24, a 2 pixel stroke, round caps and joins), so that the set

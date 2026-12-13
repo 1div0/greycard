@@ -50,7 +50,7 @@ one on a version and every cell of that file follows.
 
 When a second camera's clock was off, its frames sort in the wrong
 place among the first camera's. Select every frame from that camera
-(the **Camera** chip in the [filter](library.md#chips) does it in one
+(the **Camera** column in the [filter](library.md#metadata) does it in one
 click), right-click one, and choose **Shift capture time...**. Type
 the difference, such as `+0:05:00` for a clock five minutes slow, or
 `5m`, `-1h`, `30s`; or switch to **Set this frame to** and type the
@@ -65,10 +65,10 @@ An export's EXIF carries the shifted time, and so does the `.xmp`
 with **Write XMP sidecars** on. Ctrl+Z takes a shift back, as it does
 a rating.
 
-Sorting and the Day chips need the library index, so they follow a
+Sorting and the Date column need the library index, so they follow a
 shift for frames under one of your
 [roots](library.md#roots-your-library): there a list sorted by capture
-time puts the frames in their new places, and the Day chips count
+time puts the frames in their new places, and the Date column counts
 them on their new day. Frames the index does not hold keep their
 place.
 
@@ -122,7 +122,7 @@ are written into the frame's [exports](export.md#metadata) too.
 
 Keywords and the title are saved in the `.gcd`, and with **Write XMP
 sidecars** on they go into the XMP as well. The filter's **Keyword**
-chips and its `keyword:` term find the words you add.
+column and its `keyword:` term find the words you add.
 
 ## Culling mode
 
@@ -258,8 +258,9 @@ that aren't reachable right now, or are slow to read.
   wrong way up. The **[** and **]** keys do the same, in culling, the
   grid, and the loupe, unless a brush or a repair tool is in hand,
   when they size it. In culling nothing is developed.
-- **Show** filters the folder by rating, flag, label or words, the
-  same filter as the grid's header. See [the library](library.md).
+- **Show** is the filter, the same one as the grid's header: its
+  **Text**, **Attribute**, and **Metadata** sections stacked to fit the
+  panel. See [the filter](library.md#the-filter).
 - **Move on after a rating, flag or label** steps to the next frame
   after each key, so rating a shoot is one key a frame. It is off
   until you turn it on, and acts only when one frame is selected. It

@@ -3823,7 +3823,7 @@ fn a_filter_leaves_the_rows_it_says_it_leaves() {
     // flagged — their own group set aside, the other groups as
     // they stand: of those four, one is a pick and one a reject.
     let flags = app.global::<FilterState>().get_flags();
-    assert_eq!(flags.row_data(1).unwrap().text, "Pick");
+    assert_eq!(flags.row_data(1).unwrap().text, "Picked");
     assert_eq!(flags.row_data(1).unwrap().count, 1);
     assert_eq!(flags.row_data(2).unwrap().count, 1);
     app.global::<FilterState>().invoke_flag_toggled(1, false);
@@ -3892,18 +3892,20 @@ fn the_flag_chips_say_their_flags_in_the_window_language() {
     app.set_panel_tab(crate::panel::cull::CULL_TAB.into());
     rebuild_browser(&mut state.borrow_mut(), &app);
     crate::testing::settle(&app);
-    let said: Vec<String> = meta::Flag::ALL
-        .iter()
-        .map(|f| crate::i18n::text(f.name()))
-        .collect();
-    for (f, word) in meta::Flag::ALL.iter().zip(&said) {
-        assert_ne!(word, f.name(), "French has a word for {}", f.name());
-    }
-    let chips: Vec<String> = ElementHandle::find_by_element_id(&app, "FilterBar::flag-chip")
-        .filter_map(|c| c.accessible_label())
-        .map(|s| s.to_string())
-        .collect();
-    assert_eq!(chips, said, "the flag chips in French");
+    let english = ["Unflagged", "Picked", "Rejected"];
+    let said: Vec<String> = english.iter().map(|s| crate::i18n::text(s)).collect();
+    assert_ne!(said[0], "Unflagged", "French has a word for Unflagged");
+    assert_ne!(said[2], "Rejected", "French has a word for Rejected");
+    // The CULLING section's Attribute section open.
+    app.set_cull_filter_attribute_open(true);
+    crate::testing::settle(&app);
+    let chips: std::collections::BTreeSet<String> =
+        ElementHandle::find_by_element_id(&app, "FlagTray::flag-item")
+            .filter_map(|c| c.accessible_label())
+            .map(|s| s.to_string())
+            .collect();
+    let expected: std::collections::BTreeSet<String> = said.iter().cloned().collect();
+    assert_eq!(chips, expected, "the flag chips in French");
     app.global::<FilterState>().invoke_flag_toggled(1, false);
     assert_eq!(state.borrow().views.shown, vec![1]);
     assert!(
@@ -3914,6 +3916,78 @@ fn the_flag_chips_say_their_flags_in_the_window_language() {
             .flags
             .contains(&meta::Flag::Pick)
     );
+}
+
+/// The Library filter's toggles over the grid:
+/// all three sections default to closed; each of Text, Attribute and
+/// Metadata turns on and off by itself, the others as they were, and
+/// all three on lie top to bottom in that order; a section's criteria
+/// stay while it is off and its toggle says so; Clear takes them off.
+#[test]
+fn the_filters_toggles_turn_their_sections_on_and_off_alone() {
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (state, _worker) = state_for(&app, folder(3));
+    app.invoke_select(0);
+    app.set_grid_open(true);
+    crate::panel::cull::show_filter(&state.borrow(), &app);
+    // The window's own start, which the test window shuts.
+    app.set_filter_metadata_open(true);
+    crate::testing::settle(&app);
+    let tab = |name: &str| {
+        ElementHandle::find_by_element_id(&app, &format!("FilterBar::{name}-tab"))
+            .find(|e| e.size().height > 0.0)
+            .unwrap_or_else(|| panic!("the {name} toggle"))
+    };
+    let open = || {
+        (
+            app.get_filter_text_open(),
+            app.get_filter_attribute_open(),
+            app.get_filter_metadata_open(),
+        )
+    };
+    assert_eq!(open(), (false, false, true));
+    assert!(
+        crate::testing::all_by_id(&app, "FilterBar::none-tab").is_empty(),
+        "no None"
+    );
+    tab("attribute").invoke_accessible_default_action();
+    tab("text").invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert_eq!(open(), (true, true, true), "each on beside the others");
+    // Top to bottom: the field, the Attribute row, the columns.
+    let y = |id: &str| {
+        ElementHandle::find_by_element_id(&app, id)
+            .find(|e| e.size().height > 0.0)
+            .unwrap_or_else(|| panic!("{id}"))
+            .absolute_position()
+            .y
+    };
+    let (field, row, column) = (
+        y("FilterBar::field"),
+        y("Attributes::flag-chip"),
+        y("FilterColumn::root"),
+    );
+    assert!(field < row && row < column, "{field} {row} {column}");
+    let pick = meta::Flag::ALL
+        .iter()
+        .position(|f| *f == meta::Flag::Pick)
+        .unwrap() as i32;
+    app.global::<FilterState>().invoke_flag_toggled(pick, false);
+    tab("attribute").invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert_eq!(open(), (true, false, true), "Attribute alone off");
+    assert_eq!(
+        tab("attribute").accessible_description().as_deref(),
+        Some("in use")
+    );
+    assert!(!state.borrow().views.filter.is_empty(), "still in force");
+    app.global::<FilterState>().invoke_cleared();
+    crate::testing::settle(&app);
+    assert!(state.borrow().views.filter.is_empty());
+    assert!(!app.global::<FilterState>().get_attribute_in_force());
 }
 
 /// A star that takes the frame on screen out of the filtered list

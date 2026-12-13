@@ -554,9 +554,13 @@ fn a_chip_held_out_says_excluded() {
     let (out, on) = ("Picked", "Rejected");
     app.global::<FilterState>()
         .set_flags(ModelRc::new(VecModel::from(vec![
+            chip("Unflagged", false, false),
             chip(out, false, true),
             chip(on, true, false),
         ])));
+    // The Attribute section open.
+    app.set_filter_attribute_open(true);
+    settle(&app);
     let held = found(&app, AccessibleRole::Button, out);
     assert!(!held.is_empty(), "the held-out chip {out:?}");
     for chip in held {
