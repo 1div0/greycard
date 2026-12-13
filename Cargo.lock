@@ -2132,6 +2132,7 @@ dependencies = [
  "libm",
  "log",
  "rawcolor",
+ "rayon",
  "serde",
  "serde_json",
  "sha2",

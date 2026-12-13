@@ -361,8 +361,9 @@ What we mean to build, in no order within a theme.
 
 - [ ] A film simulation, ported from spektrafilm: a negative and a
       print stock chosen in a Film section, which takes the tone
-      curve's place. The data reader is in (§878); next the
-      per-pixel model on the CPU, then grain and halation, a trial
+      curve's place. The data reader (§878) and the per-pixel
+      model on the CPU (§886) are in; next its check against
+      upstream's reference renders, then grain and halation, a trial
       on real frames, the section, and the GPU. The download waits
       on the author's word on three files' licenses
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,

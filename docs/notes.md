@@ -897,3 +897,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§883. The jobs list in the top bar](notes/883-the-jobs-list-in-the-top-bar.md) (2026-12-12)
 - [§884. `greycard export --filter`, on the sidecar's meta](notes/884-export-filter-on-the-sidecars-meta.md) (2026-12-12)
 - [§885. The preset file format](notes/885-the-preset-file-format.md) (2026-12-12)
+- [§886. The film model, per pixel](notes/886-the-film-model-per-pixel.md) (2026-12-13)

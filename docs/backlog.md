@@ -180,6 +180,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Develop tools and film
 
+- [ ] The film's folded table for OkLCh into sRGB: ΔE up to 1.7
+      between nodes at 33³ on the compression's creases, 0.27 at
+      65³ (§886). Before that path is offered, a larger table for
+      it, a smoother chroma limit, or no fold there
 - [ ] The perspective in a paste, as a check of its own, for a tripod
       series of one subject: a paste never carries it today, nor the
       quarter turns and the flip (issue 553)

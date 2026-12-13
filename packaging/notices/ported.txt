@@ -156,9 +156,16 @@ GPL-3.0-or-later, copyright 2026 Andrea Volpato: the film and paper
 profile schema and its checks (profiles/io.py), the spectral grid
 (config.py), the illuminants (model/illuminants.py), the enlarger's
 dichroic filters (model/color_filters.py), the filter curves' read
-(utils/io.py), and the neutral print filter lookup
-(runtime/params_builder.py), in greycard-film. Its profiles are not
-part of greycard.
+(utils/io.py), the neutral print filter lookup and the stocks'
+coupler settings (runtime/params_builder.py), the spectral upsampling
+(utils/spectral_upsampling.py), the gamut compression
+(utils/gamut_compression.py), the table lookups (utils/fast_interp.py,
+utils/fast_interp_lut.py, utils/lut.py), the density curves and DIR
+couplers (model/density_curves.py, model/develop.py,
+model/couplers.py, utils/morph_curves.py), and the filming, printing,
+and scanning stages (runtime/stages, runtime/services,
+runtime/params_schema.py, utils/conversions.py), in greycard-film. Its
+profiles are not part of greycard.
 
 From rawler (https://github.com/dnglab/dnglab), LGPL-2.1, copyright
 2026 Daniel Vogelbacher: a DNG's ProfileGainTableMap read and looked
