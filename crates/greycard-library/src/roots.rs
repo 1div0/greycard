@@ -1291,6 +1291,8 @@ mod tests {
             shoot.join(".greycard").join("a.CR3.gcd"),
             shoot.join(".greycard"),
             shoot.join(".a.CR3.Xyz12"),
+            shoot.join(".~a.CR3.gcd.4242-0.tmp"),
+            shoot.join(".a.CR3.gcd.4242-0.tmp"),
             shoot.join("a.CR3.gcd"),
             shoot.join("a.xmp"),
             shoot.join("a.CR3.part"),

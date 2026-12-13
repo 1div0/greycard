@@ -188,7 +188,7 @@ fn a_copy_that_does_not_read_back_the_same_is_removed_and_named() {
     // The temporary of a.tif turned bad between the write and the
     // read-back, as a failing disk or a cable pulled would.
     let tamper = |tmp: &Path| {
-        if tmp.to_string_lossy().contains(".a.tif.") {
+        if tmp.to_string_lossy().contains(".~a.tif.") {
             let mut b = std::fs::read(tmp).unwrap();
             b[100] ^= 0xff;
             std::fs::write(tmp, b).unwrap();
@@ -235,6 +235,9 @@ fn a_temporary_left_by_a_crash_is_removed_by_the_next_run_and_said() {
     };
     let stale = there.join(format!(".a.tif.{dead}-0{TEMPORARY}"));
     aged(&stale);
+    // This build's shape, `.~`, as stale.
+    let stale_now = there.join(format!(".~d.tif.{dead}-3{TEMPORARY}"));
+    aged(&stale_now);
     // Written to a moment ago: a copy under way on another machine.
     let fresh = there.join(format!(".b.tif.{dead}-1{TEMPORARY}"));
     std::fs::write(&fresh, b"being written").unwrap();
@@ -248,8 +251,10 @@ fn a_temporary_left_by_a_crash_is_removed_by_the_next_run_and_said() {
     assert_eq!(plan.copies().0, 3);
     let (cancel, bytes) = (AtomicBool::new(false), AtomicU64::new(0));
     let report = run(&plan, &quiet_hooks(&cancel, &bytes));
-    assert_eq!(report.stale, std::slice::from_ref(&stale));
-    assert!(!stale.exists());
+    let mut swept = report.stale.clone();
+    swept.sort();
+    assert_eq!(swept, [stale.clone(), stale_now.clone()]);
+    assert!(!stale.exists() && !stale_now.exists());
     assert!(fresh.exists() && own.exists(), "a live writer's are kept");
     greycard_render::testing::remove_dir_retry(&dir);
 }

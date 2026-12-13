@@ -1129,6 +1129,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] A rename over a sidecar another program briefly holds is
+      retried on Windows only; a Mac on a share may want the same
+      for EBUSY, EACCES, and EPERM, once a log shows it (issue 605)
+- [ ] The fallback from F_FULLFSYNC to fsync covers three error
+      codes; a share that refuses with another fails the save at
+      its flush (issue 605)
 - [ ] A sidecar deleted on a network share still refuses its frame
       until a restart; only a local disk is sure enough of "gone"
       to open it as new (issue 603)

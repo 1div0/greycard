@@ -10260,13 +10260,23 @@ pub(crate) mod tests {
     }
 
     /// macOS's `._` resource forks and `.DS_Store` beside a raw on a
-    /// share are no rows, and give the raw no companion.
+    /// share, and the temporaries of a staged write of its sidecar or
+    /// XMP (this build's `.~` and the one before's), are no rows, and
+    /// give the raw no companion.
     #[test]
     fn hidden_files_beside_a_raw_are_not_rows_or_companions() {
         let dir = scratch("hidden");
         let raw = dir.join("IMG.CR3");
         std::fs::write(&raw, b"not a raw").unwrap();
-        for name in ["._IMG.CR3", "._IMG.xmp", "._IMG.JPG", ".DS_Store"] {
+        for name in [
+            "._IMG.CR3",
+            "._IMG.xmp",
+            "._IMG.JPG",
+            ".DS_Store",
+            ".~IMG.CR3.gcd.4242-0.tmp",
+            ".~IMG.xmp.4242-1.tmp",
+            ".IMG.CR3.gcd.4242-2.tmp",
+        ] {
             std::fs::write(dir.join(name), b"mac").unwrap();
         }
         let mut lib = Library::open_in_memory().unwrap();

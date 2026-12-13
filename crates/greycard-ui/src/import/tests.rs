@@ -1101,8 +1101,15 @@ fn the_rename_never_replaces_and_stale_temporaries_go() {
         ".IMG_0004.CR3.{}-2.greycard-import",
         std::process::id()
     ));
+    // This build's shape, as old and its process gone.
+    let stale_now = dest.join(format!(".~IMG_0005.CR3.{gone}-3.greycard-import"));
     let two_days = std::time::Duration::from_secs(2 * 24 * 60 * 60);
-    for (f, old) in [(&stale, true), (&fresh, false), (&running, true)] {
+    for (f, old) in [
+        (&stale, true),
+        (&fresh, false),
+        (&running, true),
+        (&stale_now, true),
+    ] {
         write(f, b"half");
         if old {
             std::fs::File::options()
@@ -1118,6 +1125,7 @@ fn the_rename_never_replaces_and_stale_temporaries_go() {
     write(&card.join("IMG_0003.CR3"), b"three");
     go(&options(&card, &dest));
     assert!(!stale.exists(), "old and its process gone");
+    assert!(!stale_now.exists(), "this build's shape too");
     assert!(fresh.exists(), "written within the day");
     #[cfg(unix)]
     assert!(running.exists(), "its process is running");
@@ -1838,4 +1846,28 @@ fn a_frame_under_another_folder_of_the_destination_is_already_there() {
     assert!(!dest.join("2026-01-01/IMG_0001.CR3").exists());
     assert!(dest.join("2026-01-01/IMG_0002.CR3").exists());
     greycard_render::testing::remove_dir_retry(&root);
+}
+
+/// A temporary's name is never AppleDouble's `._`, a camera's
+/// `_DSC1234.NEF` included, and the process id is read from this build's
+/// shape and from the one 0.14 and before wrote.
+#[test]
+fn a_temporary_is_never_apple_double_s_and_both_shapes_read() {
+    let name = name_of(&temporary(Path::new("/card/_DSC1234.NEF")));
+    assert!(name.starts_with(".~_DSC1234.NEF."), "{name}");
+    assert!(!name.starts_with("._"), "{name}");
+    assert_eq!(temporary_pid(&name), Some(std::process::id()));
+    assert_eq!(
+        temporary_pid("._DSC1234.NEF.4242-0.greycard-import"),
+        Some(4242)
+    );
+    assert_eq!(
+        temporary_pid(".~_DSC1234.NEF.4242-0.greycard-import"),
+        Some(4242)
+    );
+    let backup = name_of(&temporary_ending(
+        Path::new("/nas/_DSC1234.NEF"),
+        crate::archive::TEMPORARY,
+    ));
+    assert!(backup.starts_with(".~_DSC1234.NEF."), "{backup}");
 }

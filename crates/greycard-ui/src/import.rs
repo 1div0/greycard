@@ -799,9 +799,11 @@ fn hash_reader_beating(r: &mut dyn Read, beat: &dyn Fn()) -> std::io::Result<(St
 /// The ending every temporary this program writes has.
 const TEMPORARY: &str = ".greycard-import";
 
-/// A temporary name for a file on its way to `to`, beside it: hidden on
-/// Linux and macOS, never a camera's name, and this process's own
-/// (its id and a counter), so two imports never share one.
+/// A temporary name for a file on its way to `to`, beside it:
+/// `.~NAME.PID-N.greycard-import`, hidden on Linux and macOS, never a
+/// camera's name nor AppleDouble's `._` (a staged write's start,
+/// [`greycard_edit::STAGED`]), and this process's own (its id and a
+/// counter), so two imports never share one.
 #[cfg(test)]
 pub fn temporary(to: &Path) -> PathBuf {
     temporary_ending(to, TEMPORARY)
@@ -813,10 +815,15 @@ pub fn temporary_ending(to: &Path, ending: &str) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let name = name_of(to);
-    to.with_file_name(format!(".{name}.{}-{n}{ending}", std::process::id()))
+    to.with_file_name(format!(
+        "{}{name}.{}-{n}{ending}",
+        greycard_edit::STAGED,
+        std::process::id()
+    ))
 }
 
-/// The process id a temporary's name carries, `.NAME.PID-N.greycard-import`.
+/// The process id a temporary's name carries, `.~NAME.PID-N.greycard-import`,
+/// or `.NAME.PID-N.greycard-import` as 0.14 and before named it.
 fn temporary_pid(name: &str) -> Option<u32> {
     temporary_pid_ending(name, TEMPORARY)
 }

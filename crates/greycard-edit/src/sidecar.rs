@@ -1883,7 +1883,7 @@ struct Names {
     name: String,
     /// The starts of a name that is a write of it on its way, or a
     /// placeholder standing in for it.
-    starts: [String; 4],
+    starts: [String; 5],
 }
 
 impl Names {
@@ -1894,6 +1894,7 @@ impl Names {
         let name = Sidecar::path_for(raw).file_name()?.to_str()?.to_string();
         Some(Names {
             starts: [
+                format!("{STAGED}{name}."),
                 format!(".{name}."),
                 format!(".syncthing.{name}"),
                 format!("~syncthing~{name}"),
@@ -1911,8 +1912,10 @@ impl Names {
     }
 
     /// Whether the entry `other` is a write of the `.gcd` on its way, or a
-    /// placeholder standing in for it, by its name: `.<name>.*` (our own
-    /// staged write `.<name>.<pid>-<n>.tmp`, [`Staged::write`]; rsync's in
+    /// placeholder standing in for it, by its name: our own staged write
+    /// (`.~<name>.<pid>-<n>.tmp`, [`Staged::write`]); `.<name>.*` (ours
+    /// in 0.14 and before, which a temporary left by an older build or
+    /// another machine may still have; rsync's in
     /// place of it, `.<name>.XXXXXX`, without `--partial-dir` or
     /// `--temp-dir`; Nextcloud's `.<name>.~XXXX`; an iCloud placeholder,
     /// `.<name>.icloud`), Syncthing's (`.syncthing.<name>.tmp`, and
@@ -1977,8 +1980,11 @@ impl Staged {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let temp = path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()));
-        write_synced(&temp, bytes)?;
+        let temp = path.with_file_name(staged_name(&name, std::process::id(), n));
+        write_synced_step(&temp, bytes).map_err(|(step, e)| {
+            log::warn!("{}", failed_words(step, &temp, path, &e));
+            e
+        })?;
         Ok(Self {
             temp,
             path: path.to_path_buf(),
@@ -2016,7 +2022,9 @@ impl Staged {
     /// On a failure the old file is as it was and the temporary one
     /// goes.
     pub fn commit(mut self) -> std::io::Result<()> {
-        greycard_core::fs::rename_into_place(&self.temp, &self.path)?;
+        greycard_core::fs::rename_into_place(&self.temp, &self.path).inspect_err(|e| {
+            log::warn!("{}", failed_words(Step::Rename, &self.temp, &self.path, e))
+        })?;
         self.done = true;
         Ok(())
     }
@@ -2052,13 +2060,69 @@ pub fn synced_writes() -> u64 {
 /// ([`greycard_core::fs::sync_file`]); any other failure is the
 /// write's, and the file is removed.
 pub fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_synced_step(path, bytes).map_err(|(_, e)| e)
+}
+
+/// The start of a staged write's temporary name, before the name of the
+/// file it replaces: hidden by its dot on unix, and never `._`, which is
+/// an AppleDouble name a Mac's SMB client and Samba's `veto files =
+/// /._*/` treat as no file of ours (a raw named `_DSC1234.NEF`). The
+/// import's, the backup's, and a move's temporaries start with it too
+/// (the editor's `import::temporary_ending`).
+pub const STAGED: &str = ".~";
+
+/// The temporary name a staged write of the file named `name` takes:
+/// `.~<name>.<pid>-<n>.tmp`, this process's `n`th.
+fn staged_name(name: &str, pid: u32, n: u64) -> String {
+    format!("{STAGED}{name}.{pid}-{n}.tmp")
+}
+
+/// A step of a staged write, as the log names the one that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Create,
+    Write,
+    Flush,
+    Rename,
+}
+
+impl std::fmt::Display for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Step::Create => "create",
+            Step::Write => "write",
+            Step::Flush => "flush",
+            Step::Rename => "rename",
+        })
+    }
+}
+
+/// The log's line for a staged write of `target` that failed at `step`
+/// on its temporary file `temp`: both paths, the error, and the OS's own
+/// code for it.
+fn failed_words(step: Step, temp: &Path, target: &Path, e: &std::io::Error) -> String {
+    let code = e
+        .raw_os_error()
+        .map_or_else(|| "none".to_string(), |c| c.to_string());
+    format!(
+        "{}: not saved, the {step} step failed on {}: {e} (OS code {code}, {:?})",
+        target.display(),
+        temp.display(),
+        e.kind()
+    )
+}
+
+/// [`write_synced`], with the step that failed: the file's create, the
+/// write, or the flush.
+fn write_synced_step(path: &Path, bytes: &[u8]) -> std::result::Result<(), (Step, std::io::Error)> {
     use std::io::Write;
     #[cfg(feature = "testing")]
     SYNCED.with(|n| n.set(n.get() + 1));
-    let mut f = std::fs::File::create(path)?;
+    let mut f = std::fs::File::create(path).map_err(|e| (Step::Create, e))?;
     let written = f
         .write_all(bytes)
-        .and_then(|()| greycard_core::fs::sync_file(&f, path, false));
+        .map_err(|e| (Step::Write, e))
+        .and_then(|()| greycard_core::fs::sync_file(&f, path, false).map_err(|e| (Step::Flush, e)));
     drop(f);
     if written.is_err() {
         let _ = std::fs::remove_file(path);
@@ -2149,6 +2213,79 @@ mod tests {
     use crate::testing::scratch;
     use crate::{Adjustment, Snapshot, geometry, preset};
 
+    /// A staged write's temporary name is hidden and never AppleDouble's
+    /// `._`, a name starting with `_` included; this build's and the one
+    /// before it both read as a write on its way.
+    #[test]
+    fn a_staged_name_is_never_apple_double_s() {
+        for raw in ["_DSC1234.NEF", "IMG_0001.CR3", "_", ".hidden.CR3"] {
+            let name = format!("{raw}.gcd");
+            let temp = staged_name(&name, 4242, 7);
+            assert!(temp.starts_with('.'), "{temp}");
+            assert!(!temp.starts_with("._"), "{temp}");
+            let names = Names::of(Path::new(raw)).unwrap();
+            assert!(names.on_its_way(temp.as_bytes()), "{temp}");
+            let old = format!(".{name}.4242-7.tmp");
+            assert!(names.on_its_way(old.as_bytes()), "{old}");
+        }
+        // A real write takes the name.
+        let dir = scratch("staged-name");
+        let path = dir.join("_DSC1234.NEF.gcd");
+        let staged = Staged::write(&path, b"{}").unwrap();
+        let temp = staged
+            .temp()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(temp.starts_with(".~_DSC1234.NEF.gcd."), "{temp}");
+        staged.commit().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"{}");
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A staged write that fails says which step, on which files, with
+    /// the OS's code; the error itself is as it was.
+    #[test]
+    fn a_failed_staged_write_names_its_step_and_paths() {
+        let dir = scratch("staged-failed");
+        let gone = dir.join("gone").join("a.CR3.gcd");
+        let temp = gone.with_file_name(staged_name("a.CR3.gcd", 1, 0));
+        let (step, e) = write_synced_step(&temp, b"{}").unwrap_err();
+        assert_eq!(step, Step::Create);
+        assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
+        let said = failed_words(step, &temp, &gone, &e);
+        assert!(
+            said.starts_with(&format!(
+                "{}: not saved, the create step failed on {}: ",
+                gone.display(),
+                temp.display()
+            )),
+            "{said}"
+        );
+        let code = e.raw_os_error().unwrap();
+        assert!(
+            said.contains(&format!("(OS code {code}, NotFound)")),
+            "{said}"
+        );
+        let err = Staged::write(&gone, b"{}").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            e.to_string(),
+            "the error's words as they were"
+        );
+        // A rename over a folder that holds a file fails at the rename.
+        let target = dir.join("b.CR3.gcd");
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        let staged = Staged::write(&target, b"{}").unwrap();
+        let temp = staged.temp().to_path_buf();
+        let e = staged.commit().unwrap_err();
+        let said = failed_words(Step::Rename, &temp, &target, &e);
+        assert!(said.contains("the rename step failed on"), "{said}");
+        assert!(!temp.exists(), "the temporary goes");
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
     /// A sidecar deleted beside a frame that answers is surely none; a
     /// frame that does not answer, a sidecar in either place, a write of
     /// one on its way, or a place that is no folder is not.
@@ -2169,6 +2306,7 @@ mod tests {
         assert!(Sidecar::surely_none(&raw), "an empty hidden folder");
         let name = "IMG_0001.CR3.gcd";
         for writing in [
+            staged_name(name, 4242, 0),
             format!(".{name}.4242-0.tmp"),
             format!(".{name}.a1B2c3"),
             format!(".{name}.~1f2e"),
@@ -2195,6 +2333,7 @@ mod tests {
             format!("{name}.1.bad"),
             "IMG_0002.CR3.gcd".to_string(),
             ".IMG_0002.CR3.gcd.4242-0.tmp".to_string(),
+            staged_name("IMG_0002.CR3.gcd", 4242, 0),
         ] {
             std::fs::write(dir.join(stray), b"").unwrap();
         }

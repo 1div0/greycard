@@ -810,7 +810,7 @@ fn a_sidecar_back_after_a_refused_read_is_read() {
     } = indexed_shoot("versions-sidecar-back");
     let gcd = Sidecar::find(&a).unwrap();
     let before = std::fs::read(&gcd).unwrap();
-    let temp = gcd.with_file_name(".a.tif.gcd.4242-0.tmp");
+    let temp = gcd.with_file_name(".~a.tif.gcd.4242-0.tmp");
     greycard_core::testing::rename_retry(&gcd, &temp);
     let took = crate::rows::load_frame(&mut state.borrow_mut(), &app, 1);
     assert!(!took, "refused while the write is on its way");
