@@ -902,3 +902,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§888. One drag, one step](notes/888-one-drag-one-step.md) (2026-12-13)
 - [§889. sccache's server kept through a long compile](notes/889-sccaches-server-kept-through-a-long-compile.md) (2026-12-13)
 - [§890. Camera Match applies a frame's capture lift](notes/890-camera-match-applies-a-frames-capture-lift.md) (2026-12-13)
+- [§891. The Ricoh GR's Image Control](notes/891-the-ricoh-grs-image-control.md) (2026-12-13)

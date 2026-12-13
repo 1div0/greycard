@@ -125,7 +125,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// [`MIGRATIONS`] holds those, and a library they reach is brought up
 /// in place, its rows marked for the next pass to fill. A newer one
 /// is refused.
-pub const SCHEMA_VERSION: i32 = 30;
+pub const SCHEMA_VERSION: i32 = 31;
 
 /// `taken_at`'s expression, one text for [`SCHEMA`] and the step from
 /// schema 11 both: `taken` moved by `shift` seconds, worked out by
@@ -277,7 +277,11 @@ macro_rules! taken_at {
 /// the reader now treats nonzero Fujifilm Color (on color simulations),
 /// Color Chrome Effect, and Color Chrome FX Blue as not fixed, so every
 /// `.raf` row with `style_fixed = 1` has `style_read` zeroed and the
-/// next pass over its folder re-reads its maker note.
+/// next pass over its folder re-reads its maker note. Schema 31 adds
+/// nothing: the style reader learned a Ricoh GR's Image Control, so
+/// every Ricoh DNG row with no maker is marked unread and the next pass
+/// reads its tags, as schema 21's step did for Leica's; a Pentax body
+/// of Ricoh's make reads as before, once more.
 const MIGRATIONS: &[(i32, &str)] = &[
     (
         2,
@@ -441,6 +445,11 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (
         29,
         "UPDATE files SET style_read = 0 WHERE lower(name) LIKE '%.raf' AND style_fixed = 1;",
+    ),
+    (
+        30,
+        "UPDATE files SET style_read = 0 WHERE maker IS NULL AND make LIKE 'Ricoh%'
+             AND lower(name) LIKE '%.dng';",
     ),
 ];
 

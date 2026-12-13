@@ -65,6 +65,8 @@ design note behind it.
 
 ### Camera match
 
+- The camera match reads a Ricoh GR's Image Control, so GR III, IIIx, and IV frames group by style; Standard, Positive Film, and Negative Film so far (issue 377)
+  ([§891](https://github.com/jessolmstead/greycard/blob/master/docs/notes/891-the-ricoh-grs-image-control.md)).
 - Fujifilm DR200, DR400, and D-Range Priority frames are fitted with the lift the editor opens them with; refit looks made from such frames
   ([§890](https://github.com/jessolmstead/greycard/blob/master/docs/notes/890-camera-match-applies-a-frames-capture-lift.md)).
 - A Fujifilm frame shot with Color, Color Chrome Effect, or Color Chrome FX Blue set no longer counts toward a camera match; fit a Fujifilm look again

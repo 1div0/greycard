@@ -11,6 +11,15 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Color, tone, and camera matching
 
+- [ ] Ricoh GR, the rest (§891): the Image Controls not yet seen in
+      a file (Vivid, the monotones, Bleach Bypass, Retro, Cross
+      Processing) and their own settings, each waiting on a frame;
+      the white balance shift's direction; a GR IIIx and a GR IV
+      checked on files
+- [ ] A recipe group for a Ricoh custom slot, as Fujifilm's (PR
+      580): a tester's everyday look is Negative Film with five
+      parameters moved, and fits no look of its own today (issue
+      377). Shadow Correction Auto stays out of any fixed group
 - [ ] Lightroom creative profiles (`.xmp` looks) read with their table,
       by a clean-room decoder from someone who has not read the DNG
       SDK's source, each fact's source written down; until then `.cube`

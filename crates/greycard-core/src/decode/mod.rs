@@ -38,8 +38,9 @@ pub use rawler_backend::{
     CameraWhite, IndexRead, MosaicRead, Probe, RawMetadata, RawlerDecoder, inside_decoder,
 };
 pub use style::{
-    Adaptive, AdaptiveKind, CameraStyle, IfdFacts, Maker, MapFacts, dng_facts_stream,
-    exposure_lift_path, exposure_lift_stream, focal_length_35mm_path as focal_length_35mm,
+    Adaptive, AdaptiveKind, AdaptiveValue, CameraStyle, IfdFacts, Maker, MapFacts,
+    dng_facts_stream, exposure_lift_path, exposure_lift_stream,
+    focal_length_35mm_path as focal_length_35mm, style_debug_path, style_debug_stream,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use style::{LIFT_HEAD_READS, lift_heads_read_under};

@@ -996,9 +996,6 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
       turns hue with one; the op in AgX's place takes about 5% of
       chroma from saturated colors with no look at all. Left as it is
       until a frame of the owner's clips under a look
-- [ ] Ricoh GR in camera match: the Image Control read from the
-      DNG's maker note; waits on the reporter's DNG and JPEG pairs
-      (issue 377)
 - [ ] Leica in camera match, the rest: other bodies than the M11
       (an M11-P, M11-D, SL3, or Q3 frame in two styles would say
       whether their notes read the same), and a film style's Contrast
