@@ -35,6 +35,8 @@ design note behind it.
 
 ### Develop
 
+- The AMaZE demosaic on the GPU gives the same pixels every time on AMD graphics under Mesa, where two runs could differ slightly
+  ([§896](https://github.com/jessolmstead/greycard/blob/master/docs/notes/896-the-gpu-amaze-the-same-twice.md)).
 - Dragging a slider records one history step, a moment after it is let go, however long it is held still on the way
   ([§888](https://github.com/jessolmstead/greycard/blob/master/docs/notes/888-one-drag-one-step.md)).
 - The user guide has a reference for the `.gcp` preset format: every section, part, field, default, and range

@@ -907,3 +907,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§893. The Library filter in sections and columns](notes/893-the-library-filter-in-sections-and-columns.md) (2026-12-13)
 - [§894. The Effects tab](notes/894-the-effects-tab.md) (2026-12-13)
 - [§895. A sidecar's position in the export](notes/895-a-sidecars-position-in-the-export.md) (2026-12-13)
+- [§896. The GPU AMaZE, the same twice](notes/896-the-gpu-amaze-the-same-twice.md) (2026-12-13)

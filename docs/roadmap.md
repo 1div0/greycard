@@ -652,11 +652,6 @@ What we mean to build, in no order within a theme.
 
 ### Speed and memory
 
-- [ ] The GPU AMaZE is not the same twice on a real card: on an RTX
-      5070 Ti two runs of one build match on 1035 of 1698 outputs,
-      the differences at x mod 128 in 32 to 63, within the tests'
-      tolerance; bit-exact on the software device. Look for a race
-      or an unset read at the tile columns
 - [ ] A slow GPU, integrated or a 2 GB card, runs the learned models at
       a minute or more a frame and stalls the desktop, at any tile
       (§431): time the first tiles and finish on the CPU below a floor
