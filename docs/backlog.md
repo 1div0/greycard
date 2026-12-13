@@ -679,9 +679,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Default folds: a set of sections folded by default; and the
       scopes folded away on a small screen, their space to the panel
       (the sections' order is dragged since §689). Asked by a tester
-      beyond it: a section hidden outright, named layouts of sections
-      for a kind of work, and the header's metadata and histogram
-      folded as a section is
+      beyond it: a section hidden outright, and named layouts of
+      sections for a kind of work
 - [ ] Sections switched off in Settings: a list of the Develop
       panel's sections, each shown or hidden, so the panel stays short
       as more are added (a tone equalizer, a color harmonizer). A
