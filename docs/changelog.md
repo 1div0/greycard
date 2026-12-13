@@ -35,6 +35,7 @@ design note behind it.
 
 ### Develop
 
+- **Auto level** can no longer stop answering for the rest of a session after one search goes wrong (issue 596).
 - A panorama merged in Lightroom opens framed to its stitched area, without the smeared filler at its edges, and gets no automatic lens profile (issue 589)
   ([§898](https://github.com/jessolmstead/greycard/blob/master/docs/notes/898-a-merged-dngs-mask-and-crop.md)).
 - The AMaZE demosaic on the GPU gives the same pixels every time on AMD graphics under Mesa, where two runs could differ slightly

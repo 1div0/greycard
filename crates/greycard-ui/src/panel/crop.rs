@@ -1,4 +1,6 @@
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::tr;
 use greycard_edit::geometry::{
@@ -584,13 +586,18 @@ fn straighten_picture(st: &State) -> Option<(Vec<[f32; 3]>, usize)> {
         return Some(picture);
     }
     let (_, across) = straighten_step(st.develop.shown_size);
-    match st.develop.renderer.as_ref()?.sample_grid(across) {
-        Ok(grid) => grid,
-        Err(e) => {
+    let grid = match st.develop.renderer.as_ref().map(|r| r.sample_grid(across)) {
+        Some(Ok(grid)) => grid,
+        Some(Err(e)) => {
             tracing::warn!("straighten: {e:#}");
-            None
+            return None;
         }
+        None => None,
+    };
+    if grid.is_none() {
+        tracing::info!("straighten: no picture to read");
     }
+    grid
 }
 
 /// A point of the texture (texels, continuous) on the picture as the
@@ -640,48 +647,94 @@ struct StraightenRead {
 }
 
 thread_local! {
-    /// A Straighten whose line is being found: a second press waits for it.
-    static STRAIGHTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A Straighten whose line is being found: a second press waits for
+    /// it. The window's thread's own, shared with the search's thread
+    /// by the [`Straightening`] that holds it.
+    static STRAIGHTENING: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
 }
+
+/// The search for a line under way: while one is held, a press of
+/// Auto level waits. Dropped, it lets go, wherever that is: the line
+/// set on the window's thread, a search that panicked, a frame gone
+/// before it landed, or a delivery the event loop refused. No path
+/// leaves Auto level dead.
+struct Straightening(Arc<AtomicBool>);
+
+impl Straightening {
+    /// The flag taken, or `None` when a search already holds it.
+    fn take() -> Option<Self> {
+        STRAIGHTENING.with(|flag| {
+            flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .ok()
+                .map(|_| Self(flag.clone()))
+        })
+    }
+}
+
+impl Drop for Straightening {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// The search for a line on what Straighten read: [`straighten_find`],
+/// or a test's.
+type StraightenSearch = fn(&StraightenRead) -> Option<greycard_core::horizon::Line>;
 
 /// Straighten's press: the develop read off the GPU here, its line
 /// found on a thread of its own (a few tens of milliseconds), and the
 /// level set back here, through the level's own path.
 fn straighten(state: &Rc<Shared>, app: &App) {
-    if STRAIGHTENING.get() {
+    let Some(busy) = Straightening::take() else {
+        tracing::info!("straighten: already looking");
         return;
-    }
+    };
     let Some(read) = straighten_read(&state.borrow()) else {
         return;
     };
     #[cfg(test)]
-    {
-        let line = straighten_find(&read);
-        straighten_apply(state, app, read, line);
-    }
+    straighten_job(busy, read, straighten_find)(state, app);
     #[cfg(not(test))]
     {
-        STRAIGHTENING.set(true);
         let app_weak = app.as_weak();
+        // A spawn that fails drops the job, and the flag with it.
         let spawned = std::thread::Builder::new()
             .name("straighten".into())
             .spawn(move || {
-                let line = straighten_find(&read);
-                let _ = slint::invoke_from_event_loop(move || {
-                    STRAIGHTENING.set(false);
+                let land = straighten_job(busy, read, straighten_find);
+                let delivered = slint::invoke_from_event_loop(move || {
                     let (Some(app), Some(state)) = (
                         app_weak.upgrade(),
                         crate::STATE.with(|s| s.borrow().clone()),
                     ) else {
                         return;
                     };
-                    straighten_apply(&state, &app, read, line);
+                    land(&state, &app);
                 });
+                // The closure refused is dropped, and the flag with it.
+                if let Err(e) = delivered {
+                    tracing::warn!("straighten: {e}");
+                }
             });
         if let Err(e) = spawned {
-            STRAIGHTENING.set(false);
             tracing::warn!("straighten: {e}");
         }
+    }
+}
+
+/// The search, on the thread it runs on, and what lands its line on
+/// the window's thread. The flag goes with the landing and lets go
+/// once the line is set, so no second press starts a search between
+/// the two; a search that panics drops it on the way out.
+fn straighten_job(
+    busy: Straightening,
+    read: StraightenRead,
+    find: StraightenSearch,
+) -> impl FnOnce(&Rc<Shared>, &App) + Send {
+    let line = find(&read);
+    move |state, app| {
+        straighten_apply(state, app, read, line);
+        drop(busy);
     }
 }
 
