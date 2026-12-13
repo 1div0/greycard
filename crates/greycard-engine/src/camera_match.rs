@@ -3248,6 +3248,15 @@ mod tests {
             Ok(None)
         );
         assert!(may_write(Some(&earlier), r6, true, 0, CH, false).is_err());
+        // Fit 3 measured a lifted frame without its lift; fit 4's
+        // table from fewer frames replaces it.
+        let fit3 = Existing::Fitted {
+            on: r6.into(),
+            frames: Some(40),
+            made_for: MadeFor::Curve(CH),
+            fit: 3,
+        };
+        assert_eq!(may_write(Some(&fit3), r6, false, 24, CH, false), Ok(None));
         // A table borrowed from another body is replaced by a fit and
         // by another borrow.
         let borrowed = Existing::Fitted {
@@ -4228,22 +4237,22 @@ mod tests {
         picture_of(&developed.finish(&at, &settings()).unwrap())
     }
 
-    /// The match's exposure match on a real finish. One pass reads the
-    /// camera's distance in stops off the develop's own exposure and
-    /// takes a stop on the slider to move the finish a stop; the
-    /// display curve does not: it moves the mid-tones by less (one
-    /// pass falls short) and the toe by more (one pass overshoots). So
-    /// one pass leaves the frame well off the camera's, and the
-    /// iteration lands it within [`CONVERGED`] of the exposure the
-    /// camera's JPEG was made at, under both curves, the pairs the fit
-    /// takes being the converged finish's.
     /// A lifted frame (such as Fujifilm D-Range Priority Strong or DR400,
     /// +2 stops) finishes in [`lay`] and [`pairs_at`] with its `Edit::lift`
     /// set, so the exposure match converges near 0 stops and highlights
-    /// land on the lifted display white rather than clipping early.
+    /// land on the lifted display white rather than clipping early. A
+    /// frame without a lift finishes under [`fit_edit`] as before.
     #[test]
     fn a_lifted_frame_measures_with_its_capture_lift() {
         for curve in DisplayCurve::ALL {
+            assert_eq!(fit_edit_for(&patches(0.01, 0.45), curve), fit_edit(curve));
+            assert_eq!(
+                fit_edit_for(&patches(0.01, 0.45).with_lift(Some(2.0)), curve),
+                Edit {
+                    lift: Some(2.0),
+                    ..fit_edit(curve)
+                }
+            );
             let mut developed = patches(0.01, 0.45).with_lift(Some(2.0));
             let lifted_edit = Edit {
                 lift: Some(2.0),
@@ -4274,6 +4283,15 @@ mod tests {
         }
     }
 
+    /// The match's exposure match on a real finish. One pass reads the
+    /// camera's distance in stops off the develop's own exposure and
+    /// takes a stop on the slider to move the finish a stop; the
+    /// display curve does not: it moves the mid-tones by less (one
+    /// pass falls short) and the toe by more (one pass overshoots). So
+    /// one pass leaves the frame well off the camera's, and the
+    /// iteration lands it within [`CONVERGED`] of the exposure the
+    /// camera's JPEG was made at, under both curves, the pairs the fit
+    /// takes being the converged finish's.
     #[test]
     fn the_exposure_match_converges_where_one_pass_does_not() {
         let target = 1.2f32;
