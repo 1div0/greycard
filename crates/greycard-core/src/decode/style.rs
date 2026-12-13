@@ -279,6 +279,13 @@ pub struct CameraStyle {
     pub adaptive: Vec<Adaptive>,
     /// The camera's own vignetting correction, where the file says.
     pub peripheral_correction: Option<bool>,
+    /// Deterministic non-neutral settings on top of a fixed style when
+    /// dynamic range is at 100% (Fujifilm's Color, Color Chrome Effect,
+    /// Color Chrome FX Blue, Highlight Tone, and Shadow Tone): formatted
+    /// in canonical order for naming a recipe group, `None` for neutral
+    /// frames, frames with DR > 100% or D-Range Priority, unknown tag
+    /// values, and other makers.
+    pub recipe: Option<String>,
 }
 
 impl CameraStyle {
@@ -290,6 +297,7 @@ impl CameraStyle {
             base: None,
             adaptive: Vec::new(),
             peripheral_correction: None,
+            recipe: None,
         }
     }
 
@@ -2257,6 +2265,77 @@ pub(super) fn jpeg_exif(jpeg: &[u8]) -> Option<&[u8]> {
     None
 }
 
+/// Fujifilm `Color` (`0x1003`) saturation label on a color simulation
+/// (after exiv2's table); `None` for `0` (normal) or an unrecognized code.
+fn fujifilm_color_label(code: i64) -> Option<&'static str> {
+    Some(match code {
+        0x0080 => "+1",
+        0x0100 => "+2",
+        0x00c0 => "+3",
+        0x00e0 => "+4",
+        0x0180 => "-1",
+        0x0400 => "-2",
+        0x04c0 => "-3",
+        0x04e0 => "-4",
+        _ => return None,
+    })
+}
+
+/// Fujifilm `ColorChromeEffect` (`0x1048`) / `ColorChromeFXBlue` (`0x104e`)
+/// level label; `None` for `0` (Off) or an unrecognized code.
+fn fujifilm_chrome_label(code: i64) -> Option<&'static str> {
+    Some(match code {
+        32 => "Weak",
+        64 => "Strong",
+        _ => return None,
+    })
+}
+
+/// Fujifilm signed `HighlightTone` (`0x1041`) / `ShadowTone` (`0x1040`)
+/// label (steps of 8 = 0.5, negated: `-16` is `+1`, `8` is `-0.5`);
+/// `None` for `0` or an out-of-range / non-half-step value.
+fn fujifilm_tone_label(raw: i64) -> Option<String> {
+    if raw == 0 || raw % 8 != 0 || raw.abs() > 64 {
+        return None;
+    }
+    let halves = -raw / 8;
+    if halves % 2 == 0 {
+        Some(format!("{:+}", halves / 2))
+    } else {
+        let sign = if halves > 0 { '+' } else { '-' };
+        Some(format!("{sign}{}.5", halves.abs() / 2))
+    }
+}
+
+/// Canonical Fujifilm recipe suffix for a DR100 frame with deterministic
+/// non-neutral tweaks; `None` when neutral or any nonzero value is unknown.
+fn fujifilm_recipe(
+    is_color_sim: bool,
+    color: Option<i64>,
+    chrome: Option<i64>,
+    chrome_blue: Option<i64>,
+    highlight: Option<i64>,
+    shadow: Option<i64>,
+) -> Option<String> {
+    let mut parts = Vec::new();
+    if is_color_sim && let Some(code) = color.filter(|&v| v != 0) {
+        parts.push(format!("Color {}", fujifilm_color_label(code)?));
+    }
+    if let Some(code) = chrome.filter(|&v| v != 0) {
+        parts.push(format!("Chrome {}", fujifilm_chrome_label(code)?));
+    }
+    if let Some(code) = chrome_blue.filter(|&v| v != 0) {
+        parts.push(format!("Chrome Blue {}", fujifilm_chrome_label(code)?));
+    }
+    if let Some(raw) = highlight.filter(|&v| v != 0) {
+        parts.push(format!("Highlight {}", fujifilm_tone_label(raw)?));
+    }
+    if let Some(raw) = shadow.filter(|&v| v != 0) {
+        parts.push(format!("Shadow {}", fujifilm_tone_label(raw)?));
+    }
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
 /// The settings in a Fujifilm maker note, `FUJIFILM` header and all.
 fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
     let mut style = CameraStyle::bare(Maker::Fujifilm);
@@ -2288,6 +2367,7 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
     // falls back to the Dynamic Range tags, as before.
     const DR: &str = "Dynamic Range";
     const DRP: &str = "D-Range Priority";
+    let mut dr_is_100 = false;
     if let Some((level, _)) = fujifilm_dr_priority(get) {
         if style.style_fixed
             && let Some(name) = style.style.take()
@@ -2306,7 +2386,7 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
         let setting = get(FUJI_DYNAMIC_RANGE_SETTING);
         let development = get(FUJI_DEVELOPMENT_DYNAMIC_RANGE);
         let auto = get(FUJI_AUTO_DYNAMIC_RANGE);
-        style.adaptive.push(match (setting, development, auto) {
+        let dr = match (setting, development, auto) {
             (Some(0), _, Some(100)) => Adaptive::known(DR, false),
             (Some(0), _, _) => Adaptive::known(DR, true),
             (Some(1) | None, Some(100), _) => Adaptive::known(DR, false),
@@ -2314,18 +2394,15 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
             (Some(256), _, _) => Adaptive::known(DR, false),
             (Some(512 | 513), _, _) => Adaptive::known(DR, true),
             _ => Adaptive::unknown(DR),
-        });
-
-        // D-Range Priority: 0 Auto, 1 Fixed (Weak or Strong), both a tone
-        // compression on top of the simulation. The GFX 100S II, which has
-        // the setting, leaves the tag out with it off, and older bodies
-        // never write it, so absence is taken as off. We come here with
-        // it on only for a level we do not know.
-        style.adaptive.push(match get(FUJI_D_RANGE_PRIORITY) {
+        };
+        let drp = match get(FUJI_D_RANGE_PRIORITY) {
             None => Adaptive::known(DRP, false),
             Some(0 | 1) => Adaptive::known(DRP, true),
             Some(_) => Adaptive::unknown(DRP),
-        });
+        };
+        dr_is_100 = !dr.on && !drp.on;
+        style.adaptive.push(dr);
+        style.adaptive.push(drp);
     }
 
     // Signed, in steps of 16 (or 8 on half-step bodies); nonzero is a
@@ -2335,10 +2412,12 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
             .and_then(|e| i32_at(&e.value, 0))
             .filter(|&v| v != 0)
     };
-    if tone(FUJI_HIGHLIGHT_TONE).is_some() {
+    let hl = tone(FUJI_HIGHLIGHT_TONE);
+    let sh = tone(FUJI_SHADOW_TONE);
+    if hl.is_some() {
         style.adaptive.push(Adaptive::known("Highlight Tone", true));
     }
-    if tone(FUJI_SHADOW_TONE).is_some() {
+    if sh.is_some() {
         style.adaptive.push(Adaptive::known("Shadow Tone", true));
     }
 
@@ -2347,18 +2426,25 @@ fn fujifilm_from_note(note: &[u8]) -> Result<CameraStyle> {
     // is present. Color Chrome Effect (0x1048) and Color Chrome FX Blue
     // (0x104e) are 0 Off, 32 Weak, 64 Strong (absent on older bodies);
     // any nonzero value alters the simulation's colors.
-    if is_color_sim && get(FUJI_COLOR).is_some_and(|v| v != 0) {
+    let color = get(FUJI_COLOR);
+    let chrome = get(FUJI_COLOR_CHROME_EFFECT);
+    let chrome_blue = get(FUJI_COLOR_CHROME_FX_BLUE);
+    if is_color_sim && color.is_some_and(|v| v != 0) {
         style.adaptive.push(Adaptive::known("Color", true));
     }
-    if get(FUJI_COLOR_CHROME_EFFECT).is_some_and(|v| v != 0) {
+    if chrome.is_some_and(|v| v != 0) {
         style
             .adaptive
             .push(Adaptive::known("Color Chrome Effect", true));
     }
-    if get(FUJI_COLOR_CHROME_FX_BLUE).is_some_and(|v| v != 0) {
+    if chrome_blue.is_some_and(|v| v != 0) {
         style
             .adaptive
             .push(Adaptive::known("Color Chrome FX Blue", true));
+    }
+
+    if dr_is_100 && style.group_key().is_some() {
+        style.recipe = fujifilm_recipe(is_color_sim, color, chrome, chrome_blue, hl, sh);
     }
 
     Ok(style)
@@ -4273,6 +4359,101 @@ pub(crate) mod tests {
             drp.group_key().as_deref(),
             Some("Fujifilm Astia D-Range Priority Weak")
         );
+        assert_eq!(drp.recipe, None);
+    }
+
+    #[test]
+    fn fujifilm_recipe_formats_known_dr100_tweaks() {
+        // Neutral DR100 has no recipe.
+        let neutral = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0),
+            slong(FUJI_COLOR_CHROME_EFFECT, 0),
+            slong(FUJI_COLOR_CHROME_FX_BLUE, 0),
+            slong(FUJI_HIGHLIGHT_TONE, 0),
+            slong(FUJI_SHADOW_TONE, 0),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 0),
+            short(FUJI_AUTO_DYNAMIC_RANGE, 100),
+        ]);
+        assert!(neutral.is_fixed());
+        assert_eq!(neutral.recipe, None);
+
+        // Full X-H2 everyday recipe at DR100.
+        let xh2 = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0x100),
+            slong(FUJI_COLOR_CHROME_EFFECT, 32),
+            slong(FUJI_COLOR_CHROME_FX_BLUE, 32),
+            slong(FUJI_HIGHLIGHT_TONE, 8),
+            slong(FUJI_SHADOW_TONE, 8),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 0),
+            short(FUJI_AUTO_DYNAMIC_RANGE, 100),
+        ]);
+        assert!(!xh2.is_fixed());
+        assert_eq!(
+            xh2.recipe.as_deref(),
+            Some("Color +2, Chrome Weak, Chrome Blue Weak, Highlight -0.5, Shadow -0.5")
+        );
+
+        // X-Pro2 recipe (no Color Chrome tags) at Manual DR100.
+        let xpro2 = fuji(&[
+            short(FUJI_FILM_MODE, 0x200),
+            short(FUJI_COLOR, 0x100),
+            slong(FUJI_HIGHLIGHT_TONE, 16),
+            slong(FUJI_SHADOW_TONE, -16),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 1),
+            short(FUJI_DEVELOPMENT_DYNAMIC_RANGE, 100),
+        ]);
+        assert_eq!(
+            xpro2.recipe.as_deref(),
+            Some("Color +2, Highlight -1, Shadow +1")
+        );
+
+        // Negative Color codes match exiv2/ExifTool (-2 = 0x400, -3 = 0x4c0,
+        // -4 = 0x4e0), while older bodies' plain Low (0x200) gets no recipe.
+        for (code, expected) in [
+            (0x0180, Some("Color -1")),
+            (0x0400, Some("Color -2")),
+            (0x04c0, Some("Color -3")),
+            (0x04e0, Some("Color -4")),
+            (0x0200, None),
+        ] {
+            let s = fuji(&[
+                short(FUJI_FILM_MODE, 0x120),
+                short(FUJI_COLOR, code),
+                short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+            ]);
+            assert!(!s.is_fixed(), "color={code:#x}");
+            assert_eq!(s.recipe.as_deref(), expected, "color={code:#x}");
+        }
+
+        // Monochrome with Highlight/Shadow tweaks ignores Color (it names Acros).
+        let mono = fuji(&[
+            short(FUJI_COLOR, 0x501),
+            slong(FUJI_HIGHLIGHT_TONE, -16),
+            slong(FUJI_SHADOW_TONE, 16),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+        ]);
+        assert_eq!(mono.recipe.as_deref(), Some("Highlight +1, Shadow -1"));
+
+        // DR > 100% never gets a recipe.
+        let dr200 = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0x100),
+            slong(FUJI_HIGHLIGHT_TONE, 8),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 1),
+            short(FUJI_DEVELOPMENT_DYNAMIC_RANGE, 200),
+        ]);
+        assert_eq!(dr200.recipe, None);
+
+        // Unknown nonzero code fails safe to None.
+        let unknown = fuji(&[
+            short(FUJI_FILM_MODE, 0x120),
+            short(FUJI_COLOR, 0x999),
+            short(FUJI_DYNAMIC_RANGE_SETTING, 256),
+        ]);
+        assert!(!unknown.is_fixed());
+        assert_eq!(unknown.recipe, None);
     }
 
     #[test]

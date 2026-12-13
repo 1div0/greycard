@@ -3167,8 +3167,8 @@ fn write_looked(
                         "INSERT INTO files (path, folder, folder_text, name, size, mtime, hash, \
                          make, model, camera, lens, iso, focal, aperture, shutter, taken, \
                          maker, style, style_fixed, peripheral, style_read, mosaic, \
-                         camera_frame, lift, own_render, exif_unread) \
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+                         camera_frame, lift, own_render, exif_unread, style_recipe) \
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
                     )?
                     .execute(params![
                         key,
@@ -3196,6 +3196,7 @@ fn write_looked(
                         lift_column(exif.start),
                         exif.start.own_render,
                         unread.then_some(1),
+                        exif.style.recipe,
                     ])?;
                     let id = tx.last_insert_rowid();
                     write_meta(tx, id, seen)?;
@@ -3283,8 +3284,8 @@ fn update_file(
         "UPDATE files SET size = ?, mtime = ?, hash = ?, make = ?, model = ?, \
          camera = ?, lens = ?, iso = ?, focal = ?, aperture = ?, shutter = ?, \
          taken = ?, maker = ?, style = ?, style_fixed = ?, peripheral = ?, style_read = 1, \
-         style_failed = NULL, camera_frame = ?, mosaic = ?, lift = ?, own_render = ?, focus = NULL, \
-         missing_since = NULL, \
+         style_failed = NULL, camera_frame = ?, style_recipe = ?, mosaic = ?, lift = ?, \
+         own_render = ?, focus = NULL, missing_since = NULL, \
          whole_hash = NULL, exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
@@ -3305,6 +3306,7 @@ fn update_file(
         exif.style.fixed,
         exif.style.peripheral,
         exif.style.camera_frame_text(),
+        exif.style.recipe,
         FileMosaic::text(exif.mosaic),
         lift_column(exif.start),
         exif.start.own_render,
@@ -3339,8 +3341,8 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
     tx.prepare_cached(
         "UPDATE files SET make = ?, model = ?, camera = ?, lens = ?, iso = ?, focal = ?, \
          aperture = ?, shutter = ?, taken = ?, maker = ?, style = ?, style_fixed = ?, \
-         peripheral = ?, style_read = 1, style_failed = NULL, camera_frame = ?, mosaic = ?, \
-         lift = ?, own_render = ?, exif_unread = NULL WHERE id = ?",
+         peripheral = ?, style_read = 1, style_failed = NULL, camera_frame = ?, \
+         style_recipe = ?, mosaic = ?, lift = ?, own_render = ?, exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
         exif.make,
@@ -3357,6 +3359,7 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
         exif.style.fixed,
         exif.style.peripheral,
         exif.style.camera_frame_text(),
+        exif.style.recipe,
         FileMosaic::text(exif.mosaic),
         lift_column(exif.start),
         exif.start.own_render,
@@ -3378,7 +3381,7 @@ fn write_style(tx: &Transaction<'_>, id: i64, style: &StyleTags) -> Result<bool>
     let reframed = camera_frame_now(tx, id)? != style.camera_frame_text();
     tx.prepare_cached(
         "UPDATE files SET maker = ?, style = ?, style_fixed = ?, peripheral = ?, \
-         camera_frame = ?, style_read = 1, style_failed = NULL WHERE id = ?",
+         camera_frame = ?, style_recipe = ?, style_read = 1, style_failed = NULL WHERE id = ?",
     )?
     .execute(params![
         style.maker,
@@ -3386,6 +3389,7 @@ fn write_style(tx: &Transaction<'_>, id: i64, style: &StyleTags) -> Result<bool>
         style.fixed,
         style.peripheral,
         style.camera_frame_text(),
+        style.recipe,
         id
     ])?;
     Ok(reframed)
@@ -8087,6 +8091,7 @@ pub(crate) mod tests {
                      ALTER TABLE files DROP COLUMN camera_stars; ALTER TABLE files DROP COLUMN lift; \
                      ALTER TABLE files DROP COLUMN own_render; \
                      ALTER TABLE files DROP COLUMN camera_words; \
+                     ALTER TABLE files DROP COLUMN style_recipe; \
                      PRAGMA user_version = 21;",
                 )
                 .unwrap();
@@ -8385,9 +8390,66 @@ pub(crate) mod tests {
             rows,
             [
                 ("a.RAF".to_string(), Some(2.0), 0),
-                ("b.raf".to_string(), Some(2.0), 1),
+                // Step 29 leaves `b.raf` read (unfixed), and step 32 then
+                // marks unfixed RAFs unread for `style_recipe`.
+                ("b.raf".to_string(), Some(2.0), 0),
                 // The step from 31 reads every DNG row again.
                 ("c.DNG".to_string(), Some(2.0), 0),
+            ]
+        );
+        drop(lib);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A schema 32 library gains `style_recipe` and marks unfixed RAF rows
+    /// unread so the next pass reads their recipe; fixed RAFs, non-RAFs,
+    /// and lift stay untouched.
+    #[test]
+    fn a_schema_32_librarys_unfixed_raf_rows_learn_their_recipe() {
+        let dir = scratch("migrate-32");
+        let db = dir.join("library.sqlite");
+        let shoot_dir = dir.join("shoot");
+        std::fs::create_dir_all(&shoot_dir).unwrap();
+        let (r5, r6, a7) = shoot(&shoot_dir);
+        {
+            let mut lib = Library::open(&db).unwrap();
+            lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+            for (path, name, fixed) in [(&r5, "a.RAF", 1), (&r6, "b.raf", 0), (&a7, "c.DNG", 0)] {
+                lib.conn
+                    .execute(
+                        "UPDATE files SET name = ?, lift = 2.0, style_fixed = ?, style_read = 1 \
+                         WHERE path = ?",
+                        params![name, fixed, path_bytes(path)],
+                    )
+                    .unwrap();
+            }
+            lib.conn
+                .execute_batch(
+                    "ALTER TABLE files DROP COLUMN style_recipe; \
+                     PRAGMA user_version = 32;",
+                )
+                .unwrap();
+        }
+        let lib = Library::open(&db).unwrap();
+        let version: i32 = lib
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, crate::SCHEMA_VERSION);
+        let rows: Vec<(String, Option<f64>, i64, Option<String>)> = lib
+            .conn
+            .prepare("SELECT name, lift, style_read, style_recipe FROM files ORDER BY name")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("a.RAF".to_string(), Some(2.0), 1, None),
+                ("b.raf".to_string(), Some(2.0), 0, None),
+                ("c.DNG".to_string(), Some(2.0), 1, None),
             ]
         );
         drop(lib);
