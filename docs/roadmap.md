@@ -923,6 +923,9 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
 
 ### Color, tone, and camera matching
 
+- [ ] A name of the user's own for a camera recipe's group, such as
+      "Reggie's Portra", that its look carries and a refit keeps;
+      waits on the Fujifilm recipe groups of pull request 580
 - [ ] System and File display profiles differ with the same profile
       picked (issue 53): waits on the reporter's profile; a table-based
       monitor profile is the lead
