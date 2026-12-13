@@ -351,6 +351,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] An `Indexer` dropped without `stop()` leaves its two threads
+      waiting on each other with the library open. No product path
+      does it; a `Drop` that stops would make it impossible
 - [ ] Keywords, title, and caption read from a JPEG's or TIFF's older
       IPTC block and from an XMP packet split across segments, where
       only the one packet is read (§868); and IPTC keywords written on

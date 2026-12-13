@@ -3635,9 +3635,13 @@ fn a_dropped_folder_pass_leaves_the_jobs_list() {
     drop_folder_pass(&mut st);
     assert_eq!(app.get_jobs().row_count(), 0, "no row left turning");
     assert!(!app.get_jobs_any());
-    st.views.index = None;
+    // Stopped, not dropped: the focus scorer holds a way to the
+    // indexer's thread, so a dropped indexer's thread waits on for
+    // asks with the library open.
+    let indexer = st.views.index.take().expect("the indexer");
     drop(st);
-    crate::testing::remove_dir_retry(&dir);
+    indexer.stop(Duration::from_secs(20));
+    crate::testing::remove_scratch(state, &dir);
 }
 
 /// The timer's tick goes behind the launch pass, and is skipped for
