@@ -1,4 +1,4 @@
-# Camera Match applies a frame's capture lift
+# §890. Camera Match applies a frame's capture lift
 
 When a Fujifilm frame carries a capture lift (`Shot::exposure_lift`:
 +1 stop for DR200 / D-Range Priority Weak, +2 stops for DR400 / D-Range

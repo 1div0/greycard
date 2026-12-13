@@ -901,3 +901,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§887. The GPU offered again after a loss](notes/887-the-gpu-offered-again-after-a-loss.md) (2026-12-13)
 - [§888. One drag, one step](notes/888-one-drag-one-step.md) (2026-12-13)
 - [§889. sccache's server kept through a long compile](notes/889-sccaches-server-kept-through-a-long-compile.md) (2026-12-13)
+- [§890. Camera Match applies a frame's capture lift](notes/890-camera-match-applies-a-frames-capture-lift.md) (2026-12-13)
