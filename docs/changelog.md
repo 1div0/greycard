@@ -31,6 +31,8 @@ design note behind it.
 
 ### Develop
 
+- The user guide has a reference for the `.gcp` preset format: every section, part, field, default, and range
+  ([§885](https://github.com/jessolmstead/greycard/blob/master/docs/notes/885-the-preset-file-format.md)).
 - A new LENS BLUR section blurs by depth around a chosen focus, with Pick focus and Show focus, on the GPU where there is one
   ([§875](https://github.com/jessolmstead/greycard/blob/master/docs/notes/875-lens-blur-in-the-develop.md),
   [§877](https://github.com/jessolmstead/greycard/blob/master/docs/notes/877-lens-blur-on-the-gpu.md)).

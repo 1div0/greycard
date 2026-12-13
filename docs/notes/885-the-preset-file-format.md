@@ -1,4 +1,4 @@
-# The preset file format
+# §885. The preset file format
 
 A `.gcp` is JSON, but knowing that alone is not enough to recover its
 settings. Its section and part selections determine what applies, and

@@ -1589,9 +1589,16 @@ fn every_field_is_schema_10_s_or_has_a_feature_level() {
     }
 }
 
+/// A guide's text with its line endings as `\n`: git checks the
+/// markdown out with CRLF on Windows, and the tests below split on `\n`.
+fn guide_text(included: &str) -> String {
+    included.replace("\r\n", "\n")
+}
+
 #[test]
 fn preset_reference_names_every_edit_field_it_can_carry() {
-    let doc = include_str!("../../../../docs/guide/preset-format.md");
+    let doc = guide_text(include_str!("../../../../docs/guide/preset-format.md"));
+    let doc = doc.as_str();
     let frame_only = [
         "geometry",
         "retouch",
@@ -1684,6 +1691,10 @@ fn preset_variant_in_guide(ty: &str, name: &str) -> Option<(&'static str, &'stat
                 ("Markesteijn1", "`markesteijn-1`"),
                 ("Markesteijn3", "`markesteijn-3`"),
             ],
+        ),
+        "lens_blur::Shape" => (
+            "### Lens, camera, look, and finish",
+            &[("Round", "`round`")],
         ),
         "grain::Kind" => (
             "### Lens, camera, look, and finish",
@@ -1811,21 +1822,65 @@ fn preset_variant_in_guide(ty: &str, name: &str) -> Option<(&'static str, &'stat
         .map(|(_, token)| (heading, *token))
 }
 
+/// The reference names the current process and edit schema, so neither
+/// number goes stale as they are raised.
+#[test]
+fn preset_reference_names_the_current_process_and_schema() {
+    let doc = guide_text(include_str!("../../../../docs/guide/preset-format.md"));
+    let words = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    let process = format!("the current process, `{}`", crate::PROCESS);
+    assert!(
+        words.contains(&process),
+        "docs/guide/preset-format.md should say {process}"
+    );
+    let schemas: Vec<_> = words.split("currently `").skip(1).collect();
+    assert!(!schemas.is_empty(), "the reference names no schema version");
+    for rest in schemas {
+        assert!(
+            rest.starts_with(&format!("{}`", crate::VERSION)),
+            "docs/guide/preset-format.md names a schema other than {}: currently `{}",
+            crate::VERSION,
+            rest.split('`').next().unwrap()
+        );
+    }
+}
+
+/// The ```json blocks of a guide, whatever its line endings.
+fn guide_json_examples(guide: &str) -> Vec<String> {
+    guide_text(guide)
+        .split("```json\n")
+        .skip(1)
+        .map(|block| block.split("```").next().unwrap().to_string())
+        .collect()
+}
+
+const PRESET_GUIDES: [&str; 2] = [
+    include_str!("../../../../docs/guide/presets-and-history.md"),
+    include_str!("../../../../docs/guide/preset-format.md"),
+];
+
 #[test]
 fn preset_guide_json_examples_read() {
-    let guides = [
-        include_str!("../../../../docs/guide/presets-and-history.md"),
-        include_str!("../../../../docs/guide/preset-format.md"),
-    ];
     let mut examples = 0;
-    for guide in guides {
-        for block in guide.split("```json\n").skip(1) {
-            let json = block.split("```").next().unwrap();
-            check_preset_guide_example(json);
+    for guide in PRESET_GUIDES {
+        for json in guide_json_examples(guide) {
+            check_preset_guide_example(&json);
             examples += 1;
         }
     }
     assert!(examples > 0, "no preset guide examples found");
+}
+
+/// A guide checked out with CRLF line endings gives the same examples.
+#[test]
+fn preset_guide_json_examples_are_found_with_crlf() {
+    for guide in PRESET_GUIDES {
+        let lf = guide_text(guide);
+        let crlf = lf.replace('\n', "\r\n");
+        let examples = guide_json_examples(&lf);
+        assert!(!examples.is_empty(), "no preset guide examples found");
+        assert_eq!(guide_json_examples(&crlf), examples);
+    }
 }
 
 fn check_preset_guide_example(json: &str) {

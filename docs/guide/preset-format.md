@@ -1,7 +1,7 @@
 # The preset format
 
 A `.gcp` is a UTF-8 JSON object, one preset per file. This reference
-describes the format written by version 0.14.0 of greycard. The numbers
+describes the format written by version 0.15.0 of greycard. The numbers
 are greycard's settings, not a promise that another editor's similarly
 named control has the same effect. Converting a preset requires knowing
 both editors' processing; some settings or masks may have no equivalent.
@@ -58,6 +58,8 @@ key.
 | `lens` | `lens` |
 | `vignette` | `vignette` |
 | `grain` | `grain` |
+| `effects` | `effects` |
+| `lens-blur` | `lens_blur` |
 | `demosaic` | `demosaic` and `highlight_fill` |
 | `camera` | `camera` |
 | `adjustments` (Masks) | `adjustments` |
@@ -84,6 +86,7 @@ The `parts` names are:
 - `vignette.amount`, `vignette.midpoint`, `vignette.feather`,
   `vignette.roundness`
 - `grain.amount`, `grain.size`, `grain.roughness`, `grain.kind`
+- `effects.bloom`, `effects.halation`, `effects.diffusion`
 
 A mixer part carries the hue, saturation, and luminance of one band.
 Some other parts carry more than one field too: for example,
@@ -105,8 +108,10 @@ selects `edit.light.exposure`. The color-curve parts `red-green` and
 | `lens.scale` | `auto_scale`, `scale` |
 | `lens.defringe` | `defringe` and the radius, threshold, and purple and green window fields |
 
-`vignette.amount` carries `place` as well as `amount`. The other
-individual parts select the corresponding field in their section.
+`vignette.amount` carries `place` as well as `amount`. Each Effects
+part carries every setting of one effect: `effects.bloom` selects
+`edit.effects.bloom`, and so on. The other individual parts select the
+corresponding field in their section.
 
 ## Edit settings
 
@@ -164,22 +169,28 @@ editor are usually fractions in the file: `0.5` is 50%.
 | `vignette.place` | `scene` | `scene`, `display` |
 | `grain.amount`, `size`, `roughness` | `0`, `0.5`, `0.5` | 0 to 2; 0.1 to 2; 0 to 1 |
 | `grain.kind` | `cubic` | `cubic`, `tabular` |
+| `effects.bloom.amount`, `radius`, `threshold` | `0`, `0.008`, `0` | 0 to 1; 0.001 to 0.02 of the long edge; -4 to 2 stops |
+| `effects.halation.amount`, `radius`, `threshold`, `hue` | `0`, `0.005`, `0`, `39` | 0 to 1; 0.001 to 0.02 of the long edge; -4 to 2 stops; 0 to 360 degrees |
+| `effects.diffusion.amount`, `radius` | `0`, `0.015` | 0 to 0.5; 0.005 to 0.08 of the long edge |
+| `lens_blur.amount`, `range`, `boost` | `0.5`, `0.1`, `0.25` | 0 to 1 each |
+| `lens_blur.focus` | `null` (Auto) | 0.01 to 1 |
+| `lens_blur.shape` | `round` | `round` |
 | `demosaic`, `highlight_fill` | `amaze-vng4`, `null` | Demosaic choices are listed below; fill names a model version |
 | `camera.profile` | `embedded` | `embedded` or a DCP name |
 
 `enabled` defaults to `true` for Light, Color, Curves, Mixer, Grading,
-Tint, Noise, Detail, both sharpening sections, Lens, Vignette, and
-Grain. Black and white's `enabled` defaults to `false`. Lens's
-`profile`, `distortion`, `chromatic_aberration`, and `vignetting`
-default to `true`; `defringe` defaults to `false`. The camera's
-`look_table` and `tone_curve` default to `false`. The preset's own
+Tint, Noise, Detail, both sharpening sections, Lens, Vignette, Grain,
+and Effects. Black and white's and Lens blur's `enabled` default to
+`false`. Lens's `profile`, `distortion`, `chromatic_aberration`, and
+`vignetting` default to `true`; `defringe` defaults to `false`. The
+camera's `look_table` and `tone_curve` default to `false`. The preset's own
 `sections` and `parts` default to empty arrays, `masks` to `replace`,
 and `name` to an empty string.
 
 The edit also has `version` (the edit schema, currently `10`) and
 `process` (the rendering version). If `process` is omitted from an
 edit object, the reader uses `1`; a newly created edit uses the current
-process, `7`. These are metadata, not selectable preset controls.
+process, `8`. These are metadata, not selectable preset controls.
 Before 1.0, `process` only records which rendering the preset was made
 with; this build renders it using its own current rendering.
 
@@ -221,6 +232,8 @@ with; this build renders it using its own current rendering.
 | `look` | `lut` is `none` or a look-table name, and `strength` runs from `0` to `1`. |
 | `vignette` | `enabled`, `amount` in stops, `midpoint`, `feather`, `roundness`, and `place` (`scene` or `display`). An unknown place acts as `scene` and is dropped on write. |
 | `grain` | `enabled`, `amount` from `0` to `2`, `size` in thousandths of the frame width, `roughness` from `0` to `1`, and `kind` (`cubic` or `tabular`). |
+| `effects` | `enabled`, `bloom`, `halation`, and `diffusion`: light spread in the scene before the tone curve, doing nothing while every `amount` is `0`. Bloom's and Halation's `amount` is the share of the light over the threshold spread (for Halation, the strength of its second exposure); `radius` is a standard deviation as a fraction of the frame's long edge; `threshold` is in stops over a diffuse white. Halation's `hue` is the Oklab hue in degrees it returns in. Diffusion's `amount` is the share of all the light spread, and its `radius` is as above. Values past the editor's ranges are clamped when used. |
+| `lens_blur` | `enabled`, `amount`, `focus`, `range`, `boost`, and `shape`: a shallow depth of field from the frame's depth. `amount` is the deepest blur behind the focus, as a share of the largest; `focus` is the disparity in focus, from near `1` toward infinity at `0`, or `null` for Auto, found on the frame when it is developed; `range` is the relative defocus still in focus; `boost` is how far a lone light is raised before the blur. `shape` is `round`, the only shape so far. A preset does not carry `focus`: applying one sets the frame's focus to Auto. |
 | `demosaic` | `amaze-vng4`, `rcd-vng4`, `amaze`, `rcd`, `vng4`, `bilinear`, `markesteijn-1`, or `markesteijn-3`. The frame's mosaic determines which methods can run. |
 | `highlight_fill` | A learned highlight-fill version name, or `null` when off. |
 
@@ -519,7 +532,11 @@ denoising, and frame metadata are not preset controls.
 | `curves` | `blue`, `blue_yellow`, `enabled`, `green`, `parametric`, `red`, `red_green`, `rgb` |
 | `curves.parametric` | `darks`, `highlights`, `lights`, `shadows`, `splits` |
 | `detail` | `clarity`, `dehaze`, `enabled`, `output_sharpen`, `output_sharpen_radius`, `output_sharpen_threshold`, `sharpen`, `structure`, `texture` |
-| `edit` | `adjustments`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `grading`, `grain`, `highlight_fill`, `lens`, `light`, `look`, `mixer`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
+| `edit` | `adjustments`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `effects`, `grading`, `grain`, `highlight_fill`, `lens`, `lens_blur`, `light`, `look`, `mixer`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
+| `effects` | `bloom`, `diffusion`, `enabled`, `halation` |
+| `effects.bloom` | `amount`, `radius`, `threshold` |
+| `effects.diffusion` | `amount`, `radius` |
+| `effects.halation` | `amount`, `hue`, `radius`, `threshold` |
 | `grading` | `balance`, `enabled`, `highlights`, `midtones`, `shadows` |
 | `grading.highlights` | `hue`, `saturation` |
 | `grading.midtones` | `hue`, `saturation` |
@@ -527,6 +544,7 @@ denoising, and frame metadata are not preset controls.
 | `grain` | `amount`, `enabled`, `kind`, `roughness`, `size` |
 | `lens` | `auto_scale`, `ca_blue`, `ca_red`, `chosen`, `chromatic_aberration`, `defringe`, `defringe_green_amount`, `defringe_green_center`, `defringe_green_width`, `defringe_purple_amount`, `defringe_purple_center`, `defringe_purple_width`, `defringe_radius`, `defringe_threshold`, `distortion`, `enabled`, `manual`, `profile`, `scale`, `vignetting` |
 | `lens.chosen` | `database`, `lcp` |
+| `lens_blur` | `amount`, `boost`, `enabled`, `focus`, `range`, `shape` |
 | `light` | `enabled`, `exposure`, `tone` |
 | `light.tone` | `blacks`, `contrast`, `highlights`, `midtones`, `shadows`, `whites` |
 | `look` | `lut`, `strength` |
