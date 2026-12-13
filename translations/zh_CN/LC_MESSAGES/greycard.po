@@ -1609,21 +1609,19 @@ msgstr "立方"
 msgid "Tabular"
 msgstr "片状"
 
+#. Effects tab: a lens's glow around the brightest light
 #: crates/greycard-slint/ui/panel/edit.slint
-msgid "EFFECTS"
+msgid "BLOOM"
 msgstr ""
 
+#. Effects tab: a film's red glow around bright light
 #: crates/greycard-slint/ui/panel/edit.slint
-msgid "Bloom"
+msgid "HALATION"
 msgstr ""
 
+#. Effects tab: a mist filter's soft spread of all the light
 #: crates/greycard-slint/ui/panel/edit.slint
-#, fuzzy
-msgid "Halation"
-msgstr "饱和度"
-
-#: crates/greycard-slint/ui/panel/edit.slint
-msgid "Diffusion"
+msgid "DIFFUSION"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/edit.slint
@@ -3842,7 +3840,16 @@ msgid "Grain"
 msgstr "颗粒"
 
 #: crates/greycard-ui/src/carry.rs
-msgid "Effects"
+msgid "Bloom"
+msgstr ""
+
+#: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Halation"
+msgstr "饱和度"
+
+#: crates/greycard-ui/src/carry.rs
+msgid "Diffusion"
 msgstr ""
 
 #: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/panel/viewport.rs
@@ -4549,6 +4556,11 @@ msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
 msgid "Retouch: heal, clone, and fill, and back"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"Effects: vignette, grain, bloom, halation, diffusion, and lens blur, and back"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -9669,6 +9681,11 @@ msgstr "未找到 {} 的附属文件，但图库中记录了它的编辑、导�
 #, fuzzy
 msgid "Edit"
 msgstr "已编辑"
+
+#. Tool strip: Vignette, Grain, Bloom, Halation, Diffusion, and Lens blur
+#: crates/greycard-ui/src/sidebars.rs
+msgid "Effects"
+msgstr ""
 
 #. Tool strip: Info and Metadata sidebar
 #: crates/greycard-ui/src/sidebars.rs

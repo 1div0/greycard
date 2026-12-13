@@ -91,9 +91,10 @@ export writes it. See [Develop](develop.md).
 
 Off by default. On, opening a section of the develop panel folds every
 other section of its tab, so the one you are working in has the room.
-The Develop, Crop, Masks, Retouch, and Cull tabs each fold their own,
-but a section on both Develop and Masks (Light, Color, Curves, Mixer,
-Grading, Tint, and Detail) is folded or open on both at once. The left
+The Develop, Crop, Masks, Retouch, Effects, and Cull tabs each fold
+their own, but a section on both Develop and Masks (Light, Color,
+Curves, Mixer, Grading, Tint, and Detail), or on both Effects and Masks
+(Grain), is folded or open on both at once. The left
 pane's sections are not touched. Turning it on folds nothing until the
 next section opens. A section you open by its title is scrolled into
 view as the others fold: all of it if it fits, else from its title.

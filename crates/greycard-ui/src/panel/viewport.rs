@@ -954,7 +954,8 @@ pub(crate) fn dropper_down(st: &mut State, app: &App) -> bool {
 pub(crate) fn dropper_on_tab(kind: &str, tab: &str, masked: bool) -> bool {
     match kind {
         "White" | "Curve" | "Mixer" => tab == "Develop" || (tab == "Masks" && masked),
-        "Defringe" | "Focus" => tab == "Develop",
+        "Defringe" => tab == "Develop",
+        "Focus" => tab == "Effects",
         "Range" => tab == "Masks" && masked,
         _ => false,
     }

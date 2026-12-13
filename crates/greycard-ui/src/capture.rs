@@ -115,6 +115,9 @@ pub(crate) enum Shown {
     Guide,
     /// The Retouch tab, no tool in hand: its list of repairs.
     Retouch,
+    /// The Effects tab: the vignette, the grain, the three glows, and
+    /// the lens blur.
+    Effects,
     /// The masks panel's People menu, open over the chosen mask.
     Parts,
     /// The masks panel's Landscape button pressed on the chosen mask:
@@ -237,7 +240,10 @@ impl Shown {
             "level" => Ok(Self::Level),
             "guide" => Ok(Self::Guide),
             "retouch" => Ok(Self::Retouch),
-            _ => Err(format!("want crop, level, guide or retouch, not {name}")),
+            "effects" => Ok(Self::Effects),
+            _ => Err(format!(
+                "want crop, level, guide, retouch, or effects, not {name}"
+            )),
         }
     }
 
@@ -417,6 +423,7 @@ impl Shown {
                 app.set_guide_mode("Vertical".into());
             }
             Self::Retouch => app.set_panel_tab("Retouch".into()),
+            Self::Effects => app.set_panel_tab("Effects".into()),
             Self::Parts => {
                 app.set_panel_tab("Masks".into());
                 app.set_parts_menu_shown(true);

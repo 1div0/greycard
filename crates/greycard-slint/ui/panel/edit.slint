@@ -899,40 +899,30 @@ export component GrainSection inherits Section {
 }
 
 // Bloom, Halation, and Diffusion: light spread in the scene before
-// the tone curve, a develop op the worker runs after the Detail section
-// and before the sharpen. Each Amount a share, each Radius thousandths
+// the tone curve, one develop op the worker runs after the Detail
+// section and before the sharpen, each effect a section of the Effects
+// tab with its own switch. Each Amount a share, each Radius thousandths
 // of the frame's long edge, each Threshold stops over a diffuse white,
-// the Hue Oklab degrees: the edit's own units. Every Amount at zero is
-// no op.
-export component EffectsSection inherits Section {
-    in-out property <bool> effects-enabled;
-    in-out property <bool> collapsed-effects;
+// the Hue Oklab degrees: the edit's own units. An effect switched off
+// is its Amount at zero, and every Amount at zero is no op.
+export component BloomSection inherits Section {
+    in-out property <bool> bloom-enabled;
+    in-out property <bool> collapsed-bloom;
     in-out property <float> bloom-amount;
     in-out property <float> bloom-radius;
     in-out property <float> bloom-threshold;
-    in-out property <float> halation-amount;
-    in-out property <float> halation-radius;
-    in-out property <float> halation-threshold;
-    in-out property <float> halation-hue;
-    in-out property <float> diffusion-amount;
-    in-out property <float> diffusion-radius;
-    in property <brush> hue-circle;
     callback develop-changed();
 
-    title: @tr("EFFECTS");
-    icon: @image-url("../icons/film.svg");
-    collapsed <=> root.collapsed-effects;
+    // Effects tab: a lens's glow around the brightest light
+    title: @tr("BLOOM");
+    icon: @image-url("../icons/bloom.svg");
+    collapsed <=> root.collapsed-bloom;
     switchable: true;
-    on <=> root.effects-enabled;
+    on <=> root.bloom-enabled;
     switched => { root.develop-changed(); }
-    Text {
-        text: @tr("Bloom");
-        color: root.effects-enabled ? Theme.text : Theme.text-muted;
-        font-size: Theme.font-sm;
-    }
     bloom-amount-slider := EditSlider {
         label: @tr("Amount");
-        enabled: root.effects-enabled;
+        enabled: root.bloom-enabled;
         minimum: 0;
         maximum: 1;
         default: 0;
@@ -945,7 +935,7 @@ export component EffectsSection inherits Section {
     }
     bloom-radius-slider := EditSlider {
         label: @tr("Radius");
-        enabled: root.effects-enabled;
+        enabled: root.bloom-enabled;
         logarithmic: true;
         minimum: 0.001;
         maximum: 0.02;
@@ -959,7 +949,7 @@ export component EffectsSection inherits Section {
     }
     bloom-threshold-slider := EditSlider {
         label: @tr("Threshold");
-        enabled: root.effects-enabled;
+        enabled: root.bloom-enabled;
         minimum: -4;
         maximum: 2;
         default: 0;
@@ -969,15 +959,28 @@ export component EffectsSection inherits Section {
         text: (root.bloom-threshold >= 0 ? "+" : "") + round(root.bloom-threshold * 100) / 100 + " EV";
         changed(v) => { root.develop-changed(); }
     }
-    Rectangle { height: Theme.space-1; }
-    Text {
-        text: @tr("Halation");
-        color: root.effects-enabled ? Theme.text : Theme.text-muted;
-        font-size: Theme.font-sm;
-    }
+}
+
+export component HalationSection inherits Section {
+    in-out property <bool> halation-enabled;
+    in-out property <bool> collapsed-halation;
+    in-out property <float> halation-amount;
+    in-out property <float> halation-radius;
+    in-out property <float> halation-threshold;
+    in-out property <float> halation-hue;
+    in property <brush> hue-circle;
+    callback develop-changed();
+
+    // Effects tab: a film's red glow around bright light
+    title: @tr("HALATION");
+    icon: @image-url("../icons/halation.svg");
+    collapsed <=> root.collapsed-halation;
+    switchable: true;
+    on <=> root.halation-enabled;
+    switched => { root.develop-changed(); }
     halation-amount-slider := EditSlider {
         label: @tr("Amount");
-        enabled: root.effects-enabled;
+        enabled: root.halation-enabled;
         minimum: 0;
         maximum: 1;
         default: 0;
@@ -990,7 +993,7 @@ export component EffectsSection inherits Section {
     }
     halation-radius-slider := EditSlider {
         label: @tr("Radius");
-        enabled: root.effects-enabled;
+        enabled: root.halation-enabled;
         logarithmic: true;
         minimum: 0.001;
         maximum: 0.02;
@@ -1004,7 +1007,7 @@ export component EffectsSection inherits Section {
     }
     halation-threshold-slider := EditSlider {
         label: @tr("Threshold");
-        enabled: root.effects-enabled;
+        enabled: root.halation-enabled;
         minimum: -4;
         maximum: 2;
         default: 0;
@@ -1016,7 +1019,7 @@ export component EffectsSection inherits Section {
     }
     halation-hue-slider := EditSlider {
         label: @tr("Hue");
-        enabled: root.effects-enabled;
+        enabled: root.halation-enabled;
         tinted: true;
         tint: root.hue-circle;
         minimum: 0;
@@ -1028,15 +1031,25 @@ export component EffectsSection inherits Section {
         text: round(root.halation-hue) + "\u{00b0}";
         changed(v) => { root.develop-changed(); }
     }
-    Rectangle { height: Theme.space-1; }
-    Text {
-        text: @tr("Diffusion");
-        color: root.effects-enabled ? Theme.text : Theme.text-muted;
-        font-size: Theme.font-sm;
-    }
+}
+
+export component DiffusionSection inherits Section {
+    in-out property <bool> diffusion-enabled;
+    in-out property <bool> collapsed-diffusion;
+    in-out property <float> diffusion-amount;
+    in-out property <float> diffusion-radius;
+    callback develop-changed();
+
+    // Effects tab: a mist filter's soft spread of all the light
+    title: @tr("DIFFUSION");
+    icon: @image-url("../icons/cloud.svg");
+    collapsed <=> root.collapsed-diffusion;
+    switchable: true;
+    on <=> root.diffusion-enabled;
+    switched => { root.develop-changed(); }
     diffusion-amount-slider := EditSlider {
         label: @tr("Amount");
-        enabled: root.effects-enabled;
+        enabled: root.diffusion-enabled;
         minimum: 0;
         maximum: 0.5;
         default: 0;
@@ -1049,7 +1062,7 @@ export component EffectsSection inherits Section {
     }
     diffusion-radius-slider := EditSlider {
         label: @tr("Radius");
-        enabled: root.effects-enabled;
+        enabled: root.diffusion-enabled;
         logarithmic: true;
         minimum: 0.005;
         maximum: 0.08;

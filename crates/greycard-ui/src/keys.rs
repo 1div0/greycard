@@ -443,6 +443,13 @@ pub(crate) const TABLE: &[Group] = &[
                 marked::tr!("Retouch: heal, clone, and fill, and back"),
             ),
             act(
+                "effects",
+                &["Shift+E"],
+                marked::tr!(
+                    "Effects: vignette, grain, bloom, halation, diffusion, and lens blur, and back"
+                ),
+            ),
+            act(
                 "white-balance",
                 &["W"],
                 marked::tr!("White balance from a neutral patch: the pipette"),

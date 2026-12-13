@@ -60,43 +60,44 @@ const COUNTED: [AccessibleRole; 3] = [
 /// switch, a row of choices' group) drops a count under its pin. Raise
 /// a pin when a place gains controls; lower one only for a control
 /// taken out on purpose.
-const LEAST: [(&str, [usize; 3]); 36] = [
-    ("Cull", [52, 28, 13]),
+const LEAST: [(&str, [usize; 3]); 37] = [
+    ("Cull", [49, 25, 11]),
     ("the Crop tab", [54, 1, 1]),
-    ("the Develop tab", [77, 28, 14]),
+    ("the Develop tab", [75, 25, 12]),
+    ("the Effects tab", [47, 7, 3]),
     ("the Info tab", [35, 0, 0]),
-    ("the Lightroom sheet", [79, 28, 14]),
+    ("the Lightroom sheet", [77, 25, 12]),
     ("the Masks tab", [82, 16, 5]),
-    ("the RawTherapee sheet", [79, 28, 14]),
+    ("the RawTherapee sheet", [77, 25, 12]),
     ("the Retouch tab", [45, 1, 1]),
-    ("the archive rejects sheet", [78, 28, 14]),
-    ("the archive sheet", [79, 28, 14]),
-    ("the collection sheet", [79, 28, 14]),
-    ("the delete sheet", [79, 28, 14]),
-    ("the export sheet", [84, 29, 24]),
-    ("the grid", [62, 28, 13]),
-    ("the import sheet", [82, 29, 15]),
-    ("the keys sheet", [78, 28, 14]),
-    ("the lightbox", [50, 28, 13]),
-    ("the look remove sheet", [79, 28, 14]),
-    ("the look rename sheet", [79, 28, 14]),
-    ("the match sheet", [79, 29, 15]),
-    ("the model sheet", [79, 28, 14]),
-    ("the overwrite sheet", [80, 28, 14]),
-    ("the preset group sheet", [79, 28, 14]),
-    ("the preset report", [78, 28, 14]),
-    ("the preset sheet", [81, 28, 14]),
-    ("the rejects sheet", [79, 28, 14]),
-    ("the root sheet", [79, 28, 14]),
-    ("the settings sheet, About", [83, 29, 14]),
-    ("the settings sheet, Editing", [78, 29, 16]),
-    ("the settings sheet, Export", [79, 28, 16]),
-    ("the settings sheet, Interface", [79, 31, 21]),
-    ("the settings sheet, Keys", [125, 28, 14]),
-    ("the settings sheet, Library", [78, 32, 18]),
-    ("the settings sheet, Models", [80, 28, 14]),
-    ("the sync sheet", [81, 28, 14]),
-    ("the time shift sheet", [80, 28, 15]),
+    ("the archive rejects sheet", [76, 25, 12]),
+    ("the archive sheet", [77, 25, 12]),
+    ("the collection sheet", [77, 25, 12]),
+    ("the delete sheet", [77, 25, 12]),
+    ("the export sheet", [82, 26, 22]),
+    ("the grid", [59, 25, 11]),
+    ("the import sheet", [80, 26, 13]),
+    ("the keys sheet", [76, 25, 12]),
+    ("the lightbox", [47, 25, 11]),
+    ("the look remove sheet", [77, 25, 12]),
+    ("the look rename sheet", [77, 25, 12]),
+    ("the match sheet", [77, 26, 13]),
+    ("the model sheet", [77, 25, 12]),
+    ("the overwrite sheet", [78, 25, 12]),
+    ("the preset group sheet", [77, 25, 12]),
+    ("the preset report", [76, 25, 12]),
+    ("the preset sheet", [79, 25, 12]),
+    ("the rejects sheet", [77, 25, 12]),
+    ("the root sheet", [77, 25, 12]),
+    ("the settings sheet, About", [81, 26, 12]),
+    ("the settings sheet, Editing", [76, 26, 14]),
+    ("the settings sheet, Export", [77, 25, 14]),
+    ("the settings sheet, Interface", [77, 28, 19]),
+    ("the settings sheet, Keys", [124, 25, 12]),
+    ("the settings sheet, Library", [76, 29, 16]),
+    ("the settings sheet, Models", [78, 25, 12]),
+    ("the sync sheet", [79, 25, 12]),
+    ("the time shift sheet", [78, 25, 13]),
 ];
 
 /// Controls left unnamed on purpose, by element id, each with why.
@@ -281,7 +282,9 @@ fn open_every_section(app: &App) {
     app.set_collapsed_sharpen(false);
     app.set_collapsed_vignette(false);
     app.set_collapsed_grain(false);
-    app.set_collapsed_effects(false);
+    app.set_collapsed_bloom(false);
+    app.set_collapsed_halation(false);
+    app.set_collapsed_diffusion(false);
     app.set_collapsed_lens_blur(false);
     app.set_collapsed_proof(false);
     app.set_collapsed_monitor(false);
@@ -407,7 +410,7 @@ fn walk() -> Vec<(String, Survey)> {
         places.push((name.to_string(), survey(app)));
     };
     let mut unwalked = Vec::new();
-    for tab in ["Develop", "Crop", "Masks", "Retouch", "Info"] {
+    for tab in ["Develop", "Crop", "Masks", "Retouch", "Effects", "Info"] {
         app.set_panel_tab(tab.into());
         look(&format!("the {tab} tab"), &app);
         unwalked.extend(missing_rows(&app, tab));

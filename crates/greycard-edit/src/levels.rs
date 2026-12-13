@@ -254,7 +254,7 @@ mod tests {
         edit.effects.diffusion.amount = 0.2;
         assert_eq!(write_floor([&edit]), 19);
         assert!((LEVELS[8].holds)(&edit));
-        edit.effects.enabled = false;
+        edit.effects.diffusion.enabled = false;
         assert_eq!(write_floor([&edit]), 19);
     }
 

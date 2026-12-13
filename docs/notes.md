@@ -905,3 +905,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§891. The Ricoh GR's Image Control](notes/891-the-ricoh-grs-image-control.md) (2026-12-13)
 - [§892. One frame kept in compare](notes/892-one-frame-kept-in-compare.md) (2026-12-13)
 - [§893. The Library filter in sections and columns](notes/893-the-library-filter-in-sections-and-columns.md) (2026-12-13)
+- [§894. The Effects tab](notes/894-the-effects-tab.md) (2026-12-13)

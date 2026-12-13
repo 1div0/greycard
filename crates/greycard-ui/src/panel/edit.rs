@@ -781,19 +781,21 @@ fn read_effects(app: &App, base: &greycard_edit::Effects) -> greycard_edit::Effe
     let (amount, radius, stops) = (100.0, 10_000.0, 100.0);
     let (b, h, d) = (&base.bloom, &base.halation, &base.diffusion);
     greycard_edit::Effects {
-        enabled: app.get_effects_enabled(),
         bloom: Bloom {
+            enabled: app.get_bloom_enabled(),
             amount: read_at(app.get_bloom_amount(), b.amount, amount),
             radius: read_at(app.get_bloom_radius(), b.radius, radius),
             threshold: read_at(app.get_bloom_threshold(), b.threshold, stops),
         },
         halation: Halation {
+            enabled: app.get_halation_enabled(),
             amount: read_at(app.get_halation_amount(), h.amount, amount),
             radius: read_at(app.get_halation_radius(), h.radius, radius),
             threshold: read_at(app.get_halation_threshold(), h.threshold, stops),
             hue: read_at(app.get_halation_hue(), h.hue, 1.0),
         },
         diffusion: Diffusion {
+            enabled: app.get_diffusion_enabled(),
             amount: read_at(app.get_diffusion_amount(), d.amount, amount),
             radius: read_at(app.get_diffusion_radius(), d.radius, radius),
         },
@@ -1224,7 +1226,9 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     app.set_grain_roughness(edit.grain.roughness);
     app.set_grain_kind(edit.grain.kind.name().into());
     let fx = &edit.effects;
-    app.set_effects_enabled(fx.enabled);
+    app.set_bloom_enabled(fx.bloom.enabled);
+    app.set_halation_enabled(fx.halation.enabled);
+    app.set_diffusion_enabled(fx.diffusion.enabled);
     app.set_bloom_amount(fx.bloom.amount);
     app.set_bloom_radius(fx.bloom.radius);
     app.set_bloom_threshold(fx.bloom.threshold);
@@ -1417,10 +1421,16 @@ pub(crate) const FOLDS: &[Fold] = &[
         App::set_collapsed_vignette,
     ),
     ("grain", App::get_collapsed_grain, App::set_collapsed_grain),
+    ("bloom", App::get_collapsed_bloom, App::set_collapsed_bloom),
     (
-        "effects",
-        App::get_collapsed_effects,
-        App::set_collapsed_effects,
+        "halation",
+        App::get_collapsed_halation,
+        App::set_collapsed_halation,
+    ),
+    (
+        "diffusion",
+        App::get_collapsed_diffusion,
+        App::set_collapsed_diffusion,
     ),
     (
         "lens-blur",
@@ -1503,10 +1513,11 @@ fn set_folders_loupe(app: &App, folded: bool) {
 /// Sections that became several, by their old names: a settings file
 /// that folded one, and none of what it became, folds them all. The
 /// Crop tab's one GEOMETRY became three; FOLDERS's one fold became one
-/// for each view.
+/// for each view; EFFECTS became BLOOM, HALATION, and DIFFUSION.
 pub(crate) const WAS: &[(&str, &[&str])] = &[
     ("geometry", &["crop", "rotate", "perspective"]),
     ("folders", &["folders-library", "folders-loupe"]),
+    ("effects", &["bloom", "halation", "diffusion"]),
 ];
 
 /// Fold the sections the last run left folded.

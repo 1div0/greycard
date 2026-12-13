@@ -1,8 +1,10 @@
 # The Develop tab
 
 The **Develop** tab holds the edits for the whole picture. This
-chapter goes through it top to bottom. For edits to part of the
-picture, see [Masks](masks.md). For presets and undo, see
+chapter goes through it top to bottom, then the **Effects** tab under
+it in the right tool strip, which holds the vignette, the grain, and
+the ways light spreads (see [The Effects tab](#the-effects-tab)). For
+edits to part of the picture, see [Masks](masks.md). For presets and undo, see
 [Presets, history and several frames](presets-and-history.md).
 
 ## Working with the panel
@@ -91,7 +93,8 @@ panel". The word goes when you click, press a key or scroll.
 - Click a section's title to fold it away or open it again.
 - Drag a section's title up or down to move the section; a line shows
   where it will land, and Esc while dragging puts it back. Develop and
-  Masks share one order, and the left pane's lists move the same way.
+  Masks share one order, the Effects tab keeps its own, and the left
+  pane's lists move the same way.
   **Reset section order**, in Settings under Interface, puts every
   section back where it started.
 - Most sections have a **switch** at the right of the title. Off, the
@@ -694,75 +697,6 @@ at zero. An export made smaller skips the export sheet's **Sharpen**
 for a frame with an Output sharpen, the picture's or a mask's, so the
 two do not stack.
 
-## Vignette
-
-Darkens or lightens the edges of the picture as cropped.
-
-| Slider | Range | What it does |
-|---|---|---|
-| **Amount** | −5 to +5 EV | Negative darkens the edges, positive lightens them. |
-| **Midpoint** | 0 to 100% | How far in from the edges it starts. |
-| **Feather** | 0 to 100% | How soft the transition is. |
-| **Roundness** | −100 to +100 | 0 follows the frame's shape. Positive is rounder, toward a circle. Negative is squarer. |
-
-**Style** picks where the vignette acts. **Natural**, the default,
-turns the light down at the edges before the display curve, as a lens
-does: a bright sky at the edge rolls through the curve and stays
-bright. **Overlay** darkens the finished picture, after the display
-curve and any look, as most editors' post-crop vignette does: the sky
-darkens with everything else, and colors keep their hue. Positive
-amounts under Overlay lighten the edges toward white, which softens
-their color.
-
-## Grain
-
-Adds film grain. It follows the crop and looks the same at any export
-size. At the fit zoom you may hardly see it, so check it at 1:1.
-
-- **Amount** (0 to 200%).
-- **Size** (0.1 to 2‰ of the frame's width).
-- **Roughness** (0 to 100, default 50): lower draws the grain more
-  even, higher gathers it into clusters. The default is the grain as
-  it was before the slider.
-- **Cubic** or **Tabular**: classic film grain, or the finer and more
-  even grain of modern film.
-
-A mask can take the grain away where it reaches, or add more there
-([Grain in a mask](masks.md#grain-in-a-mask)).
-
-## Effects
-
-Three ways light spreads, each off at an Amount of 0. They follow the
-crop and look the same at any export size.
-
-- **Bloom**: a lens's glow around bright light. **Amount**, **Radius**
-  (how far it reaches), and **Threshold** (how bright light must be to
-  glow, in stops over white).
-- **Halation**: the red-orange fringe film gives a lamp or a bright
-  edge. **Amount**, **Radius**, **Threshold**, and **Hue**.
-- **Diffusion**: a mist filter's veil, which spreads all the light a
-  little and eases the contrast. **Amount** and **Radius**.
-
-## Lens blur
-
-Blurs the picture by its depth, as a wider aperture would: what is in
-focus stays sharp, and the rest blurs more the farther it is from the
-focus. It needs the Depth model, which is offered the first time.
-Without a graphics card it runs on the CPU, where a move takes a few
-seconds on a large frame.
-
-- **Amount**: how strong the blur is.
-- **Focus**: the distance kept sharp, near to far. **Auto** takes the
-  camera's focus point where the file has one. Double-click the
-  slider to go back to Auto.
-- **Focus range**: how deep the sharp zone is.
-- **Boost**: how much bright lights open into discs.
-- **Pick focus**: click the picture where it is to be sharp.
-- **Show focus**: shows what is inside the sharp zone.
-
-A sync, a paste, or a preset carries everything but the Focus, which
-goes back to Auto on each frame.
-
 ## Soft proof and monitor
 
 These two sections change what you see on screen, not the edit. See
@@ -804,6 +738,96 @@ on any other. Both denoisers and the hot pixel repair work as on any
 raw. The chromatic aberration
 correction runs too, but takes out less of a fringe than on other
 raws for now, and little of a blue one.
+
+## The Effects tab
+
+**Effects**, under Retouch in the right tool strip (**Shift+E**), holds
+what is laid over a developed picture: **VIGNETTE**, **GRAIN**,
+**BLOOM**, **HALATION**, **DIFFUSION**, and **LENS BLUR**. They work as
+the Develop tab's sections do: each folds, moves, has its switch and
+its reset, and the tab keeps its own order. A dot beside the tool says
+one of them is off its defaults. Bloom, Halation, and Diffusion follow
+the crop and look the same at any export size.
+
+### Vignette
+
+Darkens or lightens the edges of the picture as cropped.
+
+| Slider | Range | What it does |
+|---|---|---|
+| **Amount** | −5 to +5 EV | Negative darkens the edges, positive lightens them. |
+| **Midpoint** | 0 to 100% | How far in from the edges it starts. |
+| **Feather** | 0 to 100% | How soft the transition is. |
+| **Roundness** | −100 to +100 | 0 follows the frame's shape. Positive is rounder, toward a circle. Negative is squarer. |
+
+**Style** picks where the vignette acts. **Natural**, the default,
+turns the light down at the edges before the display curve, as a lens
+does: a bright sky at the edge rolls through the curve and stays
+bright. **Overlay** darkens the finished picture, after the display
+curve and any look, as most editors' post-crop vignette does: the sky
+darkens with everything else, and colors keep their hue. Positive
+amounts under Overlay lighten the edges toward white, which softens
+their color.
+
+### Grain
+
+Adds film grain. It follows the crop and looks the same at any export
+size. At the fit zoom you may hardly see it, so check it at 1:1.
+
+- **Amount** (0 to 200%).
+- **Size** (0.1 to 2‰ of the frame's width).
+- **Roughness** (0 to 100, default 50): lower draws the grain more
+  even, higher gathers it into clusters. The default is the grain as
+  it was before the slider.
+- **Cubic** or **Tabular**: classic film grain, or the finer and more
+  even grain of modern film.
+
+A mask can take the grain away where it reaches, or add more there
+([Grain in a mask](masks.md#grain-in-a-mask)).
+
+### Bloom
+
+A lens's glow around bright light. Off at an Amount of 0.
+
+- **Amount**: how strong the glow is.
+- **Radius**: how far it reaches.
+- **Threshold**: how bright light must be to glow, in stops over white.
+
+### Halation
+
+The red-orange fringe film gives a lamp or a bright edge. Off at an
+Amount of 0.
+
+- **Amount**, **Radius**, and **Threshold**, as Bloom's.
+- **Hue**: the fringe's color, red-orange by default.
+
+### Diffusion
+
+A mist filter's veil, which spreads all the light a little and eases
+the contrast. Off at an Amount of 0.
+
+- **Amount**: how much of the light is spread.
+- **Radius**: how far it spreads.
+
+### Lens blur
+
+Blurs the picture by its depth, as a wider aperture would: what is in
+focus stays sharp, and the rest blurs more the farther it is from the
+focus. It needs the Depth model, which is offered the first time.
+Without a graphics card it runs on the CPU, where a move takes a few
+seconds on a large frame.
+
+- **Amount**: how strong the blur is.
+- **Focus**: the distance kept sharp, near to far. **Auto** takes the
+  camera's focus point where the file has one. Double-click the
+  slider to go back to Auto.
+- **Focus range**: how deep the sharp zone is.
+- **Boost**: how much bright lights open into discs.
+- **Pick focus**: click the picture where it is to be sharp.
+- **Show focus**: shows what is inside the sharp zone.
+
+A sync, a paste, or a preset carries everything but the Focus, which
+goes back to Auto on each frame.
 
 ## What happens without a control
 

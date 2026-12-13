@@ -224,6 +224,11 @@ fn only_a_moved_view_is_kept_and_reset_puts_all_back() {
 
     app.invoke_section_moved("develop".into(), 5, 0, 6);
     app.invoke_section_moved("library".into(), 3, 0, 4);
+    // The Effects tab's order is kept as the others are, and reset with
+    // them.
+    app.invoke_section_moved("effects".into(), 5, 0, 6);
+    assert_eq!(order_of(&app, "effects")[0], "lens-blur");
+    assert!(saved().contains_key("effects"));
     let file = || std::fs::read_to_string(_scratch.0.join("settings.json")).unwrap();
     assert!(file().contains("\"section_orders\""));
     reset(&app);
@@ -675,11 +680,12 @@ fn every_name_in_every_order_is_a_section() {
             .collect();
         assert_eq!(held, names_of(want), "{view} in {id}");
     };
-    // Develop shows all but MASK; the Masks tab its own ten.
+    // Develop shows all but MASK and a mask's Grain; the Masks tab its
+    // own ten.
     let develop: Vec<&str> = first_of("develop")
         .iter()
         .copied()
-        .filter(|n| *n != "mask")
+        .filter(|n| *n != "mask" && *n != "grain")
         .collect();
     check(&app, "develop-stack", "develop", &develop);
     app.set_panel_tab("Masks".into());
@@ -706,6 +712,7 @@ fn every_name_in_every_order_is_a_section() {
         ("Cull", "cull-stack", "cull"),
         ("Crop", "crop-stack", "crop"),
         ("Retouch", "retouch-stack", "retouch"),
+        ("Effects", "effects-stack", "effects"),
     ] {
         app.set_panel_tab(tab.into());
         check(&app, id, view, first_of(view));
@@ -714,6 +721,98 @@ fn every_name_in_every_order_is_a_section() {
     check(&app, "left-stack", "loupe", first_of("loupe"));
     app.set_grid_open(true);
     check(&app, "left-stack", "library", first_of("library"));
+}
+
+/// The Effects tab's six sections, in their first order: Vignette,
+/// Grain, Bloom, Halation, Diffusion, and Lens blur; none of them is on
+/// Develop, and Grain on the Masks tab alone of the two Develop shares.
+#[test]
+fn the_effects_tab_has_its_six_sections_in_their_order() {
+    assert_eq!(
+        first_of("effects"),
+        [
+            "vignette",
+            "grain",
+            "bloom",
+            "halation",
+            "diffusion",
+            "lens-blur"
+        ]
+    );
+    for name in ["vignette", "bloom", "halation", "diffusion", "lens-blur"] {
+        assert!(!first_of("develop").contains(&name), "{name} on Develop");
+    }
+    assert!(first_of("develop").contains(&"grain"), "a mask's Grain");
+    let app = window(1);
+    show(&app, &BTreeMap::new());
+    assert_eq!(order_of(&app, "effects"), names_of(first_of("effects")));
+}
+
+/// A saved order from before the Effects tab, its Develop order holding
+/// the Vignette, the Grain, the one EFFECTS section, and the Lens blur
+/// where they were dragged: it loads with no section lost or twice. The
+/// moved ones leave Develop's order, Grain keeps its place there for a
+/// mask, the gone EFFECTS is dropped, and the Effects tab starts in its
+/// first order.
+#[test]
+fn a_saved_order_from_before_the_effects_tab_loses_and_doubles_nothing() {
+    let _scratch = Scratch::new("before-effects");
+    let before: Vec<String> = names_of(&[
+        "mask",
+        "effects",
+        "look",
+        "white-balance",
+        "camera",
+        "light",
+        "vignette",
+        "grain",
+        "color",
+        "curves",
+        "mixer",
+        "black-and-white",
+        "grading",
+        "tint",
+        "noise",
+        "lens",
+        "detail",
+        "sharpen",
+        "lens-blur",
+        "output-sharpen",
+        "proof",
+        "monitor",
+        "demosaic",
+    ]);
+    let file = BTreeMap::from([("develop".to_string(), before.clone())]);
+    let app = window(1);
+    show(&app, &file);
+    let develop = order_of(&app, "develop");
+    let effects = order_of(&app, "effects");
+    assert_eq!(effects, names_of(first_of("effects")));
+    // Develop's as it was dragged, less what moved.
+    let kept: Vec<String> = before
+        .iter()
+        .filter(|n| !["effects", "vignette", "lens-blur"].contains(&n.as_str()))
+        .cloned()
+        .collect();
+    assert_eq!(develop, kept);
+    // Every section once on its tab, and nothing lost.
+    for view in ["develop", "effects"] {
+        let order = order_of(&app, view);
+        let mut once = order.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), order.len(), "{view}: {order:?}");
+        let mut want: Vec<&str> = first_of(view).to_vec();
+        want.sort();
+        let mut have: Vec<&str> = order.iter().map(String::as_str).collect();
+        have.sort();
+        assert_eq!(have, want, "{view}");
+    }
+    // The develop order still differs from its first, so it stays kept;
+    // the Effects tab's, at its first, is not written.
+    let read = read(&app);
+    assert_eq!(read.get("develop"), Some(&kept));
+    assert!(!read.contains_key("effects"));
 }
 
 /// The left pane in Library order `order`, the folder tree shown or not.

@@ -1993,6 +1993,10 @@ fn a_sheet_or_a_tool_asked_for_is_on_screen() {
     assert_eq!(Shown::sheet("pasted"), Ok(Shown::Pasted));
     assert!(Shown::sheet("guide").is_err());
     assert!(Shown::tool("export").is_err());
+    assert_eq!(Shown::tool("effects"), Ok(Shown::Effects));
+    Shown::Effects.open(&app);
+    assert_eq!(app.get_panel_tab(), "Effects");
+    app.set_panel_tab("Develop".into());
 
     Shown::Export.open(&app);
     assert!(app.get_export_open());
@@ -5810,13 +5814,17 @@ fn in_hand(app: &App) -> Vec<String> {
 /// the global look. A tool off its button's panel goes down.
 #[test]
 fn a_droppers_button_is_where_its_section_is() {
-    let tabs = ["Develop", "Crop", "Masks", "Retouch", "Cull"];
-    for kind in ["White", "Curve", "Mixer", "Defringe", "Range", "Other"] {
+    let tabs = ["Develop", "Crop", "Masks", "Retouch", "Effects", "Cull"];
+    for kind in [
+        "White", "Curve", "Mixer", "Defringe", "Range", "Focus", "Other",
+    ] {
         for tab in tabs {
             for masked in [false, true] {
                 let want = match (kind, tab) {
                     ("White" | "Curve" | "Mixer" | "Defringe", "Develop") => true,
                     ("White" | "Curve" | "Mixer" | "Range", "Masks") => masked,
+                    // The lens blur's Pick focus, on the Effects tab.
+                    ("Focus", "Effects") => true,
                     _ => false,
                 };
                 assert_eq!(

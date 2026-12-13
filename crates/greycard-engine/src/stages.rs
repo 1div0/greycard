@@ -2636,12 +2636,31 @@ mod tests {
         edit.effects.bloom.amount = 0.4;
         brighter.effects.bloom.amount = 0.4;
         assert!((gain(&brighter) / gain(&edit) - 2.0).abs() < 1e-5);
-        edit.effects.enabled = false;
+        // An effect switched off is its Amount at zero: the step the
+        // Bloom's Amount at zero gives, and none with all three off.
+        let mut zero = edit.clone();
+        zero.effects.bloom.amount = 0.0;
+        let mut off = edit.clone();
+        off.effects.bloom.enabled = false;
+        for p in [Purpose::Viewport, export(), Purpose::Reduced] {
+            assert_eq!(
+                stages(&off, &p, &raw(0), None),
+                stages(&zero, &p, &raw(0), None)
+            );
+        }
+        off.effects.halation.enabled = false;
+        off.effects.diffusion.enabled = false;
+        let mut undehazed = plain.clone();
+        undehazed.detail.dehaze = 0.3;
         assert!(
-            !stages(&edit, &Purpose::Viewport, &raw(0), None)
+            !stages(&off, &Purpose::Viewport, &raw(0), None)
                 .steps
                 .iter()
                 .any(effects)
+        );
+        assert_eq!(
+            stages(&off, &Purpose::Viewport, &raw(0), None),
+            stages(&undehazed, &Purpose::Viewport, &raw(0), None)
         );
     }
 

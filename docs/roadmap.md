@@ -22,8 +22,8 @@ and Diffusion, and a Lens blur by the picture's depth.
       issues 343 and 472). Not reproduced here. The switch is in
       (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
       the frame): the tester's word on it, then the default
-- [ ] The EFFECTS and LENS BLUR sections' look and words, judged in
-      the app and signed off (§874, §875)
+- [ ] The Effects tab's name and key, and its sections' look and
+      words, judged in the app and signed off (§874, §875, §894)
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 

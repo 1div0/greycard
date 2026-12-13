@@ -723,7 +723,6 @@ fn grain_tree(g: &Grain) -> Value {
 
 fn effects_tree(e: &Effects) -> Value {
     take!(e, Effects {
-        enabled,
         bloom => bloom_tree,
         halation => halation_tree,
         diffusion => diffusion_tree,
@@ -752,6 +751,7 @@ fn bloom_tree(b: &crate::effects::Bloom) -> Value {
     take!(
         b,
         crate::effects::Bloom {
+            enabled,
             amount,
             radius,
             threshold,
@@ -763,6 +763,7 @@ fn halation_tree(h: &crate::effects::Halation) -> Value {
     take!(
         h,
         crate::effects::Halation {
+            enabled,
             amount,
             radius,
             threshold,
@@ -772,7 +773,14 @@ fn halation_tree(h: &crate::effects::Halation) -> Value {
 }
 
 fn diffusion_tree(d: &crate::effects::Diffusion) -> Value {
-    take!(d, crate::effects::Diffusion { amount, radius })
+    take!(
+        d,
+        crate::effects::Diffusion {
+            enabled,
+            amount,
+            radius
+        }
+    )
 }
 
 fn camera_tree(c: &Camera) -> Value {
@@ -1019,19 +1027,21 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
     e.vignette.place = crate::vignette::Place::Display;
     e.grain.roughness = 0.8;
     e.effects = Effects {
-        enabled: false,
         bloom: crate::effects::Bloom {
+            enabled: false,
             amount: 0.3,
             radius: 0.2,
             threshold: 0.6,
         },
         halation: crate::effects::Halation {
+            enabled: false,
             amount: 0.4,
             radius: 0.005,
             threshold: -2.0,
             hue: 20.0,
         },
         diffusion: crate::effects::Diffusion {
+            enabled: false,
             amount: 0.5,
             radius: 0.7,
         },

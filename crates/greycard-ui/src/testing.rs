@@ -1116,7 +1116,7 @@ pub(crate) fn click_id(app: &App, id: &str) {
 }
 
 /// The panel's tabs, as the row `App::panel-tabs` lists its options.
-pub(crate) const PANEL_TABS: [&str; 4] = ["Develop", "Crop", "Masks", "Retouch"];
+pub(crate) const PANEL_TABS: [&str; 5] = ["Develop", "Crop", "Masks", "Retouch", "Effects"];
 
 /// The module strip's button for workspace `name` ("library", "develop"),
 /// if it is drawn.
@@ -1171,6 +1171,7 @@ pub(crate) fn segment(
             "Crop" => "crop",
             "Masks" => "masks",
             "Retouch" => "remove",
+            "Effects" => "effects",
             "Info" => "info",
             other => other,
         };

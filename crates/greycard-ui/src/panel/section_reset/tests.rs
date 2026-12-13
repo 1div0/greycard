@@ -54,7 +54,9 @@ fn moved() -> Edit {
     e.vignette.amount = -0.4;
     e.vignette.place = greycard_edit::vignette::Place::Display;
     e.grain.amount = 0.3;
+    e.effects.bloom.amount = 0.2;
     e.effects.halation.amount = 0.4;
+    e.effects.diffusion.enabled = false;
     e.lens_blur.enabled = true;
     e.lens_blur.focus = Some(0.3);
     e.demosaic = Demosaic::Rcd;
@@ -1283,10 +1285,14 @@ fn the_tool_strips_dots_follow_the_panel() {
     let mut edit = Edit::default();
     edit.geometry.angle = 3.0;
     let (app, _state) = open_with(edit);
-    assert_eq!(dots(&app), [false, true, false, false]);
+    assert_eq!(dots(&app), [false, true, false, false, false]);
     app.set_exposure(0.5);
     app.invoke_view_changed();
-    assert_eq!(dots(&app), [true, true, false, false]);
+    assert_eq!(dots(&app), [true, true, false, false, false]);
+    // A move on the Effects tab lights its dot alone.
+    app.set_halation_amount(0.3);
+    app.invoke_develop_changed();
+    assert_eq!(dots(&app), [true, true, false, false, true]);
     app.invoke_select(1);
-    assert_eq!(dots(&app), [false; 4]);
+    assert_eq!(dots(&app), [false; 5]);
 }

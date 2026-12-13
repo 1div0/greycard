@@ -495,7 +495,11 @@ fn a_masks_grain_is_its_own_section_and_a_look_control() {
         "GrainSection::local-amount-slider",
         "GrainSection::size-slider",
     );
+    // The picture's is the Effects tab's, and not on Develop.
     app.set_panel_tab("Develop".into());
+    open_grain();
+    assert_eq!((count(picture), count(local), count(size)), (0, 0, 0));
+    app.set_panel_tab("Effects".into());
     open_grain();
     assert_eq!((count(picture), count(local), count(size)), (1, 0, 1));
     app.set_panel_tab("Masks".into());
@@ -587,7 +591,7 @@ fn the_pictures_grain_has_a_roughness_and_runs_to_200() {
         "GrainSection::amount-slider",
         "GrainSection::roughness-slider",
     );
-    app.set_panel_tab("Develop".into());
+    app.set_panel_tab("Effects".into());
     open_grain();
     let slider = |id: &str| ElementHandle::find_by_element_id(&app, id).next().unwrap();
     assert_eq!(slider(amount).accessible_value_maximum(), Some(2.0));

@@ -149,6 +149,7 @@ fn the_vignette_place_choice_carries_the_field() {
         set(&app, true);
     }
     app.set_collapsed_vignette(false);
+    app.set_panel_tab("Effects".into());
     crate::testing::settle(&app);
     assert_eq!(app.get_vignette_place(), "Scene");
     let choice = || {
@@ -187,13 +188,14 @@ fn the_vignette_place_choice_carries_the_field() {
     );
 }
 
-/// The EFFECTS section's sliders carry the edit's fields both ways; a
+/// The BLOOM, HALATION, and DIFFUSION sections' sliders and switches
+/// carry the edit's fields both ways, each switch its own effect's; a
 /// slider brought back to the step its value shows reads the edit's
 /// own value, so a drag back to an Amount's zero is no op to the bit;
-/// and every slider is drawn, found by its element id, in the order the
-/// section lists them.
+/// and every slider is drawn on the Effects tab, found by its element
+/// id, in the order the sections list them.
 #[test]
-fn the_effects_sliders_carry_the_section() {
+fn the_effects_sliders_carry_the_sections() {
     use greycard_edit::effects::{Bloom, Diffusion, Effects, Halation};
     use i_slint_backend_testing::ElementHandle;
     let app = window(1);
@@ -204,22 +206,25 @@ fn the_effects_sliders_carry_the_section() {
     for (_, _, set) in FOLDS {
         set(&app, true);
     }
-    app.set_collapsed_effects(false);
+    app.set_collapsed_bloom(false);
+    app.set_collapsed_halation(false);
+    app.set_collapsed_diffusion(false);
+    app.set_panel_tab("Effects".into());
     crate::testing::settle(&app);
     let ids = [
-        "bloom-amount-slider",
-        "bloom-radius-slider",
-        "bloom-threshold-slider",
-        "halation-amount-slider",
-        "halation-radius-slider",
-        "halation-threshold-slider",
-        "halation-hue-slider",
-        "diffusion-amount-slider",
-        "diffusion-radius-slider",
+        "BloomSection::bloom-amount-slider",
+        "BloomSection::bloom-radius-slider",
+        "BloomSection::bloom-threshold-slider",
+        "HalationSection::halation-amount-slider",
+        "HalationSection::halation-radius-slider",
+        "HalationSection::halation-threshold-slider",
+        "HalationSection::halation-hue-slider",
+        "DiffusionSection::diffusion-amount-slider",
+        "DiffusionSection::diffusion-radius-slider",
     ];
     let mut last = f32::MIN;
     for id in ids {
-        let e = ElementHandle::find_by_element_id(&app, &format!("EffectsSection::{id}"))
+        let e = ElementHandle::find_by_element_id(&app, id)
             .next()
             .unwrap_or_else(|| panic!("{id} is drawn"));
         let y = e.absolute_position().y;
@@ -229,25 +234,28 @@ fn the_effects_sliders_carry_the_section() {
 
     let mut edit = state.borrow().develop.edit.clone();
     edit.effects = Effects {
-        enabled: false,
         bloom: Bloom {
+            enabled: true,
             amount: 0.42,
             radius: 0.0125,
             threshold: -2.5,
         },
         halation: Halation {
+            enabled: false,
             amount: 0.3,
             radius: 0.0021,
             threshold: 0.75,
             hue: 20.0,
         },
         diffusion: Diffusion {
+            enabled: true,
             amount: 0.55,
             radius: 0.04,
         },
     };
     show_edit(&state.borrow(), &edit, &app, Some(0));
-    assert!(!app.get_effects_enabled());
+    assert!(app.get_bloom_enabled() && !app.get_halation_enabled());
+    assert!(app.get_diffusion_enabled());
     assert_eq!(app.get_bloom_threshold(), -2.5);
     assert_eq!(app.get_halation_threshold(), 0.75);
     assert_eq!(app.get_halation_hue(), 20.0);
@@ -256,7 +264,12 @@ fn the_effects_sliders_carry_the_section() {
     // number, thousandths of the long edge.
     crate::testing::settle(&app);
     let said = |id: &str| {
-        ElementHandle::find_by_element_id(&app, &format!("EffectsSection::{id}"))
+        let section = match id.split('-').next() {
+            Some("bloom") => "BloomSection",
+            Some("halation") => "HalationSection",
+            _ => "DiffusionSection",
+        };
+        ElementHandle::find_by_element_id(&app, &format!("{section}::{id}"))
             .next()
             .and_then(|e| e.accessible_value())
             .map(|v| v.to_string())
@@ -269,6 +282,15 @@ fn the_effects_sliders_carry_the_section() {
     assert_eq!(said("bloom-radius-slider").as_deref(), Some("12.5"));
     assert_eq!(said("diffusion-amount-slider").as_deref(), Some("55%"));
     assert_eq!(read_edit(&app, &edit, Some(0)).effects, edit.effects);
+    // Each switch is its own effect's.
+    app.set_diffusion_enabled(false);
+    let read = read_edit(&app, &edit, Some(0)).effects;
+    assert!(read.bloom.enabled && !read.halation.enabled && !read.diffusion.enabled);
+    app.set_halation_enabled(true);
+    let read = read_edit(&app, &edit, Some(0)).effects;
+    assert!(read.bloom.enabled && read.halation.enabled && !read.diffusion.enabled);
+    app.set_diffusion_enabled(true);
+    app.set_halation_enabled(false);
 
     // A drag back to the zero's step, and to the Hue's degree.
     app.set_bloom_amount(0.0004);
@@ -311,6 +333,7 @@ fn the_lens_blur_sliders_carry_the_section() {
         set(&app, true);
     }
     app.set_collapsed_lens_blur(false);
+    app.set_panel_tab("Effects".into());
     crate::testing::settle(&app);
     let ids = [
         "lens-blur-amount-slider",
@@ -400,9 +423,9 @@ fn one_section_open_folds_the_tabs_others() {
     );
 
     app.set_one_section(true);
-    app.set_collapsed_grain(false);
+    app.set_collapsed_sharpen(false);
     settle(&app);
-    assert!(!app.get_collapsed_grain());
+    assert!(!app.get_collapsed_sharpen());
     assert!(
         app.get_collapsed_light() && app.get_collapsed_color(),
         "on: the rest fold"
@@ -413,15 +436,15 @@ fn one_section_open_folds_the_tabs_others() {
     );
     app.set_collapsed_light(false);
     settle(&app);
-    assert!(!app.get_collapsed_light() && app.get_collapsed_grain());
+    assert!(!app.get_collapsed_light() && app.get_collapsed_sharpen());
     // Folding one opens nothing.
     app.set_collapsed_light(true);
     settle(&app);
-    assert!(read_folds(&app).iter().any(|f| f == "grain"));
+    assert!(read_folds(&app).iter().any(|f| f == "sharpen"));
 
     // METADATA opened in Library's right sidebar shares its fold with
     // the Develop Info tab's, not the Develop Edit tab's sections.
-    app.set_collapsed_grain(false);
+    app.set_collapsed_sharpen(false);
     settle(&app);
     assert!(app.get_collapsed_metadata());
     app.set_grid_open(true);
@@ -430,7 +453,7 @@ fn one_section_open_folds_the_tabs_others() {
     settle(&app);
     assert!(!app.get_collapsed_metadata());
     assert!(
-        !app.get_collapsed_grain(),
+        !app.get_collapsed_sharpen(),
         "Library's METADATA folded the panel"
     );
     // Back in Develop, an opening folds Develop's sections, not METADATA.
@@ -438,7 +461,7 @@ fn one_section_open_folds_the_tabs_others() {
     settle(&app);
     app.set_collapsed_light(false);
     settle(&app);
-    assert!(app.get_collapsed_grain() && !app.get_collapsed_metadata());
+    assert!(app.get_collapsed_sharpen() && !app.get_collapsed_metadata());
 }
 
 /// One section open at a time over a fold two tabs share: LIGHT
@@ -495,6 +518,63 @@ fn a_fold_two_tabs_share_folds_the_other_tabs_sections() {
     app.set_panel_tab("Develop".into());
     settle(&app);
     header("LightSection");
+    app.set_panel_tab("Masks".into());
+    settle(&app);
+    assert_eq!(open(), ["light"], "Masks shows one open");
+}
+
+/// One section open at a time over GRAIN, which the Effects tab and a
+/// mask share: GRAIN opened on the Effects tab folds the mask's LIGHT,
+/// unmade there, so the Masks tab shows one open; and LIGHT opened on
+/// Develop folds GRAIN, so Masks shows LIGHT alone.
+#[test]
+fn grain_shared_by_effects_and_a_mask_leaves_one_open() {
+    use crate::testing::{click, settle};
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    for (_, _, set) in FOLDS {
+        set(&app, true);
+    }
+    app.set_one_section(true);
+    settle(&app);
+    let header = |section: &str| {
+        let (at, size) = crate::testing::header(&app, section);
+        click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+        for _ in 0..6 {
+            settle(&app);
+        }
+    };
+    let open = || -> Vec<&str> {
+        FOLDS
+            .iter()
+            .filter(|(_, get, _)| !get(&app))
+            .map(|(n, _, _)| *n)
+            .collect()
+    };
+    app.set_adjustment_names(
+        std::rc::Rc::new(slint::VecModel::from(vec![
+            slint::SharedString::from("Global"),
+            "Mask 1".into(),
+        ]))
+        .into(),
+    );
+    app.set_target(1);
+    app.set_panel_tab("Masks".into());
+    settle(&app);
+    header("LightSection");
+    app.set_panel_tab("Effects".into());
+    settle(&app);
+    header("GrainSection");
+    assert_eq!(open(), ["grain"], "the Effects tab's GRAIN folds LIGHT");
+    app.set_panel_tab("Masks".into());
+    settle(&app);
+    assert_eq!(open(), ["grain"], "Masks shows one open");
+
+    app.set_panel_tab("Develop".into());
+    settle(&app);
+    header("LightSection");
+    assert_eq!(open(), ["light"], "Develop's LIGHT folds GRAIN");
     app.set_panel_tab("Masks".into());
     settle(&app);
     assert_eq!(open(), ["light"], "Masks shows one open");
@@ -703,10 +783,10 @@ fn sections_made_open_under_one_at_a_time_leave_one_open() {
     let (app, _state, _worker) = one_open_window(true, Vec::new());
     show_tab(&app, "Crop");
     app.set_collapsed_light(false);
-    app.set_collapsed_grain(false);
+    app.set_collapsed_sharpen(false);
     crate::testing::settle(&app);
     show_tab(&app, "Develop");
-    assert_eq!(open_folds(&app), ["adjustments", "grain"]);
+    assert_eq!(open_folds(&app), ["adjustments", "sharpen"]);
 }
 
 /// With the rule off, the same moves leave every section as it was.
@@ -721,10 +801,13 @@ fn sections_made_open_with_the_rule_off_stay_open() {
     choose_mask(&app, 1);
     assert_eq!(open_folds(&app), ["adjustments", "mask", "light"]);
     show_tab(&app, "Crop");
-    app.set_collapsed_grain(false);
+    app.set_collapsed_sharpen(false);
     crate::testing::settle(&app);
     show_tab(&app, "Develop");
-    assert_eq!(open_folds(&app), ["adjustments", "mask", "light", "grain"]);
+    assert_eq!(
+        open_folds(&app),
+        ["adjustments", "mask", "light", "sharpen"]
+    );
 }
 
 /// The sharpen's Threshold slider runs 0 to 200 percent in steps of
@@ -1222,6 +1305,22 @@ fn the_folders_folds_round_trip_through_the_settings() {
         app.get_collapsed_crop() && app.get_collapsed_rotate() && app.get_collapsed_perspective(),
         "GEOMETRY's fold folds its three"
     );
+    // EFFECTS, before it was BLOOM, HALATION, and DIFFUSION: its fold
+    // folds the three, and they open with it open.
+    show_folds(&app, &["effects".into()]);
+    assert!(
+        app.get_collapsed_bloom() && app.get_collapsed_halation() && app.get_collapsed_diffusion(),
+        "EFFECTS's fold folds its three"
+    );
+    show_folds(&app, &[]);
+    assert!(
+        !app.get_collapsed_bloom()
+            && !app.get_collapsed_halation()
+            && !app.get_collapsed_diffusion()
+    );
+    // One of them saved by name is its own fold, the old name aside.
+    show_folds(&app, &["effects".into(), "halation".into()]);
+    assert!(!app.get_collapsed_bloom() && app.get_collapsed_halation());
 
     // Read between a switch and its handler, as the start's
     // baseline is: each view's fold is still its own.
