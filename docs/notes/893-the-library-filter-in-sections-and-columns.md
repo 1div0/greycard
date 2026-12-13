@@ -1,4 +1,4 @@
-# The Library filter in sections and columns
+# §893. The Library filter in sections and columns
 
 A filter that lays out every choice at once (every star, flag, and
 label, and a chip for each camera, lens, and day in the folder) fills

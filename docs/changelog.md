@@ -50,6 +50,10 @@ design note behind it.
 
 ### Library
 
+- The Library filter is laid out in sections and columns with a count beside every value, and Alt-click excludes one
+  ([§893](https://github.com/jessolmstead/greycard/blob/master/docs/notes/893-the-library-filter-in-sections-and-columns.md)).
+- In Cull's compare, C or the pin keeps the open frame on the left while the arrows change the frame beside it (issue 507)
+  ([§892](https://github.com/jessolmstead/greycard/blob/master/docs/notes/892-one-frame-kept-in-compare.md)).
 - A number term in the filter takes several values, as in `focal:35,85` or `iso:400,800,1600`, and `!=` for none of them
   ([§882](https://github.com/jessolmstead/greycard/blob/master/docs/notes/882-several-values-in-a-number-term.md)).
 - Editing, rating, and undo no longer stutter on a network share: a frame's save is written off the window's thread

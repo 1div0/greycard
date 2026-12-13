@@ -930,6 +930,11 @@ msgid "Compare"
 msgstr "비교"
 
 #: crates/greycard-slint/ui/panel/cull.slint
+#, fuzzy
+msgid "Keep this frame on the left"
+msgstr "이 사진의 시간 지정"
+
+#: crates/greycard-slint/ui/panel/cull.slint
 msgid "Move on after a rating, flag or label"
 msgstr "등급, 플래그, 레이블 지정 후 다음으로"
 
@@ -3578,6 +3583,11 @@ msgstr "카메라 미리 보기"
 msgid "Soft proof on (S turns it off)"
 msgstr "소프트 교정 켬 (S로 끄기)"
 
+#. Compare view: on the frame kept on the left
+#: crates/greycard-slint/ui/panel/viewport.slint
+msgid "Kept"
+msgstr ""
+
 #. People mask: the button over the picture that takes everyone in it
 #: crates/greycard-slint/ui/panel/viewport.slint
 msgid "All people"
@@ -4355,6 +4365,16 @@ msgid "In the grid, the frame above or below (with Shift, added)"
 msgstr "격자에서 위 또는 아래 사진 (Shift를 누르면 추가)"
 
 #: crates/greycard-ui/src/keys.rs
+msgid "In Cull, swap the frame kept on the left with the one beside it"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the frame beside the left one in its place, and bring in the "
+"next"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
 msgid "The first or the last frame (with Shift, added)"
 msgstr "첫 번째 또는 마지막 사진 (Shift를 누르면 추가)"
 
@@ -4541,6 +4561,11 @@ msgstr "선택한 사진을 열린 사진과 동기화"
 #: crates/greycard-ui/src/keys.rs
 msgid "Crop, and Done"
 msgstr "자르기, 그리고 완료"
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the open frame on the left while comparing two, and let it go"
+msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
 msgid "Retouch: heal, clone, and fill, and back"
@@ -6393,6 +6418,11 @@ msgstr "스마트 컬렉션은 컬렉션 보기가 아니라 루트 폴더 보�
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "안내선에는 서로 다른 선 두 개가 필요합니다"
+
+#: crates/greycard-ui/src/panel/cull.rs
+#, fuzzy
+msgid "{name} kept on the left"
+msgstr "{name}은(는) 목록에 없습니다."
 
 #: crates/greycard-ui/src/panel/cull.rs
 msgid "{said}; {status}"

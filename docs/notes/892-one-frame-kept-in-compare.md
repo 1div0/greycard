@@ -1,4 +1,4 @@
-# One frame kept in compare
+# §892. One frame kept in compare
 
 Issue 507 asked for Lightroom's select and candidate. Cull's two-up
 showed two frames that stand together and slid along the folder, so

@@ -936,6 +936,11 @@ msgid "Compare"
 msgstr "Comparar"
 
 #: crates/greycard-slint/ui/panel/cull.slint
+#, fuzzy
+msgid "Keep this frame on the left"
+msgstr "Poner esta foto a"
+
+#: crates/greycard-slint/ui/panel/cull.slint
 msgid "Move on after a rating, flag or label"
 msgstr "Avanzar tras valorar, marcar o etiquetar"
 
@@ -3618,6 +3623,11 @@ msgstr "vista previa de la cámara"
 msgid "Soft proof on (S turns it off)"
 msgstr "Prueba en pantalla activada (S la desactiva)"
 
+#. Compare view: on the frame kept on the left
+#: crates/greycard-slint/ui/panel/viewport.slint
+msgid "Kept"
+msgstr ""
+
 #. People mask: the button over the picture that takes everyone in it
 #: crates/greycard-slint/ui/panel/viewport.slint
 msgid "All people"
@@ -4423,6 +4433,16 @@ msgid "In the grid, the frame above or below (with Shift, added)"
 msgstr "En la cuadrícula, la foto de arriba o de abajo (con Mayús, se añade)"
 
 #: crates/greycard-ui/src/keys.rs
+msgid "In Cull, swap the frame kept on the left with the one beside it"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the frame beside the left one in its place, and bring in the "
+"next"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
 msgid "The first or the last frame (with Shift, added)"
 msgstr "La primera o la última foto (con Mayús, se añade)"
 
@@ -4618,6 +4638,11 @@ msgstr "Sincronizar las fotos seleccionadas con la abierta"
 #: crates/greycard-ui/src/keys.rs
 msgid "Crop, and Done"
 msgstr "Recortar, y Listo"
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the open frame on the left while comparing two, and let it go"
+msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
 msgid "Retouch: heal, clone, and fill, and back"
@@ -6550,6 +6575,11 @@ msgstr ""
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "la guía necesita dos líneas distintas"
+
+#: crates/greycard-ui/src/panel/cull.rs
+#, fuzzy
+msgid "{name} kept on the left"
+msgstr "{name} no está en la lista."
 
 #: crates/greycard-ui/src/panel/cull.rs
 msgid "{said}; {status}"

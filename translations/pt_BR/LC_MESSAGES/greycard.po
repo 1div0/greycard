@@ -934,6 +934,11 @@ msgid "Compare"
 msgstr "Comparar"
 
 #: crates/greycard-slint/ui/panel/cull.slint
+#, fuzzy
+msgid "Keep this frame on the left"
+msgstr "Definir esta foto para"
+
+#: crates/greycard-slint/ui/panel/cull.slint
 msgid "Move on after a rating, flag or label"
 msgstr "Avançar após classificação, sinal ou rótulo"
 
@@ -3610,6 +3615,11 @@ msgstr "prévia da câmera"
 msgid "Soft proof on (S turns it off)"
 msgstr "Prova de tela ativa (S desativa)"
 
+#. Compare view: on the frame kept on the left
+#: crates/greycard-slint/ui/panel/viewport.slint
+msgid "Kept"
+msgstr ""
+
 #. People mask: the button over the picture that takes everyone in it
 #: crates/greycard-slint/ui/panel/viewport.slint
 msgid "All people"
@@ -4412,6 +4422,16 @@ msgid "In the grid, the frame above or below (with Shift, added)"
 msgstr "Na grade, a foto acima ou abaixo (com Shift, adicionada)"
 
 #: crates/greycard-ui/src/keys.rs
+msgid "In Cull, swap the frame kept on the left with the one beside it"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the frame beside the left one in its place, and bring in the "
+"next"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
 msgid "The first or the last frame (with Shift, added)"
 msgstr "A primeira ou a última foto (com Shift, adicionada)"
 
@@ -4602,6 +4622,11 @@ msgstr "Sincronizar as fotos selecionadas com a aberta"
 #: crates/greycard-ui/src/keys.rs
 msgid "Crop, and Done"
 msgstr "Cortar, e Concluído"
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the open frame on the left while comparing two, and let it go"
+msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
 msgid "Retouch: heal, clone, and fill, and back"
@@ -6526,6 +6551,11 @@ msgstr ""
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "a guia precisa de duas linhas diferentes"
+
+#: crates/greycard-ui/src/panel/cull.rs
+#, fuzzy
+msgid "{name} kept on the left"
+msgstr "{name} não está na lista."
 
 #: crates/greycard-ui/src/panel/cull.rs
 msgid "{said}; {status}"

@@ -925,6 +925,11 @@ msgid "Compare"
 msgstr "比較"
 
 #: crates/greycard-slint/ui/panel/cull.slint
+#, fuzzy
+msgid "Keep this frame on the left"
+msgstr "將此相片設為"
+
+#: crates/greycard-slint/ui/panel/cull.slint
 msgid "Move on after a rating, flag or label"
 msgstr "評星等、加旗標或色標後跳到下一張"
 
@@ -3566,6 +3571,11 @@ msgstr "相機預覽"
 msgid "Soft proof on (S turns it off)"
 msgstr "螢幕校樣已開啟（按 S 關閉）"
 
+#. Compare view: on the frame kept on the left
+#: crates/greycard-slint/ui/panel/viewport.slint
+msgid "Kept"
+msgstr ""
+
 #. People mask: the button over the picture that takes everyone in it
 #: crates/greycard-slint/ui/panel/viewport.slint
 msgid "All people"
@@ -4339,6 +4349,16 @@ msgid "In the grid, the frame above or below (with Shift, added)"
 msgstr "在格點中，上方或下方的相片（按住 Shift 則加入）"
 
 #: crates/greycard-ui/src/keys.rs
+msgid "In Cull, swap the frame kept on the left with the one beside it"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the frame beside the left one in its place, and bring in the "
+"next"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
 msgid "The first or the last frame (with Shift, added)"
 msgstr "第一張或最後一張相片（按住 Shift 則加入）"
 
@@ -4524,6 +4544,11 @@ msgstr "將所選相片同步到開啟的相片"
 #: crates/greycard-ui/src/keys.rs
 msgid "Crop, and Done"
 msgstr "裁切，及「完成」"
+
+#: crates/greycard-ui/src/keys.rs
+msgid ""
+"In Cull, keep the open frame on the left while comparing two, and let it go"
+msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
 msgid "Retouch: heal, clone, and fill, and back"
@@ -6316,6 +6341,11 @@ msgstr "智慧型收藏集只能從根資料夾的檢視儲存，不能從收藏
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "參考線需要兩條不同的線"
+
+#: crates/greycard-ui/src/panel/cull.rs
+#, fuzzy
+msgid "{name} kept on the left"
+msgstr "{name} 不在清單中。"
 
 #: crates/greycard-ui/src/panel/cull.rs
 msgid "{said}; {status}"
