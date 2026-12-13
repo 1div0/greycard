@@ -423,8 +423,15 @@ impl Model {
     /// is taken in by [`scene_entry`] first: a NaN anywhere as a black
     /// pixel, an infinity as [`SCENE_LIMIT`].
     pub fn expose(&self, rgb: [f64; 3]) -> [f64; 3] {
+        log_exposure(self.expose_raw(rgb))
+    }
+
+    /// The film's linear exposure to a scene color, before the log:
+    /// where upstream's halation and scatter act. [`log_exposure`] of
+    /// it is [`Model::expose`].
+    pub fn expose_raw(&self, rgb: [f64; 3]) -> [f64; 3] {
         upsample::rgb_to_raw(&self.exposing.tc, &self.input, scene_entry(rgb))
-            .map(|v| log10_floor(v * self.gain))
+            .map(|v| v * self.gain)
     }
 
     /// Developing the film: its density above the base, CMY. The
@@ -547,6 +554,16 @@ impl Model {
         self.taps(rgb, path).rgb_out
     }
 
+    /// Whether the output's transfer function is applied.
+    pub fn encodes(&self) -> bool {
+        self.encode.is_some()
+    }
+
+    /// Whether the folded scanner is built, for [`Path::Folded`].
+    pub fn is_folded(&self) -> bool {
+        self.folded.is_some()
+    }
+
     /// Whether the film is printed (or scanned itself).
     pub fn is_printed(&self) -> bool {
         self.print.is_some()
@@ -556,6 +573,12 @@ impl Model {
     pub fn print_factor(&self) -> Option<f64> {
         self.print.as_ref().map(|p| p.factor)
     }
+}
+
+/// A film's log10 exposure from its linear exposure: upstream's
+/// `np.log10(np.fmax(raw, 0) + 1e-10)`.
+pub fn log_exposure(raw: [f64; 3]) -> [f64; 3] {
+    raw.map(log10_floor)
 }
 
 /// The stages over pixel buffers: f32, three values a pixel, rows as

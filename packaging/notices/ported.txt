@@ -163,10 +163,14 @@ coupler settings (runtime/params_builder.py), the spectral upsampling
 (utils/gamut_compression.py), the table lookups (utils/fast_interp.py,
 utils/fast_interp_lut.py, utils/lut.py), the density curves and DIR
 couplers (model/density_curves.py, model/develop.py,
-model/couplers.py, utils/morph_curves.py), and the filming, printing,
+model/couplers.py, utils/morph_curves.py), the filming, printing,
 and scanning stages (runtime/stages, runtime/services,
-runtime/params_schema.py, utils/conversions.py), in greycard-film. Its
-profiles are not part of greycard.
+runtime/params_schema.py, utils/conversions.py), the halation,
+scatter, and unsharp mask (model/diffusion.py), the grain
+(model/grain.py), the glare (model/glare.py), the Gaussian blurs and
+their exponential fit (utils/fast_gaussian_filter.py), and the
+lognormal draw (utils/fast_stats.py), in greycard-film. Its profiles
+are not part of greycard.
 
 From rawler (https://github.com/dnglab/dnglab), LGPL-2.1, copyright
 2026 Daniel Vogelbacher: a DNG's ProfileGainTableMap read and looked

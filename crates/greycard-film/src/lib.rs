@@ -14,6 +14,12 @@
 //! science at both ends ([`color`], [`gamut`]); the parts of it that
 //! cost the build, cached by what each reads ([`parts`]).
 //!
+//! The spatial and random passes between those stages, in upstream's
+//! order, over a whole frame or a rectangle of it ([`frame`]): the
+//! scatter and halation, the couplers' diffusion, the grain
+//! ([`grain`]), the viewing glare, and the scanner's unsharp mask, on
+//! fixed separable blurs ([`spatial`]).
+//!
 //! A tone-mapping choice, so not in `greycard-core`, which never
 //! depends on this crate.
 //!
@@ -55,24 +61,28 @@
 //! three films and two papers), the filter shifts, an exposure
 //! compensation, the print exposure, the density curve gamma, the
 //! couplers' amount, the window off, ProPhoto as an output, and
-//! upstream's own LUT path (its renders ran exact); and everything
-//! spatial or random, which this crate does not yet port.
+//! upstream's own LUT path (its renders ran exact); and the spatial
+//! and random passes, checked so far against closed forms only.
 
 use std::path::PathBuf;
 
 pub mod cie;
 pub mod color;
 pub mod curves;
+pub mod frame;
 pub mod gamut;
+pub mod grain;
 pub mod lut3;
 mod npy;
 pub mod pack;
 pub mod parts;
 pub mod pixel;
+pub mod spatial;
 pub mod spectra;
 pub mod store;
 pub mod upsample;
 
+pub use frame::{Film, Image, SpatialParams};
 pub use pack::{NeutralFilters, Pack, Profile, SpectraTable};
 pub use parts::ModelCache;
 pub use pixel::{Model, Params, Path, Taps};

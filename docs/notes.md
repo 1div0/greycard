@@ -908,3 +908,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§894. The Effects tab](notes/894-the-effects-tab.md) (2026-12-13)
 - [§895. A sidecar's position in the export](notes/895-a-sidecars-position-in-the-export.md) (2026-12-13)
 - [§896. The GPU AMaZE, the same twice](notes/896-the-gpu-amaze-the-same-twice.md) (2026-12-13)
+- [§897. The film's spatial passes](notes/897-the-films-spatial-passes.md) (2026-12-13)

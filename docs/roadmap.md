@@ -369,8 +369,12 @@ What we mean to build, in no order within a theme.
       print stock chosen in a Film section, which takes the tone
       curve's place. The data reader (§878) and the per-pixel
       model on the CPU, checked against upstream's own renders
-      (§886), are in; next grain and halation, a trial
-      on real frames, the section, and the GPU. The download waits
+      (§886), and its spatial passes, halation, the couplers'
+      spread, grain, glare, and the unsharp mask (§897), are in;
+      next a trial on real frames, the section, and the GPU. To
+      decide: where our wide blurs leave upstream's (24 pixels
+      now; 64 to 100 would follow upstream closer at today's
+      sizes). The download waits
       on the author's word on three files' licenses
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,
       who saw light and dark dots, not crystals, at a high Amount and
