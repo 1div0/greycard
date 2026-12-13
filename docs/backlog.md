@@ -352,6 +352,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] A histogram of the camera's JPEG in Cull, where the scopes are
+      hidden today as there is no develop to read (issue 595): the
+      shown preview's pixels through the scopes' CPU bins, off the
+      window's thread
 - [ ] The filter columns' other counts off the window's thread: the
       Camera, Lens, Keyword, File type, and Style columns' count takes
       about 230 ms at 100,000 frames in a debug build, on the window's
@@ -601,6 +605,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Speed and memory
 
+- [ ] A card that loses its device at every start remembered (issue
+      490: a 4 GB GTX 1650 lost 8 s into each start on 66 MP
+      frames, so the window closes and opens again on the CPU every
+      time): after a loss at start, the next starts go straight to
+      the CPU's ops until the driver or the card changes, with a
+      way back in Settings
 - [ ] A setting for how much memory greycard may use, as darktable has,
       and less held while browsing on a 16 GB laptop (pixls, 2026-12-08)
 - [ ] The fp16 denoisers on WebGPU, measured 2026-11-01 on an RTX

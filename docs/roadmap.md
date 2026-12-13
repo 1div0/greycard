@@ -706,10 +706,13 @@ What we mean to build, in no order within a theme.
       7 s at 102 MP and 1 s at 24 MP on an M5 (§479): showing it is a
       judgment on those. §270 builds the reduced develop itself, for
       the edited thumbnails
-- [ ] A Clarity or Dehaze move at 102 MP takes 2.2 s and 2.0 s on an
-      M5, nearly all of it the capture sharpen's 20 iterations run
-      again after the move (§479, §480). Sharpen at the viewport's
-      scale while a slider is held, or only what is on screen
+- [ ] A Clarity or Dehaze move at 102 MP took 2.2 s and 2.0 s on an
+      M5, nearly all of it the capture sharpen run again after the
+      move (§479, §480). The one-pass sharpen (§811), the sharpen of
+      what is on screen first (§745), and quicker box filters have
+      been in since: a tester measures 0.64 s a Clarity move at 102
+      MP on an M3 (issue 506). Measure both again on our own Mac
+      and drop this if they hold
 - [ ] The survey's ends for NEF, ARW, RW2 and DNG (§324): the IFD
       chain, EXIF and maker note walked to where they end and read as
       the head, the DNG's directory at its end as the tail, so those
