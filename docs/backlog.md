@@ -1168,6 +1168,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Merge: HDR, panorama, and focus stacks
 
+- [ ] A masked DNG, the rest (§898): the outside painted white or
+      left transparent, not only framed out; a turned crop in the
+      file's packet honored (the camera frame has no angle); a DNG's
+      DefaultUserCrop through the same frame; a frame under a tenth
+      of the picture ignored; whether Lightroom's HDR merges carry a
+      mask, which would cost them the automatic lens profile;
+      rawler's own full-size mask decode at every open (about 1.8 s
+      on a 110 MP panorama) skipped or reused; and the lens panel's
+      "no profile for" on a merged frame, where a profile exists
+      and is not applied by itself, which needs its own words
 - [ ] A merge of camera-framed frames opens at the sensor's aspect:
       a merged DNG carries no maker note (§681)
 - [ ] A focus stack's glow round a bright unclipped object, and the

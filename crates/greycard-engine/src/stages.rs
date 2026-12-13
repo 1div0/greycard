@@ -1490,6 +1490,12 @@ pub fn stages(
             Skip::Unavailable("a panorama's lens was corrected when it was merged"),
         );
     }
+    // A merge another program made has no profile of its file's lens
+    // (`greycard_lens::picked_correction`): the switch says so, so the
+    // section asks for nothing it would not get.
+    if facts.identity.shot.merged && lens.chosen == greycard_edit::LensChoice::FromFile {
+        lens.profile = false;
+    }
     if !lens.is_identity(lenses.is_some()) {
         s.op(Stage::Lens(corrections(w, h, facts, &lens, lenses)));
     }
@@ -3279,6 +3285,31 @@ mod tests {
             o,
             Stage::Lens(c) if c.len() == 1 && c[0].vignetting.is_none()
         )));
+
+        // A merge another program made: no lens step for the file's own
+        // lens, its section standing down whole; one picked by hand
+        // still corrects.
+        let merge = |mut f: Facts| {
+            f.identity.shot.merged = true;
+            f
+        };
+        let s = stages(
+            &edit,
+            &Purpose::Viewport,
+            &merge(with_shot(raw(0))),
+            Some(&db),
+        );
+        assert!(!s.ops().any(|o| matches!(o, Stage::Lens(_))), "{s:?}");
+        let s = stages(
+            &picked,
+            &Purpose::Viewport,
+            &merge(with_shot(raw(0))),
+            Some(&db),
+        );
+        assert!(
+            s.ops()
+                .any(|o| matches!(o, Stage::Lens(c) if c[0].distortion.is_some()))
+        );
     }
 
     /// An edit from before the chroma blend, its blend seeded low from

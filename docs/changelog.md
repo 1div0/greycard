@@ -35,6 +35,8 @@ design note behind it.
 
 ### Develop
 
+- A panorama merged in Lightroom opens framed to its stitched area, without the smeared filler at its edges, and gets no automatic lens profile (issue 589)
+  ([§898](https://github.com/jessolmstead/greycard/blob/master/docs/notes/898-a-merged-dngs-mask-and-crop.md)).
 - The AMaZE demosaic on the GPU gives the same pixels every time on AMD graphics under Mesa, where two runs could differ slightly
   ([§896](https://github.com/jessolmstead/greycard/blob/master/docs/notes/896-the-gpu-amaze-the-same-twice.md)).
 - Dragging a slider records one history step, a moment after it is let go, however long it is held still on the way

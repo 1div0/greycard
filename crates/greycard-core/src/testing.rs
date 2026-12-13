@@ -7,6 +7,7 @@
 pub mod dcp;
 pub mod heif;
 pub mod own_render;
+pub mod panorama;
 pub mod raf;
 
 /// A test's folder removed, tried again for a while when the system

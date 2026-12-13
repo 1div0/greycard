@@ -8278,7 +8278,8 @@ pub(crate) mod tests {
             [
                 ("a.RAF".to_string(), None, 0),
                 ("b.raf".to_string(), None, 0),
-                ("c.DNG".to_string(), Some(2.0), 1),
+                // The step from 31 reads every DNG row again.
+                ("c.DNG".to_string(), Some(2.0), 0),
             ]
         );
         drop(lib);
@@ -8333,7 +8334,8 @@ pub(crate) mod tests {
                 // marks fixed RAFs unread for Color / Color Chrome.
                 ("a.RAF".to_string(), Some(2.0), 0),
                 ("b.raf".to_string(), Some(2.0), 0),
-                ("c.DNG".to_string(), Some(2.0), 1),
+                // The step from 31 reads every DNG row again.
+                ("c.DNG".to_string(), Some(2.0), 0),
             ]
         );
         drop(lib);
@@ -8384,7 +8386,8 @@ pub(crate) mod tests {
             [
                 ("a.RAF".to_string(), Some(2.0), 0),
                 ("b.raf".to_string(), Some(2.0), 1),
-                ("c.DNG".to_string(), Some(2.0), 1),
+                // The step from 31 reads every DNG row again.
+                ("c.DNG".to_string(), Some(2.0), 0),
             ]
         );
         drop(lib);
@@ -8582,7 +8585,9 @@ pub(crate) mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap();
-        assert_eq!(unread, ["a.DNG"]);
+        // The step from 31 reads every DNG row again, the one
+        // with a maker too.
+        assert_eq!(unread, ["a.DNG", "b.DNG"]);
         drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }
@@ -8631,7 +8636,58 @@ pub(crate) mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap();
-        assert_eq!(unread, ["a.DNG"]);
+        // The step from 31 reads every DNG row again, the one
+        // with a maker too.
+        assert_eq!(unread, ["a.DNG", "b.DNG"]);
+        drop(lib);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A DNG may now have a camera frame (a merged panorama's mask): a
+    /// schema 31 library marks every DNG row's tags unread, a failed
+    /// read's mark cleared too, so the next pass reads its head once;
+    /// any other raw's row is left as it was.
+    #[test]
+    fn a_schema_31_library_marks_its_dng_rows_unread() {
+        let dir = scratch("migrate-31");
+        let db = dir.join("library.sqlite");
+        let shoot_dir = dir.join("shoot");
+        std::fs::create_dir_all(&shoot_dir).unwrap();
+        let (r5, r6, a7) = shoot(&shoot_dir);
+        {
+            let mut lib = Library::open(&db).unwrap();
+            lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+            for (path, name, failed) in [
+                (&r5, "a.DNG", None),
+                (&r6, "b.dng", Some("0.14.1")),
+                (&a7, "c.PEF", Some("0.14.1")),
+            ] {
+                lib.conn
+                    .execute(
+                        "UPDATE files SET name = ?, style_read = 1, style_failed = ? WHERE path = ?",
+                        params![name, failed, path_bytes(path)],
+                    )
+                    .unwrap();
+            }
+            lib.conn.execute_batch("PRAGMA user_version = 31;").unwrap();
+        }
+        let lib = Library::open(&db).unwrap();
+        let rows: Vec<(String, i64, Option<String>)> = lib
+            .conn
+            .prepare("SELECT name, style_read, style_failed FROM files ORDER BY name")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("a.DNG".to_string(), 0, None),
+                ("b.dng".to_string(), 0, None),
+                ("c.PEF".to_string(), 1, Some("0.14.1".to_string())),
+            ]
+        );
         drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }

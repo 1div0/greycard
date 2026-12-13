@@ -3269,9 +3269,11 @@ pub(super) const OLYMPUS_CROP_HEIGHT: u16 = 0x0615;
 pub(super) const OLYMPUS_ASPECT_FRAME: u16 = 0x1113;
 
 /// The camera's frame of the raw read from `file`, in sensor samples:
-/// `None` for a maker whose frame is not read, a DNG (whose converter
-/// has said what it kept), a note that does not say, a frame that is
-/// the whole valid area, and one that does not lie inside it.
+/// `None` for a maker whose frame is not read, a note that does not
+/// say, a frame that is the whole valid area, and one that does not lie
+/// inside it. A DNG's is the frame its transparency mask asks for
+/// (`transparency::dng_frame`: a merged panorama's), none for one
+/// without a mask.
 pub(crate) fn frame_stream(mut file: impl Read + Seek) -> Result<Option<CameraFrame>> {
     // From the start, wherever a reader before this one left it.
     file.seek(SeekFrom::Start(0))?;
@@ -3283,7 +3285,7 @@ pub(crate) fn frame_stream(mut file: impl Read + Seek) -> Result<Option<CameraFr
     let mut tiff = Tiff::new(file)?;
     let (ifd0, endian) = tiff_ifd0(&mut tiff)?;
     if find(&ifd0, TAG_DNG_VERSION).is_some() {
-        return Ok(None);
+        return Ok(super::transparency::dng_frame(&mut tiff, &ifd0, endian));
     }
     let make = find(&ifd0, TAG_MAKE)
         .and_then(|f| tiff.ascii(&f))
@@ -3340,6 +3342,22 @@ pub(crate) fn frame_stream(mut file: impl Read + Seek) -> Result<Option<CameraFr
             orientation,
         }),
     )
+}
+
+/// Whether the raw read from `file` is a DNG another program merged
+/// from several frames (`transparency::dng_merged`); false for every
+/// other file.
+pub(crate) fn merged_stream(mut file: impl Read + Seek) -> Result<bool> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut head = [0u8; 2];
+    if read_up_to(&mut file, &mut head)? < 2 || !(head == *b"II" || head == *b"MM") {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::Start(0))?;
+    let mut tiff = Tiff::new(file)?;
+    let (ifd0, endian) = tiff_ifd0(&mut tiff)?;
+    Ok(find(&ifd0, TAG_DNG_VERSION).is_some()
+        && super::transparency::dng_merged(&mut tiff, &ifd0, endian))
 }
 
 // The sensor behind a merged frame. A High Res Shot is a frame the

@@ -1151,7 +1151,20 @@ fn decode_source(source: &RawSource) -> Result<(RawFrame, RawMetadata)> {
         frame.orientation = o;
     }
     frame.shot = shot_of(&metadata);
-    frame.shot.camera_frame = camera_frame_of(source, frame.crop);
+    // A DNG with no crop develops whole, and its mask's frame is of
+    // that whole; any other raw's frame is kept only for its crop.
+    let dng = decoder.format_hint() == ::rawler::decoders::FormatHint::DNG;
+    let cut = match frame.crop {
+        None if dng => Some(Rect {
+            x: 0,
+            y: 0,
+            width: frame.width,
+            height: frame.height,
+        }),
+        crop => crop,
+    };
+    frame.shot.camera_frame = camera_frame_of(source, cut);
+    frame.shot.merged = merged_of(source);
     let area = frame
         .crop
         .map_or((frame.width, frame.height), |c| (c.width, c.height));
@@ -1513,6 +1526,24 @@ fn camera_frame_of(source: &RawSource, crop: Option<Rect>) -> Option<crate::raw:
     }
 }
 
+/// Whether another program merged the raw from several frames, as its
+/// DNG says (`style::merged_stream`); a file the reader cannot read was
+/// not.
+fn merged_of(source: &RawSource) -> bool {
+    match super::style::merged_stream(std::io::Cursor::new(source.buf())) {
+        Ok(merged) => {
+            if merged {
+                log::info!("a merge another program made: no lens profile picked by itself");
+            }
+            merged
+        }
+        Err(e) => {
+            log::debug!("whether it is a merge: {e}");
+            false
+        }
+    }
+}
+
 /// The pixels a photosite of a frame the camera merged into more
 /// pixels than its sensor has (`style::merged_sensor_stream`), its
 /// valid `area` over the sensor's; none for every other frame, and for
@@ -1588,6 +1619,7 @@ pub(crate) fn shot_of(metadata: &RawMetadata) -> Shot {
         focus_distance: exif.subject_distance.as_ref().and_then(rational),
         iso: iso_of(exif),
         exposure_time: exif.exposure_time.as_ref().and_then(rational),
+        merged: false,
         camera_frame: None,
         focus_point: None,
         exposure_lift: None,

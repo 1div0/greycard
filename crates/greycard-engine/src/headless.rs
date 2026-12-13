@@ -3150,6 +3150,43 @@ mod tests {
         }
     }
 
+    /// A merged panorama's DNG, its transparency mask leaving filler at
+    /// its lower corners and along its bottom, exports framed to the
+    /// stitched area when no edit of ours crops it, nothing recorded for
+    /// it; an edit with a crop of its own keeps it, here the whole
+    /// frame, filler and all.
+    #[test]
+    fn a_panorama_with_a_mask_exports_its_stitched_area() {
+        use greycard_core::testing::panorama::{Panorama, panorama_dng};
+        let scratch = Scratch::new("pano-frame");
+        let source = scratch.0.join("PANO.dng");
+        std::fs::write(&source, panorama_dng(&Panorama::default())).unwrap();
+        let export = |name: &str, crop: Option<greycard_edit::geometry::Crop>| {
+            let out = scratch.0.join(name);
+            let req = Request {
+                no_sidecars: true,
+                ..to(&[&source], &out)
+            };
+            let mut plan = plan(&req, &Shared::default(), None, None).unwrap();
+            plan.frames
+                .iter_mut()
+                .for_each(|f| f.edit.geometry.crop = crop);
+            let finished = run(plan, Err("--cpu".into()));
+            assert!(finished.succeeded(), "{}", finished.line);
+            image::open(&out).unwrap().to_rgb16().dimensions()
+        };
+        // The mask is opaque over 4..60 by 0..34 of the 64 by 40.
+        assert_eq!(export("framed.tif", None), (56, 34));
+        let whole = greycard_edit::geometry::Crop {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        };
+        assert_eq!(export("whole.tif", Some(whole)), (64, 40));
+        assert!(Sidecar::find(&source).is_none(), "nothing written for it");
+    }
+
     /// [`a_mosaic_exports_alike_from_the_window_and_the_command_line`]'s
     /// check, on the edit `with` makes of the frame's: the file's
     /// pixels, which both exports wrote.

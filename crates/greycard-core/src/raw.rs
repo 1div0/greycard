@@ -868,6 +868,13 @@ pub struct Shot {
     /// whose pixels are its photosites ([`Shot::pixels_per_site()`]).
     /// What a radius set in the sensor's pixels is multiplied by.
     pub pixels_per_site: Option<f32>,
+    /// A picture another program merged from several frames, as its
+    /// DNG says: a transparency mask, or its XMP packet's
+    /// `aux:IsMergedPanorama` (`decode::transparency::dng_merged`). It
+    /// is in no one frame's geometry, so the lens profile its lens
+    /// names is not picked for it by itself (`greycard_lens::picked_correction`);
+    /// one picked by hand still is. Our own merges say so in their tag.
+    pub merged: bool,
 }
 
 /// What the frame was shot at, in words, for a display to show: the
@@ -1282,6 +1289,7 @@ mod tests {
             focus_point: None,
             exposure_lift: None,
             pixels_per_site: None,
+            merged: false,
         };
         let s = shot.summary("Canon", "Canon EOS R5");
         assert_eq!(s.camera, "Canon EOS R5 \u{b7} RF50mm F1.2 L USM");

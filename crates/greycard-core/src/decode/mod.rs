@@ -18,6 +18,8 @@ mod rating;
 pub mod rawler_backend;
 mod sparse;
 pub mod style;
+mod transparency;
+pub mod xmp_crop;
 
 pub(crate) use buffers::Filled;
 pub use buffers::{
@@ -432,8 +434,9 @@ pub fn camera_frame_path(path: impl AsRef<Path>) -> Result<Option<crate::raw::Ca
 }
 
 /// The extensions of the raws [`camera_frame_path`] can find a frame in:
-/// Olympus's and OM System's. Another maker read later adds its own.
-const FRAMED_EXTENSIONS: [&str; 2] = ["orf", "ori"];
+/// Olympus's and OM System's, and a DNG with a transparency mask (a
+/// merged panorama's). Another maker read later adds its own.
+const FRAMED_EXTENSIONS: [&str; 3] = ["orf", "ori", "dng"];
 
 /// Whether the file at `path` may decode with a saturation level above
 /// its white ([`crate::raw::Levels::saturation`]), by its name alone: a
@@ -542,6 +545,15 @@ pub fn focus_point_path(
 
 /// How much of a file's head [`focus_point_path`] reads at once.
 const FOCUS_HEAD: u64 = 128 << 10;
+
+/// [`camera_frame_path`]'s read of a file held in memory, guarded, with
+/// no check against the decoder's size: what the fuzz target reads.
+/// None where nothing will read.
+pub fn camera_frame_bytes(bytes: &[u8]) -> Option<crate::raw::CameraFrame> {
+    rawler_backend::guarded(|| None, || style::frame_stream(std::io::Cursor::new(bytes)))
+        .ok()
+        .flatten()
+}
 
 /// [`focus_point_path`] on a file's bytes in memory, unguarded.
 pub fn focus_point_bytes(bytes: &[u8]) -> Result<Option<(crate::raw::FocusPoint, Orientation)>> {

@@ -2045,6 +2045,7 @@ dependencies = [
  "flate2",
  "half",
  "image",
+ "jxl-oxide",
  "libc",
  "libloading 0.9.1",
  "libm",
