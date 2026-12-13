@@ -161,6 +161,18 @@ impl RgbSpace {
         }
     }
 
+    /// A linear RGB encoded as upstream's scan encodes it:
+    /// colour-science's `RGB_to_RGB` from the space to itself, which
+    /// goes through XYZ on the space's two matrices before the curve.
+    /// For sRGB and ProPhoto those are rounded each on its own, so
+    /// their product is not quite the identity: sRGB's lifts white by
+    /// 1.5e-5, 5.4e-5, and 1.6e-5, which moves an encoded mid grey's
+    /// green by 1.2e-5. Rec.2020's inverse is exact.
+    pub fn encode_rgb(self, rgb: [f64; 3]) -> [f64; 3] {
+        let round_trip = mul(&self.from_xyz(), &self.to_xyz());
+        mulv(&round_trip, rgb).map(|v| self.encode(v))
+    }
+
     /// The inverse of [`RgbSpace::encode`].
     pub fn decode(self, v: f64) -> f64 {
         match self {
@@ -538,6 +550,20 @@ mod tests {
             assert!((srgb_decode(srgb_encode(v)) - v).abs() < 1e-12);
         }
         assert!((srgb_encode(0.18) - 0.461356).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_rgb_is_encoded_through_its_spaces_rounded_matrices() {
+        // sRGB white through IEC 61966-2-1's two rounded matrices, by
+        // hand: 1.0000149, 1.0000540, 1.0000159; then the curve.
+        let want = [1.000_014_9, 1.000_054_05, 1.000_015_85].map(srgb_encode);
+        let got = RgbSpace::Srgb.encode_rgb([1.0; 3]);
+        assert!(close(got, want, 1e-9), "{got:?} {want:?}");
+        assert!(got[1] - srgb_encode(1.0) > 2e-5, "{got:?}");
+        // Rec.2020's inverse is exact: the curve alone.
+        let rgb = [0.02, 0.18, 0.7];
+        let got = RgbSpace::Rec2020.encode_rgb(rgb);
+        assert!(close(got, rgb.map(|v| RgbSpace::Rec2020.encode(v)), 1e-12));
     }
 
     #[test]

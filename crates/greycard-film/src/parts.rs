@@ -422,7 +422,7 @@ impl FoldedScanner {
             let xyz = scanner.scan.sums(cmy).map(|v| 10f64.powf(log10_floor(v)));
             let rgb = compressor.apply(color::mulv(&m, xyz));
             if encode {
-                rgb.map(|v| space.encode(v))
+                space.encode_rgb(rgb)
             } else {
                 rgb.map(fold_shape)
             }

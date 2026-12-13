@@ -27,21 +27,36 @@
 //! with [`gamut::OutputCompress::baselines`] (OkLCh, the two-sided
 //! lightness knee), ProPhoto in, sRGB out, encoded, the print exposure
 //! compensated ([`Params::upstream`]), on the exact path. There we meet
-//! them to 3e-7 in log exposure and density and 3.6e-5 in the linear
+//! them to 3.1e-7 in log exposure and density and 1.9e-7 in the linear
 //! output.
 //!
-//! They do not check, and until reference renders exist only our own
-//! tests do: the CAM16-UCS compression that is upstream's default now
-//! (and ours, [`gamut::OutputCompress::default`]); Rec.2020 linear in
-//! and out, greycard's own ends; saturated inputs; positive films and
-//! scanned films; other print stocks and the filter shifts; and the
-//! table paths, never against upstream's own LUT path. At 33³, over
-//! the tests' colors, ours against our exact path ([`Path::Table`])
-//! measures ΔE 0.015 at most, asserted under 0.05; the fold against
-//! the tables ([`Path::Folded`]) 0.19, asserted under 0.25, and for
-//! OkLCh into sRGB, whose compression creases the sharpest, 0.55,
-//! asserted under 0.8. Between those colors, on one such crease, the
-//! fold reaches 1.7 at 33³ and 0.27 at 65³.
+//! Reference renders made once by upstream's own pipeline (0.3.4,
+//! `tests/refs.rs`) check the rest of the per-pixel model, at every
+//! tap: Portra 400 on Endura and Gold 200 on Crystal Archive, ProPhoto
+//! in and sRGB out; Velvia 100, a slide, scanned; and Portra 400 on
+//! Endura in linear Rec.2020 both ends; each with the CAM16-UCS
+//! compression (upstream's default, and ours,
+//! [`gamut::OutputCompress::default`]) and with OkLCh, linear and
+//! encoded, over a 17³ cube across the input gamut (its saturated
+//! corners included) and a grey ramp from 8 stops under mid grey to 4
+//! over. On the exact path we meet them to 3.3e-6 in log exposure and
+//! density, 1.2e-6 in the output, ΔE 1e-4. Against them, at 33³, the
+//! tables ([`Path::Table`]) measure ΔE 0.017 at most and the fold
+//! ([`Path::Folded`]) 0.19, and for OkLCh, whose compression creases
+//! the sharpest, 1.6 on one cube color of the scanned slide.
+//!
+//! Against our exact path, over the tests' colors, the tables measure
+//! ΔE 0.015 at most, asserted under 0.05; the fold against the tables
+//! 0.19, asserted under 0.25, and for OkLCh into sRGB 0.55, asserted
+//! under 0.8. Between those colors, on one crease, the fold reaches
+//! 1.7 at 33³ and 0.27 at 65³.
+//!
+//! Still unchecked against upstream: other stocks (the renders hold
+//! three films and two papers), the filter shifts, an exposure
+//! compensation, the print exposure, the density curve gamma, the
+//! couplers' amount, the window off, ProPhoto as an output, and
+//! upstream's own LUT path (its renders ran exact); and everything
+//! spatial or random, which this crate does not yet port.
 
 use std::path::PathBuf;
 

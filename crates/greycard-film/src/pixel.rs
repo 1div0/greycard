@@ -83,7 +83,7 @@ pub struct Params {
     /// `io.output_color_space`, linear before [`Params::output_encode`].
     pub output: RgbSpace,
     /// `io.output_cctf_encoding`: the output space's own transfer
-    /// function, [`RgbSpace::encode`].
+    /// function, as upstream applies it, [`RgbSpace::encode_rgb`].
     pub output_encode: bool,
     /// `camera.exposure_compensation_ev`, within ±[`EXPOSURE_EV_LIMIT`].
     pub exposure_ev: f64,
@@ -502,10 +502,11 @@ impl Model {
     }
 
     /// The output space's transfer function, when the settings ask for
-    /// it; else the linear RGB as it is.
+    /// it, as upstream applies it ([`RgbSpace::encode_rgb`]); else the
+    /// linear RGB as it is.
     pub fn encode(&self, rgb: [f64; 3]) -> [f64; 3] {
         match self.encode {
-            Some(space) => rgb.map(|v| space.encode(v)),
+            Some(space) => space.encode_rgb(rgb),
             None => rgb,
         }
     }
@@ -1275,6 +1276,9 @@ pub(crate) mod tests {
         }
     }
 
+    /// Encoded as upstream encodes it: through the space's two rounded
+    /// matrices before its curve ([`RgbSpace::encode_rgb`]), which for
+    /// sRGB is not the curve alone.
     #[test]
     fn the_output_is_encoded_with_its_own_spaces_curve() {
         for output in [RgbSpace::Srgb, RgbSpace::ProPhoto, RgbSpace::Rec2020] {
@@ -1288,9 +1292,13 @@ pub(crate) mod tests {
                 ..Params::new()
             });
             for g in [0.02, 0.18, 0.7] {
-                let a = linear.render([g; 3], Path::Exact).map(|v| output.encode(v));
+                let lin = linear.render([g; 3], Path::Exact);
                 let b = encoded.render([g; 3], Path::Exact);
-                assert_eq!(a, b, "{output:?} {g}");
+                assert_eq!(output.encode_rgb(lin), b, "{output:?} {g}");
+                if output == RgbSpace::Srgb {
+                    let curve = lin.map(|v| output.encode(v));
+                    assert!((b[1] - curve[1]).abs() > 1e-6, "{output:?} {g}");
+                }
             }
         }
     }

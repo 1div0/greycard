@@ -178,10 +178,11 @@ fn the_exact_model_meets_upstreams_baselines() {
     let mut failed = Vec::new();
     for case in CASES {
         let (d, lin) = worst(&pack, case, &params);
-        // What the port reaches (3e-7 in log exposure and density,
-        // 3.6e-5 in the output, linear), with a margin.
+        // What the port reaches (3.1e-7 in log exposure and density,
+        // 1.5e-7 in the output as written and 1.9e-7 linear), with a
+        // margin.
         let (bound, what) = match case.tap {
-            Tap::RgbOut => (1e-4, lin.max(d)),
+            Tap::RgbOut => (1e-6, lin.max(d)),
             _ => (1e-6, d),
         };
         eprintln!(

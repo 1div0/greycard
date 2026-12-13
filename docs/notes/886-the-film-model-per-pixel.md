@@ -42,7 +42,16 @@ creases, where the bilinear chroma-limit table and the gamut cube's
 faces bend the output sharply inside one cell. The test asserts the
 bounds at two sizes and that the mean error falls with size.
 
-**Not yet checked:** the CAM16-UCS path, Rec.2020 ends, positive and
-scanned films, and other stocks, against upstream itself. Reference
-renders made once in the sandbox now exist for those and are the
-next check, before the spatial effects.
+**Against upstream's own renders.** Reference arrays made once in
+the sandbox (three stock pairs and a Rec.2020 case, both
+compressions, a 17³ cube and a ramp, every tap) are met on the exact
+path to 3.3e-6 in density and 1.2e-6 in output, ΔE 1e-4. They found
+one difference: upstream encodes through the output space's two
+rounded matrices, whose product is not the identity for sRGB and
+ProPhoto, and we applied the curve alone, 1.6e-4 off at worst. We
+now do as upstream does, which also brought the shipped baselines
+from 3.6e-5 to 1.9e-7.
+
+**Not yet checked** against upstream: other stocks, the filter
+shifts and the other print settings, ProPhoto as an output, and
+upstream's own table path.
