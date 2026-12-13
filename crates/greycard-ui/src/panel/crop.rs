@@ -894,6 +894,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             // pointer's): the crop as dragged so far is the edit, as
             // the release would have made it, which now finds nothing.
             let mid_drag = reset_crop_mode_state(&mut st);
+            crate::panel::viewport::view_not_carried(&mut st);
             // The crop opens under the starting aspect, on a frame
             // with none of its own; a ratio taken crops it, an aspect
             // held changes nothing stored.

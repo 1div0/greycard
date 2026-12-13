@@ -7,8 +7,9 @@
 // profile and the soft proof's, the same choices the panel's MONITOR
 // and SOFT PROOF sections make, bound to the window's own properties
 // so a change in either place shows in both, with whether opening a
-// panel section folds the rest and whether the panels' arrows
-// wait for the pointer beside the canvas. Library: the folder a launch opens
+// panel section folds the rest, whether the panels' arrows
+// wait for the pointer, and whether a frame chosen keeps the zoom of
+// the frame left, beside the canvas. Library: the folder a launch opens
 // and the view it opens in; the grid's filter bar and cell size;
 // where the sidecars go and whether an XMP goes beside them, and with
 // frames open the move that puts their sidecars where the setting
@@ -189,6 +190,9 @@ export component SettingsSheet inherits Rectangle {
     /// Picture pixels past 100% drawn as blocks, at whole zooms only.
     in-out property <bool> actual-pixels;
     callback actual-pixels-changed();
+    /// A frame chosen keeps the zoom of the frame left.
+    in-out property <bool> keep-zoom;
+    callback keep-zoom-changed();
     /// The monitor's profile: as the panel's MONITOR section has it.
     in-out property <string> display-profile;
     in-out property <string> display-monitor;
@@ -697,6 +701,13 @@ export component SettingsSheet inherits Rectangle {
                                     label: @tr("Show actual pixels at 200% and above");
                                     checked <=> root.actual-pixels;
                                     toggled => { root.actual-pixels-changed(); }
+                                }
+                                Toggle {
+                                    // Workspace: a frame chosen in Develop or
+                                    // Cull opens at the zoom of the frame left
+                                    label: @tr("Keep the zoom between frames");
+                                    checked <=> root.keep-zoom;
+                                    toggled => { root.keep-zoom-changed(); }
                                 }
                                 Toggle {
                                     // Interface: the develop panel's sections

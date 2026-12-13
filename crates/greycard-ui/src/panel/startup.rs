@@ -645,6 +645,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
     app.set_filter_attribute_open(attribute_open);
     app.set_filter_metadata_open(metadata_open);
     app.set_actual_pixels(remembered.actual_pixels);
+    app.set_keep_zoom(remembered.keep_zoom);
     app.set_camera_profiles_all(remembered.profiles_all_cameras);
     if remembered.curve_mode == PARAMETRIC {
         app.set_curve_mode(PARAMETRIC.into());
@@ -2761,6 +2762,7 @@ fn merged(
         filter_columns,
         filter_tabs,
         actual_pixels,
+        keep_zoom,
         grid_wheel,
         folder_tree_subfolders,
         profiles_all_cameras,
@@ -2839,6 +2841,7 @@ fn merged(
     settings.filter_columns = filter_columns;
     settings.filter_tabs = filter_tabs;
     settings.actual_pixels = actual_pixels;
+    settings.keep_zoom = keep_zoom;
     settings.grid_wheel = grid_wheel;
     settings.folder_tree_subfolders = folder_tree_subfolders;
     settings.profiles_all_cameras = profiles_all_cameras;
@@ -3160,6 +3163,8 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
         mat: false,
         // Written as the switch is flipped; the caller keeps the file's.
         actual_pixels: false,
+        // Written as the switch is flipped; the caller keeps the file's.
+        keep_zoom: false,
         collapsed: read_folds(app),
         section_orders: crate::panel::order::read(app),
         shares: crate::panel::shares::read(app),

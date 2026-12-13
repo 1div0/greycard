@@ -2766,6 +2766,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 debounce: _,
                 save_timer: _,
                 image_size: _,
+                centered_in: _,
                 zoom: _,
                 mat: _,
                 center: _,
@@ -2773,6 +2774,12 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 settle_for: _,
                 laid: _,
                 stood_view: _,
+                // By the frame, followed below.
+                arriving,
+                places,
+                placed,
+                scrolled,
+                carried_stand_in,
                 zoom_free: _,
                 renderer: _,
                 gpu: _,
@@ -2899,6 +2906,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
     for p in masks_failed.values_mut().filter_map(|(_, p)| p.as_mut()) {
         follow(p, was, to);
     }
+    follow_frames(places, was, to);
     let frame = zoom_back.as_mut().and_then(|b| b.frame.as_mut());
     for p in [
         panel_mosaic.as_mut().map(|(p, _)| p),
@@ -2909,6 +2917,13 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
         lens_frame.as_mut().map(|k| &mut k.path),
         before_as_shot.as_mut().map(|(k, _)| &mut k.path),
         frame.map(|(k, _)| &mut k.path),
+        arriving.as_mut().map(|a| &mut a.frame.path),
+        placed.as_mut().map(|k| &mut k.path),
+        scrolled
+            .as_mut()
+            .and_then(|(_, k)| k.as_mut())
+            .map(|k| &mut k.path),
+        carried_stand_in.as_mut().map(|(k, _)| &mut k.path),
     ]
     .into_iter()
     .flatten()

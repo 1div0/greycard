@@ -2288,6 +2288,767 @@ fn frames_arrowed_through_while_zoomed_open_fitted() {
     assert_eq!(view_of(&state).0, 0.0, "3 opens fitted");
 }
 
+/// Frame 0 of a developed window viewed at 1:1 on the point three
+/// quarters across and a quarter down, the zoom kept between frames.
+fn kept_at_one_to_one(dir: &str) -> (App, Rc<Shared>, Rc<Worker>) {
+    let (app, state, worker) = developed_window(4, Some(dir));
+    app.set_keep_zoom(true);
+    let mut st = state.borrow_mut();
+    assert_eq!(st.develop.image_size, (6000, 4000));
+    st.develop.zoom = 1.0;
+    st.develop.center = (4500.0, 1000.0);
+    drop(st);
+    (app, state, worker)
+}
+
+/// With the zoom kept between frames, a step at 1:1 in Develop opens
+/// the next frame at 1:1 on the same spot: on its camera picture
+/// standing in, and on its develop when that lands.
+#[test]
+fn with_the_zoom_kept_a_step_lands_at_one_to_one_on_the_same_spot() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-stand-in");
+    app.invoke_select(1);
+    let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+    deliver_preview(&app, loaded);
+    lay_out_stand_in(&app, &state);
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "on the stand-in");
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "on the develop");
+}
+
+/// With no camera picture to stand in, the develop of the frame
+/// stepped to lands at the zoom kept, on the same spot of a frame of
+/// another shape: a portrait after a landscape.
+#[test]
+fn with_the_zoom_kept_a_develop_with_no_stand_in_lands_on_the_same_spot() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-no-stand-in");
+    app.invoke_select(1);
+    assert_eq!(standing_in(&state.borrow()), None);
+    land_and_lay_out(&app, &state, (4000, 6000));
+    near_view(view_of(&state), (1.0, (3000.0, 1500.0)), "the same spot");
+}
+
+/// The view of the open frame moved by hand to `center`, a point of
+/// its picture on screen, as a drag pans there.
+fn pan_to(app: &App, state: &Rc<Shared>, center: (f32, f32)) {
+    let (dx, dy) = {
+        let st = state.borrow();
+        let (vw, vh) = (
+            app.get_view_width().max(1) as u32,
+            app.get_view_height().max(1) as u32,
+        );
+        let zoom = crate::panel::viewport::effective_zoom(&st, vw, vh);
+        let scale = app.window().scale_factor();
+        (
+            (st.develop.center.0 - center.0) * zoom / scale,
+            (st.develop.center.1 - center.1) * zoom / scale,
+        )
+    };
+    app.invoke_pan(dx, dy);
+}
+
+/// A frame moved about in by hand while zoomed, left, and come back to
+/// returns at its own place, at the zoom carried; a frame with no place
+/// of its own takes the place of the frame left.
+#[test]
+fn with_the_zoom_kept_a_frame_comes_back_at_its_own_place() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-own-place");
+    pan_to(&app, &state, (4200.0, 1200.0));
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    state.borrow_mut().develop.zoom = 2.0;
+    pan_to(&app, &state, (1500.0, 2000.0));
+    app.invoke_select(0);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (2.0, (4200.0, 1200.0)), "frame 0's own");
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (2.0, (1500.0, 2000.0)), "frame 1's own");
+    app.invoke_select(2);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (2.0, (1500.0, 2000.0)), "the place left");
+}
+
+/// Frames only passed through keep no place: a burst stepped through on
+/// the eyes, gone back to its start, and panned there to the hands
+/// shows the hands on every frame of the second pass, whether the
+/// frames' develops landed on the first or not.
+#[test]
+fn with_the_zoom_kept_frames_passed_untouched_keep_no_place() {
+    for landed in [true, false] {
+        let (app, state, _worker) = kept_at_one_to_one("keep-passed");
+        let eyes = (1.0, (4500.0, 1000.0));
+        let hands = (1.0, (2000.0, 3000.0));
+        let step = |to: i32| {
+            app.invoke_select(to);
+            let loaded = camera_picture(&state.borrow(), to as usize, (6000, 4000));
+            deliver_preview(&app, loaded);
+            lay_out_stand_in(&app, &state);
+            if landed {
+                land_and_lay_out(&app, &state, (6000, 4000));
+            }
+        };
+        for to in [1, 2, 3, 2, 1, 0] {
+            step(to);
+            near_view(view_of(&state), eyes, "the first pass, on the eyes");
+        }
+        pan_to(&app, &state, hands.1);
+        for to in [1, 2, 3] {
+            step(to);
+            near_view(view_of(&state), hands, "the second, on the hands");
+        }
+        step(0);
+        near_view(view_of(&state), hands, "where it was moved");
+        let st = state.borrow();
+        assert_eq!(st.develop.places.len(), 1, "only the frame moved has one");
+    }
+}
+
+/// The zoom kept between frames keeps a fit too: a step at fit
+/// stays fitted under the stand-in and the develop.
+#[test]
+fn with_the_zoom_kept_a_step_at_fit_stays_fitted() {
+    let (app, state, _worker) = developed_window(4, Some("keep-fit"));
+    app.set_keep_zoom(true);
+    assert_eq!(view_of(&state).0, 0.0);
+    app.invoke_select(1);
+    let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+    deliver_preview(&app, loaded);
+    lay_out_stand_in(&app, &state);
+    assert_eq!(view_of(&state).0, 0.0, "fitted under the stand-in");
+    land_and_lay_out(&app, &state, (6000, 4000));
+    assert_eq!(view_of(&state), (0.0, (3000.0, 2000.0)), "and the develop");
+}
+
+/// The camera picture of `file` at every pixel of its `source`, as the
+/// ask for the full-size copy delivers it.
+fn whole_picture(st: &State, file: usize, source: (u32, u32)) -> cull::Loaded {
+    let (w, h) = source;
+    cull::Loaded::Ok {
+        file,
+        frame: st.key_of(file).unwrap(),
+        size: 0,
+        preview: Arc::new(cull::Preview::new(
+            w,
+            h,
+            vec![0; (w * h * 4) as usize],
+            source,
+            true,
+        )),
+    }
+}
+
+/// With the zoom kept between frames, a small camera picture standing
+/// in is never drawn past its own pixels, at every pixel of it or not:
+/// the zoom carried waits beneath it, and the develop lands there.
+#[test]
+fn with_the_zoom_kept_a_small_stand_in_is_not_enlarged() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-small-stand-in");
+    app.invoke_select(1);
+    let loaded = camera_picture(&state.borrow(), 1, (1920, 1280));
+    deliver_preview(&app, loaded);
+    open_said(&app, &state, 1, (6000, 4000));
+    lay_out_stand_in(&app, &state);
+    assert_eq!(standing_in(&state.borrow()), Some(1), "standing in");
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "carried beneath");
+    let held = |what: &str| {
+        let most = stand_in_most(&state.borrow()).expect(what);
+        assert!((most - 0.32).abs() < 1e-3, "{what}: {most}");
+    };
+    held("the screen-size copy at its own pixels");
+    let whole = whole_picture(&state.borrow(), 1, (1920, 1280));
+    deliver_preview(&app, whole);
+    lay_out_stand_in(&app, &state);
+    held("and the full one");
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "on the develop");
+}
+
+/// With the zoom kept between frames, a full-size camera JPEG smaller
+/// than the develop (an X-T5's) stands in at its own pixels while only
+/// its screen-size copy is in, and at the zoom carried once every pixel
+/// of it is: the view the develop lands on. A pan keeps it there,
+/// another zoom by hand holds it to its pixels again.
+#[test]
+fn with_the_zoom_kept_a_full_size_stand_in_takes_the_zoom_once_whole() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-whole-stand-in");
+    app.invoke_select(1);
+    let loaded = camera_picture(&state.borrow(), 1, (3000, 2000));
+    deliver_preview(&app, loaded);
+    open_said(&app, &state, 1, (6000, 4000));
+    lay_out_stand_in(&app, &state);
+    assert_eq!(
+        stand_in_most(&state.borrow()),
+        Some(0.5),
+        "held until whole"
+    );
+    let whole = whole_picture(&state.borrow(), 1, (3000, 2000));
+    deliver_preview(&app, whole);
+    lay_out_stand_in(&app, &state);
+    assert_eq!(stand_in_most(&state.borrow()), None, "at the zoom carried");
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "on the same spot");
+    pan_to(&app, &state, (4000.0, 1500.0));
+    assert_eq!(stand_in_most(&state.borrow()), None, "panned at that zoom");
+    press(&app, "z");
+    assert_eq!(view_of(&state).0, 3.0);
+    assert_eq!(stand_in_most(&state.borrow()), Some(0.5), "held again");
+}
+
+/// A free zoom carried (the wheel's) stays the develop's own through a
+/// stand-in smaller than it, whether the frame's size is said while the
+/// picture is up or only the develop says it: a step never shrinks it.
+#[test]
+fn with_the_zoom_kept_a_free_zoom_comes_through_a_smaller_stand_in() {
+    for said in [true, false] {
+        let (app, state, _worker) = kept_at_one_to_one("keep-free-zoom");
+        {
+            let mut st = state.borrow_mut();
+            st.develop.zoom = 0.8;
+            st.develop.zoom_free = true;
+        }
+        app.invoke_select(1);
+        let loaded = camera_picture(&state.borrow(), 1, (3000, 2000));
+        deliver_preview(&app, loaded);
+        lay_out_stand_in(&app, &state);
+        if said {
+            open_said(&app, &state, 1, (6000, 4000));
+            lay_out_stand_in(&app, &state);
+        }
+        land_and_lay_out(&app, &state, (6000, 4000));
+        near_view(
+            view_of(&state),
+            (0.8, (4500.0, 1000.0)),
+            &format!("size said {said}"),
+        );
+        assert!(state.borrow().develop.zoom_free, "still free");
+    }
+}
+
+/// With the zoom kept between frames, a step at 1:1 asks for the
+/// camera's full-size JPEG of the frame stepped to, and only once the
+/// screen-size copy is up. Not at fit, with the switch off, at a zoom
+/// the screen-size copy covers, nor of a file out of reach or on a
+/// network mount.
+#[test]
+fn with_the_zoom_kept_the_full_camera_picture_is_asked_only_where_it_shows() {
+    for (keep, zoom, root, want) in [
+        (true, 1.0, "local", vec![1]),
+        (true, 0.0, "local", vec![]),
+        (false, 1.0, "local", vec![]),
+        // 6000 px at 0.2 are 1200, under the copy's 1500.
+        (true, 0.2, "local", vec![]),
+        (true, 0.3, "local", vec![1]),
+        (true, 1.0, "offline", vec![]),
+        (true, 1.0, "share", vec![]),
+    ] {
+        let what = format!("keep {keep}, zoom {zoom}, {root}");
+        let (app, state, _worker) = kept_at_one_to_one("keep-full-stand-in");
+        app.set_keep_zoom(keep);
+        {
+            let mut st = state.borrow_mut();
+            st.develop.zoom = zoom;
+            let folder = st.path_of(1).parent().unwrap().to_path_buf();
+            match root {
+                "offline" => drop(st.views.library.offline.insert(folder)),
+                "share" => st.views.library.remote.push((folder, "nfs4".into())),
+                _ => {}
+            }
+            st.culling.prefetch.record();
+        }
+        let from = state.borrow().culling.prefetch.pushed().len();
+        app.invoke_select(1);
+        assert!(
+            pushed_whole(&state.borrow(), from).is_empty(),
+            "{what}: nothing ahead of the screen-size copy"
+        );
+        let loaded = cull::Loaded::Ok {
+            file: 1,
+            frame: state.borrow().key_of(1).unwrap(),
+            size: 1500,
+            preview: Arc::new(cull::Preview::new(
+                1500,
+                1000,
+                vec![0; 1500 * 1000 * 4],
+                (6000, 4000),
+                false,
+            )),
+        };
+        deliver_preview(&app, loaded);
+        assert_eq!(pushed_whole(&state.borrow(), from), want, "{what}");
+    }
+}
+
+/// A fit asked for while the frame stepped to develops is the view
+/// it lands at: the view carried from the frame left gives way.
+#[test]
+fn with_the_zoom_kept_a_fit_asked_for_before_the_develop_lands_stays() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-fit-asked");
+    app.invoke_select(1);
+    app.invoke_reset_view();
+    land_and_lay_out(&app, &state, (6000, 4000));
+    assert_eq!(view_of(&state).0, 0.0, "fitted, as asked");
+}
+
+/// A pan or a zoom made after a step and before the frame's own picture
+/// is in, on the picture of the frame before still on screen, is the
+/// view the frame arrives at, whether its camera picture comes first or
+/// the develop does.
+#[test]
+fn with_the_zoom_kept_a_pan_or_a_zoom_before_the_picture_arrives_stays() {
+    for stands in [true, false] {
+        for zoomed in [true, false] {
+            let what = format!("stand-in {stands}, zoomed {zoomed}");
+            let (app, state, _worker) = kept_at_one_to_one("keep-moved-before");
+            app.invoke_select(1);
+            // The frame before, still on screen.
+            draw_laid_out(&app, &state);
+            let want = if zoomed {
+                press(&app, "z");
+                (3.0, view_of(&state).1)
+            } else {
+                pan_to(&app, &state, (2000.0, 3000.0));
+                (1.0, (2000.0, 3000.0))
+            };
+            if stands {
+                let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+                deliver_preview(&app, loaded);
+                lay_out_stand_in(&app, &state);
+                near_view(view_of(&state), want, &format!("{what}: on the stand-in"));
+            }
+            land_and_lay_out(&app, &state, (6000, 4000));
+            near_view(view_of(&state), want, &format!("{what}: on the develop"));
+        }
+    }
+}
+
+/// The same from a fit: a zoom made before the frame's picture is in is
+/// the frame's, which carried none.
+#[test]
+fn with_the_zoom_kept_a_zoom_from_fit_before_the_picture_arrives_stays() {
+    let (app, state, _worker) = developed_window(4, Some("keep-fit-zoomed"));
+    app.set_keep_zoom(true);
+    app.invoke_select(1);
+    draw_laid_out(&app, &state);
+    assert_eq!(view_of(&state).0, 0.0);
+    app.invoke_zoom_to(1.0, 300.0, 200.0);
+    let want = view_of(&state);
+    assert_eq!(want.0, 1.0);
+    let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+    deliver_preview(&app, loaded);
+    lay_out_stand_in(&app, &state);
+    near_view(view_of(&state), want, "on the stand-in");
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), want, "on the develop");
+}
+
+/// A zoom by the wheel before the frame's picture is in is the
+/// develop's own, as the one carried is: a camera picture smaller than
+/// the develop does not shrink it on the way.
+#[test]
+fn with_the_zoom_kept_a_wheel_zoom_before_the_picture_arrives_keeps_its_scale() {
+    for said in [true, false] {
+        for zoomed in [true, false] {
+            let what = format!("size said {said}, from a zoom {zoomed}");
+            let (app, state, _worker) = kept_at_one_to_one("keep-wheel-before");
+            if !zoomed {
+                app.invoke_reset_view();
+            }
+            app.invoke_select(1);
+            draw_laid_out(&app, &state);
+            app.invoke_zoom(1.25, 400.0, 300.0);
+            let want = view_of(&state);
+            let loaded = camera_picture(&state.borrow(), 1, (3000, 2000));
+            deliver_preview(&app, loaded);
+            lay_out_stand_in(&app, &state);
+            if said {
+                open_said(&app, &state, 1, (6000, 4000));
+                lay_out_stand_in(&app, &state);
+            }
+            land_and_lay_out(&app, &state, (6000, 4000));
+            near_view(view_of(&state), want, &what);
+        }
+    }
+}
+
+/// A focus point of the camera's, `area` of its picture.
+fn focused_at(
+    area: [f32; 4],
+) -> Option<(
+    greycard_core::raw::FocusPoint,
+    greycard_core::raw::Orientation,
+)> {
+    let point = greycard_core::raw::FocusPoint { area, aspect: 1.5 };
+    Some((point, greycard_core::raw::Orientation::Normal))
+}
+
+/// Z from a fit while the camera picture of the frame before still
+/// stands in goes to the open frame's focus point once its own picture
+/// is in, not to the one of the frame on screen.
+#[test]
+fn with_the_zoom_kept_the_zoom_key_waits_for_the_open_frames_focus_point() {
+    let (app, state, _worker) = developed_window(4, Some("keep-focus-waits"));
+    app.set_keep_zoom(true);
+    stand_in_for(
+        &app,
+        &state,
+        1,
+        (6000, 4000),
+        focused_at([0.7, 0.2, 0.1, 0.1]),
+    );
+    lay_out_stand_in(&app, &state);
+    app.invoke_select(2);
+    assert_eq!(
+        standing_in(&state.borrow()),
+        Some(1),
+        "frame 1 still stands in"
+    );
+    press(&app, "z");
+    let mut st = state.borrow_mut();
+    crate::panel::viewport::focus_arrived(&mut st, &app);
+    let middle = (st.develop.zoom, st.develop.center);
+    near_view(middle, (3.0, (3000.0, 2000.0)), "not frame 1's");
+    focus_frame(&mut st, 2, (6000, 4000), focused_at([0.2, 0.6, 0.1, 0.1]));
+    placeholder_arrived(&mut st, &app, 2);
+    lay_out_current(&mut st, &app, 2, true);
+    crate::panel::viewport::focus_arrived(&mut st, &app);
+    let own = (st.develop.zoom, st.develop.center);
+    near_view(own, (3.0, (1500.0, 2600.0)), "frame 2's own");
+}
+
+/// A pan before the frame's picture is in goes on from the frame's own
+/// place, not from where the frame before is seen, and is remembered
+/// when the frame is left before its picture came.
+#[test]
+fn with_the_zoom_kept_a_pan_before_the_picture_arrives_moves_the_frames_own_place() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-own-moved");
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    pan_to(&app, &state, (1500.0, 3000.0));
+    app.invoke_select(0);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    pan_to(&app, &state, (4500.0, 1000.0));
+    app.invoke_select(1);
+    draw_laid_out(&app, &state);
+    pan_to(&app, &state, (4400.0, 1200.0));
+    app.invoke_select(0);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (1.0, (1400.0, 3200.0)), "its own, moved");
+}
+
+/// What is left of a touchpad's scroll begun on the frame before moves
+/// the view of the frame stepped to, and gives it no place of its own;
+/// a scroll begun on it does.
+#[test]
+fn with_the_zoom_kept_a_scroll_left_from_the_frame_before_keeps_no_place() {
+    for glides in [true, false] {
+        let (app, state, _worker) = kept_at_one_to_one("keep-glide");
+        app.invoke_wheel_pan(-10.0, 0.0);
+        // The last of it just before the step, or long before.
+        let last = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        {
+            let mut st = state.borrow_mut();
+            let scrolled = st.develop.scrolled.as_mut().expect("scrolled");
+            assert!(scrolled.1.is_some());
+            scrolled.0 = last;
+            if !glides {
+                st.develop.scrolled = None;
+            }
+        }
+        app.invoke_select(1);
+        draw_laid_out(&app, &state);
+        let before = view_of(&state).1;
+        app.invoke_wheel_pan(-10.0, 0.0);
+        let after = view_of(&state).1;
+        assert!(after.0 > before.0, "panned");
+        land_and_lay_out(&app, &state, (6000, 4000));
+        near_view(view_of(&state), (1.0, after), "moved all the same");
+        app.invoke_select(2);
+        let st = state.borrow();
+        let key = st.key_of(1).unwrap();
+        assert_eq!(st.develop.places.contains_key(&key), !glides);
+    }
+}
+
+/// A pan or a press on the navigator between the camera picture's
+/// arrival and its first draw is taken on the picture still on screen,
+/// whatever the loupe laid out before it.
+#[test]
+fn with_the_zoom_kept_a_move_before_the_stand_ins_first_draw_lands_where_aimed() {
+    for navigated in [false, true] {
+        let (app, state, _worker) = kept_at_one_to_one("keep-first-draw");
+        // A portrait laid out by the loupe earlier.
+        app.invoke_select(2);
+        let loaded = camera_picture(&state.borrow(), 2, (4000, 6000));
+        deliver_preview(&app, loaded);
+        lay_out_stand_in(&app, &state);
+        app.invoke_select(0);
+        land_and_lay_out(&app, &state, (6000, 4000));
+        pan_to(&app, &state, (4500.0, 1000.0));
+        app.invoke_select(1);
+        draw_laid_out(&app, &state);
+        let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+        deliver_preview(&app, loaded);
+        assert_eq!(state.borrow().develop.image_size, (0, 0), "not drawn yet");
+        let want = if navigated {
+            app.invoke_navigate(0.5, 0.5);
+            (3000.0, 2000.0)
+        } else {
+            pan_to(&app, &state, (4400.0, 1100.0));
+            (4400.0, 1100.0)
+        };
+        lay_out_stand_in(&app, &state);
+        near_view(
+            view_of(&state),
+            (1.0, want),
+            &format!("navigated {navigated}"),
+        );
+    }
+}
+
+/// A zoom made before the session has drawn any picture is about the
+/// middle of the first, and the zoom key's goes on to the focus point
+/// once the frame says it.
+#[test]
+fn with_the_zoom_kept_a_zoom_before_the_first_picture_is_about_its_middle() {
+    for focused in [false, true] {
+        let app = window(4);
+        app.window()
+            .set_size(slint::LogicalSize::new(1500.0, 950.0));
+        let (state, _worker) = state_for(&app, folder(4));
+        app.set_keep_zoom(true);
+        app.invoke_select(0);
+        press(&app, "z");
+        let mut st = state.borrow_mut();
+        crate::panel::viewport::focus_arrived(&mut st, &app);
+        let point = focused.then(|| focused_at([0.2, 0.6, 0.1, 0.1])).flatten();
+        focus_frame(&mut st, 0, (6000, 4000), point);
+        placeholder_arrived(&mut st, &app, 0);
+        lay_out_current(&mut st, &app, 0, true);
+        crate::panel::viewport::focus_arrived(&mut st, &app);
+        let want = if focused {
+            (1500.0, 2600.0)
+        } else {
+            (3000.0, 2000.0)
+        };
+        let view = (st.develop.zoom, st.develop.center);
+        near_view(view, (3.0, want), &format!("focused {focused}"));
+    }
+}
+
+/// Z between the camera picture's arrival and its first draw goes to its
+/// focus point in its own size, not in the one of the frame before.
+#[test]
+fn with_the_zoom_kept_the_zoom_key_before_the_first_draw_finds_the_focus_point() {
+    let (app, state, _worker) = developed_window(4, Some("keep-focus-undrawn"));
+    app.set_keep_zoom(true);
+    app.invoke_select(1);
+    draw_laid_out(&app, &state);
+    {
+        let mut st = state.borrow_mut();
+        focus_frame(&mut st, 1, (3000, 2000), focused_at([0.7, 0.2, 0.1, 0.1]));
+        placeholder_arrived(&mut st, &app, 1);
+    }
+    press(&app, "z");
+    let mut st = state.borrow_mut();
+    lay_out_current(&mut st, &app, 1, true);
+    crate::panel::viewport::focus_arrived(&mut st, &app);
+    let view = (st.develop.zoom, st.develop.center);
+    near_view(view, (3.0, (2250.0, 500.0)), "its own point");
+}
+
+/// A raw's quick develop, kept from Cull for want of a camera picture,
+/// is never drawn past its own pixels, nor a full one asked for.
+#[test]
+fn with_the_zoom_kept_a_quick_develop_standing_in_is_not_enlarged() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-quick-develop");
+    app.invoke_select(1);
+    let mut preview = cull::Preview::new(1500, 1000, vec![0; 1500 * 1000 * 4], (1500, 1000), false);
+    preview.developed = true;
+    let loaded = cull::Loaded::Ok {
+        file: 1,
+        frame: state.borrow().key_of(1).unwrap(),
+        size: 1500,
+        preview: Arc::new(preview),
+    };
+    deliver_preview(&app, loaded);
+    open_said(&app, &state, 1, (6000, 4000));
+    lay_out_stand_in(&app, &state);
+    assert_eq!(stand_in_most(&state.borrow()), Some(0.25));
+}
+
+/// A middle click to 200% and back before the frame's picture is in
+/// leaves the frame at its own place.
+#[test]
+fn with_the_zoom_kept_a_middle_click_and_back_keeps_the_frames_own_place() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-middle-click");
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    pan_to(&app, &state, (1500.0, 3000.0));
+    app.invoke_select(0);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    pan_to(&app, &state, (4500.0, 1000.0));
+    app.invoke_select(1);
+    draw_laid_out(&app, &state);
+    app.invoke_toggle_zoom_200(300.0, 300.0);
+    assert_eq!(view_of(&state).0, 2.0);
+    app.invoke_toggle_zoom_200(300.0, 300.0);
+    assert_eq!(view_of(&state).0, 1.0);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (1.0, (1500.0, 3000.0)), "its own");
+}
+
+/// Frames stepped through before the session's first develop has landed,
+/// where nothing can be held on screen and the view is fitted meanwhile,
+/// still carry the zoom, a pan on the way or not; a fit asked for does
+/// not.
+#[test]
+fn with_the_zoom_kept_steps_before_the_first_develop_carry_it() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Then {
+        Step,
+        Pan,
+        Fit,
+    }
+    for then in [Then::Step, Then::Pan, Then::Fit] {
+        let app = window(4);
+        app.window()
+            .set_size(slint::LogicalSize::new(1500.0, 950.0));
+        let (state, _worker) = state_for(&app, folder(4));
+        app.set_keep_zoom(true);
+        app.invoke_select(0);
+        let loaded = camera_picture(&state.borrow(), 0, (6000, 4000));
+        deliver_preview(&app, loaded);
+        lay_out_stand_in(&app, &state);
+        app.invoke_zoom_to(1.0, 400.0, 300.0);
+        pan_to(&app, &state, (4500.0, 1000.0));
+        assert!(state.borrow().develop.base_white.is_none());
+        app.invoke_select(1);
+        match then {
+            Then::Step => app.invoke_select(2),
+            Then::Pan => app.invoke_pan(0.0, 0.0),
+            Then::Fit => app.invoke_reset_view(),
+        }
+        let open = state.borrow().current.unwrap();
+        let loaded = camera_picture(&state.borrow(), open, (6000, 4000));
+        deliver_preview(&app, loaded);
+        lay_out_stand_in(&app, &state);
+        if then == Then::Fit {
+            assert_eq!(view_of(&state).0, 0.0);
+        } else {
+            near_view(
+                view_of(&state),
+                (1.0, (4500.0, 1000.0)),
+                &format!("{then:?}"),
+            );
+        }
+    }
+}
+
+/// The switch turned off while the frame stepped to develops: the
+/// frame opens fitted, as with the switch never on.
+#[test]
+fn with_the_zoom_kept_turned_off_before_the_develop_lands_it_opens_fitted() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-turned-off");
+    app.invoke_select(1);
+    app.set_keep_zoom(false);
+    app.invoke_keep_zoom_changed();
+    land_and_lay_out(&app, &state, (6000, 4000));
+    assert_eq!(view_of(&state).0, 0.0, "fitted");
+}
+
+/// A level named on the stand-in, after a free zoom carried, is the
+/// view the develop lands at, named as it was chosen: the stand-in
+/// laid out took the carried view, which never reaches the develop.
+#[test]
+fn with_the_zoom_kept_a_level_named_on_the_stand_in_is_the_one_kept() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-named-on-stand-in");
+    state.borrow_mut().develop.zoom_free = true;
+    app.invoke_select(1);
+    let loaded = camera_picture(&state.borrow(), 1, (6000, 4000));
+    deliver_preview(&app, loaded);
+    lay_out_stand_in(&app, &state);
+    press(&app, "z");
+    assert_eq!(view_of(&state).0, 3.0, "Z on the stand-in");
+    land_and_lay_out(&app, &state, (6000, 4000));
+    let st = state.borrow();
+    assert_eq!(st.develop.zoom, 3.0, "the level named");
+    assert!(!st.develop.zoom_free, "and named, not free");
+}
+
+/// A frame left while its view waits to be re-centered, as after a
+/// develop of a new size not laid out yet, still carries its zoom
+/// and place: the center is a point of the frame laid out last.
+#[test]
+fn with_the_zoom_kept_a_frame_left_before_its_new_size_is_laid_out_carries() {
+    let (app, state, _worker) = kept_at_one_to_one("keep-new-size");
+    state.borrow_mut().develop.image_size = (0, 0);
+    app.invoke_select(1);
+    land_and_lay_out(&app, &state, (6000, 4000));
+    near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "the same spot");
+}
+
+/// Cull drawn developed opens each frame as Develop does: fitted
+/// with the switch off, at the zoom kept on the same spot with it on.
+#[test]
+fn cull_drawn_developed_keeps_the_zoom_as_develop_does() {
+    for keep in [false, true] {
+        let (app, state, _worker) = kept_at_one_to_one("keep-cull-developed");
+        app.set_keep_zoom(keep);
+        enter_developed(&mut state.borrow_mut(), &app);
+        app.invoke_select(1);
+        land_and_lay_out(&app, &state, (6000, 4000));
+        if keep {
+            near_view(view_of(&state), (1.0, (4500.0, 1000.0)), "kept");
+        } else {
+            assert_eq!(view_of(&state).0, 0.0, "fitted");
+        }
+    }
+}
+
+/// Cull's loupe on the camera's pictures: with the zoom kept between
+/// frames, a frame of another shape lands at the zoom on the same
+/// spot, and a frame come back to at its own place. With the switch
+/// off, the zoom stays and a frame of another size is centered, as it
+/// always was.
+#[test]
+fn in_cull_the_zoom_kept_lands_on_the_same_spot_and_a_frames_own() {
+    for keep in [true, false] {
+        let (app, state, _worker) = developed_window(4, Some("keep-cull"));
+        app.set_keep_zoom(keep);
+        let mut st = state.borrow_mut();
+        enter_cull(&mut st, &app, 1);
+        focus_frame(&mut st, 0, (6000, 4000), None);
+        focus_frame(&mut st, 1, (4000, 6000), None);
+        focus_frame(&mut st, 2, (6000, 4000), None);
+        lay_out_current(&mut st, &app, 0, false);
+        assert_eq!(st.develop.image_size, (6000, 4000));
+        st.develop.zoom = 1.0;
+        st.develop.center = (4500.0, 1000.0);
+        // As a pan there leaves it.
+        crate::panel::viewport::view_taken(&mut st, &app, crate::panel::viewport::Moved::To);
+        cull_select(&mut st, &app, 1);
+        lay_out_current(&mut st, &app, 1, false);
+        let view = (st.develop.zoom, st.develop.center);
+        if keep {
+            near_view(view, (1.0, (3000.0, 1500.0)), "the same spot");
+        } else {
+            near_view(view, (1.0, (2000.0, 3000.0)), "centered");
+            continue;
+        }
+        st.develop.center = (1000.0, 5000.0);
+        cull_select(&mut st, &app, 2);
+        lay_out_current(&mut st, &app, 2, false);
+        let view = (st.develop.zoom, st.develop.center);
+        near_view(view, (1.0, (1500.0, 3333.3)), "the place left");
+        cull_select(&mut st, &app, 0);
+        lay_out_current(&mut st, &app, 0, false);
+        let view = (st.develop.zoom, st.develop.center);
+        near_view(view, (1.0, (4500.0, 1000.0)), "frame 0's own");
+    }
+}
+
 /// The whole sensor's camera picture onto a crop, under each of the
 /// edit's four quarter turns, mirrored and not: the same place.
 #[test]

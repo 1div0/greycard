@@ -975,11 +975,23 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             // on the same place, when the develop's frame is laid out.
             st.develop.stood_view = crate::panel::cull::stood_view(&st, generation);
             // The picture held from the last file gives way, fitted,
-            // unless this frame was zoomed into since.
+            // unless this frame was zoomed into since, or the zoom is
+            // kept between frames, and the frame left's view carried to
+            // this one waits to be placed (`viewport::frame_on_show`).
             let held = st.develop.held.is_some();
             crate::panel::mask::held_let_go(&mut st);
             if held && st.develop.stood_view.is_none() {
-                st.develop.zoom = 0.0;
+                let open = st.current;
+                let carried = open
+                    .and_then(|c| crate::panel::viewport::arriving_for(&st, c))
+                    .map(|a| (a.zoom, a.free));
+                match carried {
+                    Some((zoom, free)) => {
+                        st.develop.zoom = zoom;
+                        st.develop.zoom_free = free;
+                    }
+                    None => st.develop.zoom = 0.0,
+                }
             }
             // A new source, or a fit view, is centered on the next
             // frame, by the render, which knows the frame's size (the

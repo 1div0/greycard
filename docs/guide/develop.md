@@ -41,6 +41,11 @@ pan and zoom straight away.
   and a small one no larger than the fit. The developed picture then
   arrives at the zoom you chose, with the spot you zoomed on where you
   zoomed.
+- A frame you move to opens fitted. To keep the zoom from frame to
+  frame, as when checking a burst for focus, turn on **Settings >
+  Interface > Keep the zoom between frames**: each frame opens at the
+  zoom of the one you left, on the same spot, or where you left it if
+  you zoomed or panned on it earlier.
 - **Drag** to move the picture when you are zoomed in. With a tool in
   hand that draws on the picture (a repair, or a mask's shape waiting
   for its drag), hold **Space** and drag (**Shift** too, except with a

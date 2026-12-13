@@ -1222,6 +1222,23 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             }
         });
     }
+    // The zoom kept between frames: kept as flipped. Turned off, a
+    // view on its way to the frame chosen is dropped, so the frame's
+    // picture opens as it would with the switch never on.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_keep_zoom_changed(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let on = app.get_keep_zoom();
+            let mut st = state.borrow_mut();
+            if !on {
+                crate::panel::viewport::view_not_carried(&mut st);
+            }
+            keep(&st, |s| s.keep_zoom = on);
+        });
+    }
     // A raw's new edit with the lens section on or off: kept as
     // flipped, for every raw nobody has developed, those listed already
     // included; one with an edit recorded keeps its own.

@@ -379,6 +379,17 @@ pub(crate) fn current_moved(st: &mut State) {
     // A zoom noted from a stand-in is for the frame it stood in for
     // (`viewport::frame_on_show`).
     st.develop.stood_view = None;
+    // A view carried with the zoom kept between frames is for the frame
+    // it was carried to (`viewport::leaving`).
+    let open = st.current.and_then(|c| st.key_of(c));
+    if st
+        .develop
+        .arriving
+        .as_ref()
+        .is_some_and(|a| Some(&a.frame) != open.as_ref())
+    {
+        st.develop.arriving = None;
+    }
     if st.develop.open_sent.as_ref().map(|(_, frame)| frame)
         != crate::panel::edit::develop_of(st).as_ref()
     {
@@ -441,6 +452,9 @@ pub(crate) fn open_row(st: &mut State, app: &App, worker: &Worker, row: i32, ext
 fn pick_pending(st: &mut State, app: &App, i: usize, row: i32) {
     // A look previewed from the list was the last frame's.
     crate::panel::look_preview::end(st, app);
+    // The zoom kept between frames: the view left, noted before the
+    // frame changes.
+    crate::panel::viewport::leaving(st, app, i);
     // Leaving the frame before: its panel saved, as an open saves it,
     // unless it was itself a pick whose panel was never its own.
     if st.culling.cull.is_none()
@@ -582,6 +596,9 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     // stands in until its develop lands; a file chosen from
     // the strip opens fitted either way. A pick whose sidecar was on
     // its way had no panel of its own to keep.
+    // The zoom kept between frames, with the Settings switch: the view
+    // left noted before the picture is held.
+    crate::panel::viewport::leaving(st, app, i);
     if let Some(c) = st.current
         && st.views.pick_pending.as_deref() != st.path_at(c).map(PathBuf::as_path)
     {

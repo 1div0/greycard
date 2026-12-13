@@ -2895,6 +2895,10 @@ export component App inherits Window {
     /// off, the view past 100% is smooth.
     in-out property <bool> actual-pixels: false;
     callback actual-pixels-changed();
+    /// The Settings sheet's switch: a frame chosen keeps the zoom of
+    /// the frame left, in Develop and Cull's loupe (`viewport::leaving`).
+    in-out property <bool> keep-zoom: false;
+    callback keep-zoom-changed();
     /// A develop is on its way.
     in property <bool> busy;
     in property <bool> can-undo;
@@ -7861,6 +7865,8 @@ export component App inherits Window {
         canvas-changed => { root.canvas-changed(); }
         actual-pixels <=> root.actual-pixels;
         actual-pixels-changed => { root.actual-pixels-changed(); }
+        keep-zoom <=> root.keep-zoom;
+        keep-zoom-changed => { root.keep-zoom-changed(); }
         display-profile <=> root.display-profile;
         display-monitor <=> root.display-monitor;
         display-file: root.display-file;

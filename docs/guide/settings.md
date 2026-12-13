@@ -87,6 +87,18 @@ Off by default: past 100% the picture is magnified smoothly. On, each
 pixel shows as a crisp block at whole zooms (200%, 300%, 400%), as an
 export writes it. See [Develop](develop.md).
 
+#### Keep the zoom between frames
+
+Off by default: in Develop each frame you move to opens fitted, and
+Cull's loupe on the camera's JPEGs keeps the zoom, centering a frame of
+another size. On, moving to another frame keeps the zoom in Develop and
+in Cull, on either picture: fit stays fit, and 1:1 stays 1:1. The view
+lands on the same spot of the next frame, say 30% across and 60% down,
+so a burst shows the same detail, and a frame where you zoomed or
+panned yourself earlier in the session comes back where you left it.
+Cull's compare of 2 or 4 frames is not affected. See
+[Develop](develop.md) and [Culling](culling.md).
+
 #### One section open at a time
 
 Off by default. On, opening a section of the develop panel folds every
