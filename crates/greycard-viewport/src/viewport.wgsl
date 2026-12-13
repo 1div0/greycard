@@ -209,7 +209,10 @@ struct Params {
     // pixel below 1:1 (`minify::taps`); one, the single tap at the
     // pixel's center, at 1:1 and above. In y the whole factor the
     // source went up reduced by, past the device's textures; one for
-    // a picture that went up whole (`to_texture`).
+    // a picture that went up whole (`to_texture`). In z the side the
+    // blocks snap to, 0 where none are drawn (`magnify::blocked`). In
+    // w a picture pixel's side in frame pixels past 1:1, 0 at 1:1 and
+    // below: the grain is read at those pixels' centers (`magnify`).
     minify: vec4<f32>,
     // In x the midtones, stops of shift by the guide plane's
     // luminance as the highlights and shadows are; `finish.rs` says
@@ -280,6 +283,10 @@ struct Params {
     // The texels `wide_mean` is read at, lowest (xy) and highest (zw):
     // none while it does not hold this draw's (`wide_held`).
     wide_box: vec4<f32>,
+    // The picture pixels the grain past 1:1 was drawn ahead for in
+    // `grain_ahead` (`fs_grain`), lowest (xy) and highest (zw); none
+    // (lowest past highest) where it was not.
+    grain_box: vec4<f32>,
 };
 
 // A local adjustment: its look's parameters as the global ones are
@@ -462,6 +469,9 @@ const LUMA: vec3<f32> = vec3<f32>(0.2627, 0.6780, 0.0593);
 // preview's white, Oklab L, a, and b (`fs_wide`), read where
 // `p.wide_box` says; a texel of nothing while it holds no mean.
 @group(0) @binding(18) var wide_mean: texture_2d<f32>;
+// The grain's field past 1:1, a texel a picture pixel of those
+// `p.grain_box` names (`fs_grain`); a texel of nothing elsewhere.
+@group(0) @binding(19) var grain_ahead: texture_2d<f32>;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -1046,7 +1056,23 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         // one field, scaled, and as it was to the bit at a factor of one.
         let share = grain_share(grain_k);
         if (share > 0.0) {
-            var noise = grain_at(q / p.frame_size, p.frame_size.x / p.frame_size.y);
+            // Past 1:1 the export's grain, read once a picture pixel at
+            // its center, magnified as the picture is (issue 597): a
+            // Size finer than a pixel, read at each target pixel, shows
+            // grain no export holds. Under the blocks `q` is already a
+            // center; otherwise the bilinear of the four centers about
+            // `q`, weighed and clamped at the frame's edges as the
+            // picture's sampler is (`grain_between`).
+            // Both read from the field drawn ahead where it holds them
+            // (`grain_ahead`).
+            var noise: vec3<f32>;
+            if (p.minify.w > 0.0 && p.minify.z <= 0.0) {
+                noise = grain_between(q, p.minify.w);
+            } else if (p.minify.w > 0.0 && grain_held(floor(q / p.minify.w))) {
+                noise = grain_texel(floor(q / p.minify.w));
+            } else {
+                noise = grain_at(q / p.frame_size, p.frame_size.x / p.frame_size.y);
+            }
             if (share != 1.0) {
                 noise = noise * share;
             }
@@ -1231,6 +1257,60 @@ fn grain_clump(at: vec2<f32>) -> f32 {
     let top = h00 + (h10 - h00) * s.x;
     let bottom = h01 + (h11 - h01) * s.x;
     return top + (bottom - top) * s.y;
+}
+
+// Whether the field drawn ahead holds picture pixel `i`'s grain.
+fn grain_held(i: vec2<f32>) -> bool {
+    return all(i >= p.grain_box.xy) && all(i <= p.grain_box.zw);
+}
+
+// Picture pixel `i`'s grain from the field drawn ahead, which holds it
+// (`grain_held`).
+fn grain_texel(i: vec2<f32>) -> vec3<f32> {
+    return textureLoad(grain_ahead, vec2<i32>(i - p.grain_box.xy), 0).rgb;
+}
+
+// The grain past 1:1 drawn ahead (`grain_field.rs`): a texel a picture
+// pixel of those `p.grain_box` names, the field at its center, read by
+// `grain_texel`.
+@fragment
+fn fs_grain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let i = p.grain_box.xy + floor(pos.xy);
+    let at = (i + 0.5) * p.minify.w;
+    return vec4<f32>(grain_at(at / p.frame_size, p.frame_size.x / p.frame_size.y), 0.0);
+}
+
+// The grain between picture pixels `side` frame pixels a side, past
+// 1:1: the bilinear of the field at the four picture pixels'
+// centers about `q`, from the field drawn ahead where it holds all
+// four and read here where it does not; the pixel centers at halves
+// and the edges clamped, as the picture's sampler reads its texture
+// (`minify::bilinear`). The grain's signed noise is what is blended,
+// before `grain_apply` weighs it by the pixel's own brightness: the
+// picture under it is already the bilinear of its pixels, and on a
+// flat picture that is the export's grained pixels magnified, exactly
+// while nothing clips.
+fn grain_between(q: vec2<f32>, side: f32) -> vec3<f32> {
+    let last = max(ceil(p.frame_size / side) - 1.0, vec2<f32>(0.0));
+    let g = q / side - 0.5;
+    let lo = floor(g);
+    let t = g - lo;
+    let i0 = clamp(lo, vec2<f32>(0.0), last);
+    let i1 = clamp(lo + 1.0, vec2<f32>(0.0), last);
+    if (grain_held(i0) && grain_held(i1)) {
+        let n00 = grain_texel(i0);
+        let n10 = grain_texel(vec2<f32>(i1.x, i0.y));
+        let n01 = grain_texel(vec2<f32>(i0.x, i1.y));
+        let n11 = grain_texel(i1);
+        return mix(mix(n00, n10, t.x), mix(n01, n11, t.x), t.y);
+    }
+    let aspect = p.frame_size.x / p.frame_size.y;
+    let at = (vec4<f32>(i0.x, i1.x, i0.y, i1.y) + 0.5) * side;
+    let n00 = grain_at(vec2<f32>(at.x, at.z) / p.frame_size, aspect);
+    let n10 = grain_at(vec2<f32>(at.y, at.z) / p.frame_size, aspect);
+    let n01 = grain_at(vec2<f32>(at.x, at.w) / p.frame_size, aspect);
+    let n11 = grain_at(vec2<f32>(at.y, at.w) / p.frame_size, aspect);
+    return mix(mix(n00, n10, t.x), mix(n01, n11, t.x), t.y);
 }
 
 // The grain at a place in the frame, as `Grain::at` has it: the field
