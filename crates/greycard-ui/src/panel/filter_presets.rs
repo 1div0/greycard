@@ -1,6 +1,9 @@
-//! Saved filter presets stored in `filter-presets.json` beside `settings.json`,
-//! separate from smart collections. Both filter bars display the active preset
-//! name, `"No filter"`, or `"Custom filter"` via `FilterPresetState`.
+//! The saved filters, kept in `filter-presets.json` beside the
+//! settings and apart from the smart collections: a smart collection
+//! is a place as well as a filter, and a filter kept to put back on
+//! anywhere has no place. Both bars name the filter on show, through
+//! `FilterPresetState`: a saved one's name, "No filter", or "Custom
+//! filter".
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -30,13 +33,20 @@ pub(crate) struct Preset {
 pub(crate) struct Store {
     pub(crate) list: Vec<Preset>,
     file: Option<PathBuf>,
+    /// The file would not read or would not parse: it is copied aside
+    /// before the first write over it, so a typo in it, or a file of
+    /// another encoding, is never lost to an empty list.
+    unread: bool,
 }
 
 impl Store {
     /// The filters kept in `file`. No file is none saved; one that will
-    /// not read is said in the log and left as it is, and the list
-    /// starts empty without writing over it until a filter is saved.
+    /// not read or will not parse is said in the log and left as it is,
+    /// and the list starts empty without writing over it until a filter
+    /// is saved. It is copied aside as `.json.bad` then, as the
+    /// settings' is, before the write.
     pub(crate) fn load(file: Option<PathBuf>) -> Store {
+        let mut unread = false;
         let list = file
             .as_deref()
             .and_then(|f| match std::fs::read_to_string(f) {
@@ -44,23 +54,47 @@ impl Store {
                     Ok(list) => Some(list),
                     Err(e) => {
                         tracing::warn!("saved filters {}: {e}", f.display());
+                        unread = true;
                         None
                     }
                 },
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                 Err(e) => {
                     tracing::warn!("saved filters {}: {e}", f.display());
+                    unread = true;
                     None
                 }
             })
             .unwrap_or_default();
-        Store { list, file }
+        Store { list, file, unread }
     }
 
     /// Kept to the file, through a file beside it renamed over the old
-    /// one, so a crash mid-write leaves the last list whole.
-    fn save(&self) {
+    /// one, so a crash mid-write leaves the last list whole. A file that
+    /// would not read or parse is copied aside first, over an older
+    /// copy; one that cannot be is not written over.
+    fn save(&mut self) {
         let Some(file) = &self.file else { return };
+        if self.unread {
+            let aside = file.with_extension("json.bad");
+            match std::fs::copy(file, &aside) {
+                Ok(_) => tracing::warn!(
+                    "saved filters {}: kept as {} before the first write",
+                    file.display(),
+                    aside.display()
+                ),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    tracing::warn!(
+                        "saved filters {}: not kept as {}: {e}; not written",
+                        file.display(),
+                        aside.display()
+                    );
+                    return;
+                }
+            }
+            self.unread = false;
+        }
         let text = match serde_json::to_string_pretty(&self.list) {
             Ok(t) => t,
             Err(e) => {
@@ -79,8 +113,9 @@ impl Store {
         }
     }
 
-    /// Save `filter` under `name`, replacing any existing preset with the same
-    /// trimmed case-insensitive name (matching `taken`), and return its id.
+    /// `filter` kept under `name`, and its id. A saved filter of that
+    /// name, as `taken` compares names, is replaced in its place, so
+    /// saving again under a name updates it.
     pub(crate) fn add(&mut self, name: &str, filter: Saved) -> String {
         let trimmed = name.trim();
         let needle = trimmed.to_lowercase();

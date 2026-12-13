@@ -44,6 +44,70 @@ fn saved_filters_round_trip_and_are_found_by_what_they_ask() {
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// A file that will not parse is left as it is on loading, and copied
+/// aside, over an older copy, before the first save writes over it;
+/// the saves after that copy nothing again.
+#[test]
+fn an_unparsable_file_is_kept_aside_before_the_first_write() {
+    let dir = crate::testing::scratch_dir("filter-presets-bad");
+    let (file, aside) = (dir.join(FILE), dir.join("filter-presets.json.bad"));
+    std::fs::write(&aside, "older").unwrap();
+    std::fs::write(&file, "[{ not json").unwrap();
+    let mut store = Store::load(Some(file.clone()));
+    assert!(store.list.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "[{ not json");
+    assert_eq!(std::fs::read_to_string(&aside).unwrap(), "older");
+    store.add("Harbor", kept("harbor", 0));
+    assert_eq!(std::fs::read_to_string(&aside).unwrap(), "[{ not json");
+    assert_eq!(Store::load(Some(file.clone())).list.len(), 1);
+    store.add("Rated", kept("", 3));
+    assert_eq!(std::fs::read_to_string(&aside).unwrap(), "[{ not json");
+    // A file that reads keeps no copy.
+    std::fs::remove_file(&aside).unwrap();
+    Store::load(Some(file)).add("Dusk", kept("dusk", 0));
+    assert!(!aside.exists());
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A file that will not read as text, not UTF-8, is kept aside before
+/// the first write as one that will not parse is.
+#[test]
+fn an_unreadable_file_is_kept_aside_before_the_first_write() {
+    let dir = crate::testing::scratch_dir("filter-presets-unread");
+    let (file, aside) = (dir.join(FILE), dir.join("filter-presets.json.bad"));
+    let bytes = [b'[', 0xff, 0xfe, b']'];
+    std::fs::write(&file, bytes).unwrap();
+    let mut store = Store::load(Some(file.clone()));
+    assert!(store.list.is_empty());
+    store.add("Harbor", kept("harbor", 0));
+    assert_eq!(std::fs::read(&aside).unwrap(), bytes);
+    assert_eq!(Store::load(Some(file)).list.len(), 1);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A file that cannot be opened at all is never written over: it cannot
+/// be copied aside either, so the save keeps the list in memory alone.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_opened_is_not_written_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = crate::testing::scratch_dir("filter-presets-shut");
+    let file = dir.join(FILE);
+    std::fs::write(&file, "[]").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // A user who reads every file anyway (root) proves nothing here.
+    if std::fs::read(&file).is_ok() {
+        crate::testing::remove_dir_retry(&dir);
+        return;
+    }
+    let mut store = Store::load(Some(file.clone()));
+    store.add("Harbor", kept("harbor", 0));
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "[]");
+    assert_eq!(store.list.len(), 1, "kept in memory");
+    crate::testing::remove_dir_retry(&dir);
+}
+
 /// The dropdown names the filter on show: No filter with none, the
 /// saved filter's name when the filter is exactly it, Custom filter
 /// otherwise; Save and the smart collection are offered with a filter

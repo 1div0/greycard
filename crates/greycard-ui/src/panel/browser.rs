@@ -2710,6 +2710,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 index: _,
                 index_reader: _,
                 facets_last: _,
+                narrowed: _,
                 library: _,
                 collections: _,
                 collections_held: _,

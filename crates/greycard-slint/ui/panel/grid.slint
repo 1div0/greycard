@@ -645,7 +645,8 @@ export component GridSheet inherits Rectangle {
             // change of height alone moves no cell across the sheet:
             // the scroll holds, by the header's change too, so that a
             // header grown or shrunk (a filter section opened or shut)
-            // leaves the cells still on screen. Into or out of the lightbox lays out afresh.
+            // leaves the cells still on screen. Into or out of the
+            // lightbox lays out afresh.
             init => {
                 root.grid-w = self.width;
                 root.grid-h = self.height;

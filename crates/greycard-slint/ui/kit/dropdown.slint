@@ -1,15 +1,16 @@
-// Reusable compact dropdown trigger + checkable menu primitive.
+// A button naming a choice and the menu that changes it.
 
 import { Theme } from "../theme.slint";
 
-/// One entry in a `DropdownButton` menu.
+/// One line of a `DropdownButton`'s menu: its key and its words.
 export struct MenuOption {
     key: string,
     label: string,
 }
 
-/// Compact dropdown trigger (`text ▾`) backed by a checkable native-style
-/// `ContextMenuArea`.
+/// A button that says its choice (`text ▾`) and opens a menu of the
+/// choices, the one in force checked. The menu is a `ContextMenuArea`,
+/// so it is drawn as the platform's menus are.
 export component DropdownButton inherits Rectangle {
     in property <string> text;
     in property <string> current: "";

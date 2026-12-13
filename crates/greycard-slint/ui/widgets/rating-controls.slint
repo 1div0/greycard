@@ -1,18 +1,17 @@
-// Filter rating widgets: a clickable white star row, a 3-way flag tray
-// (Picked / Unflagged / Rejected), and color label swatches, shared by both
-// filter bars so styling, Ctrl-click exclusion, and screen-reader semantics
-// stay consistent.
+// The filter's flags, stars, and color labels. Both bars use these,
+// so we draw them, hold a choice out by Ctrl, and say them to a screen
+// reader one way.
 
 import { Theme } from "../theme.slint";
 import { FilterChip } from "../structs.slint";
 import { TipArea } from "../kit/tip.slint";
 import { RecessedTray, TrayItem } from "../kit/mod.slint";
 
-/// Recessed 3-way flag filter tray (Picked, Unflagged, Rejected) with optional
-/// text labels and match counts, plus Ctrl-click exclude support.
+/// The flags, Picked, Unflagged, and Rejected, in a tray: pictures
+/// alone, or with their words and counts. Ctrl+click holds a flag out.
 export component FlagTray inherits RecessedTray {
     in property <[FilterChip]> flags;
-    /// Compact icon-only mode vs. labeled with counts.
+    /// Pictures alone, where the bar has no room for words.
     in property <bool> compact: true;
     callback toggled(int, bool);
 
@@ -20,7 +19,8 @@ export component FlagTray inherits RecessedTray {
     corner-radius: Theme.radius-sm;
     item-spacing: root.compact ? 1px : 2px;
 
-    // Order: Picked (1), Unflagged (0), Rejected (2).
+    // Unflagged between the two, as a scale from pick to reject reads:
+    // Picked (1), Unflagged (0), Rejected (2).
     for idx in [1, 0, 2]: flag-item := TrayItem {
         min-width: root.compact ? 22px : 0px;
         max-width: root.compact ? 22px : 10000px;
@@ -43,11 +43,11 @@ export component FlagTray inherits RecessedTray {
     }
 }
 
-/// Recessed 5-star clickable rating filter row (white stars, never yellow).
+/// The five stars to filter by, drawn white, never yellow.
 export component StarRatingRow inherits Rectangle {
     in property <[FilterChip]> stars;
     in property <int> active: 0;
-    /// True when the filter is matching unrated frames (`=` with 0 stars).
+    /// Whether the filter asks for unrated frames (`=` with no stars).
     in property <bool> unrated: false;
     in property <length> star-size: 10px;
     in property <length> cell-width: 13px;
@@ -94,8 +94,8 @@ export component StarRatingRow inherits Rectangle {
     }
 }
 
-/// Row of 5 color-label filter swatches with optional leading "No label"
-/// button and Ctrl-click exclude support.
+/// The five color labels to filter by, with No label before them where
+/// `show-none` asks for it.
 export component ColorLabelSwatches inherits HorizontalLayout {
     in property <[FilterChip]> labels;
     in property <bool> show-none: false;

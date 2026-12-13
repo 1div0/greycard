@@ -2,13 +2,14 @@ import { Theme } from "../theme.slint";
 import { ButtonKeys } from "globals.slint";
 import { TipArea } from "tip.slint";
 
-/// Square icon-only button with optional tooltip and danger hover tint.
-/// Required: `icon` and `label` (used for screen readers and tooltip fallback).
+/// A square button with a picture and no words: its `label` names it
+/// to a screen reader and is its tip unless `tip` says otherwise, and
+/// `danger` tints it red under the pointer.
 export component IconButton inherits Rectangle {
     in property <image> icon;
-    /// Screen-reader name (and default tooltip if `tip` is not set).
+    /// Its name to a screen reader, and its tip with no `tip` set.
     in property <string> label;
-    /// Optional tooltip text; defaults to `label` when `show-tip` is true.
+    /// The words at the pointer, where they are not `label`'s.
     in property <string> tip: "";
     in property <bool> show-tip: true;
     in property <length> icon-size: 14px;

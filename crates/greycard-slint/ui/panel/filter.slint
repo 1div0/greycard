@@ -203,7 +203,7 @@ component MenuWord inherits Rectangle {
     }
 }
 
-// A toggle of the Library filter: Text, Attribute or Metadata,
+// A toggle of the Library filter: Text, Attribute, or Metadata,
 // each on or off by itself. On, it is filled; with criteria in force
 // while it is off, it shows a dot.
 export component FilterTab inherits Rectangle {
@@ -342,7 +342,7 @@ export component FilterColumn inherits Rectangle {
     }
 }
 
-// The bar's count and buttons: the saved filters, Clear and the Sort
+// The bar's count and buttons: the saved filters, Clear, and the Sort
 // button, at the end of the tab row over the grid, on a row of their
 // own in the CULLING section.
 component BarButtons inherits HorizontalLayout {
@@ -486,7 +486,7 @@ component KindMenu inherits Rectangle {
     }
 }
 
-// The Attribute section: the flags, the rating, the labels and the
+// The Attribute section: the flags, the rating, the labels, and the
 // kind, a group each with its caption, along a row over the grid and a
 // group to a line in the CULLING section.
 component Attributes inherits Rectangle {
@@ -673,7 +673,7 @@ component Attributes inherits Rectangle {
     }
 }
 
-// The Library filter: the tabs Text, Attribute and Metadata, the count
+// The Library filter: the tabs Text, Attribute, and Metadata, the count
 // and the bar's buttons; under them the sections open. Over the grid
 // the sections lie as rows and the columns side by side; in the
 // CULLING section (`stacked`) the buttons go to a row of their own and
@@ -695,9 +695,10 @@ export component FilterBar inherits Rectangle {
     callback sort-picked(int);
     callback sort-turned(bool);
     in-out property <bool> sort-shown;
-    /// Mirrors `FilterState.focus` so `changed wanted` fires when a shortcut
-    /// requests focus. The active bar opens Text, focuses the text field, and
-    /// resets `FilterState.focus` to false so each press is handled once.
+    /// `FilterState.focus` held here, since a global's change runs no
+    /// `changed` of ours: a key's call for the field opens Text, takes
+    /// the focus to the field, and puts the call back, so each press is
+    /// one call.
     property <bool> wanted: FilterState.focus;
     function grab() {
         FilterState.focus = false;
@@ -713,8 +714,8 @@ export component FilterBar inherits Rectangle {
     }
     changed wanted => { if (root.wanted && root.takes-focus) { root.grab(); } }
     init => { if (root.wanted && root.takes-focus) { root.grab(); } }
-    /// Toggles the named filter section independently; open sections
-    /// appear in tab order.
+    /// The section named turned on or off alone; the open ones stack in
+    /// the toggles' order whichever was opened first.
     function tab(which: string) {
         if (which == "text") { root.text-open = !root.text-open; }
         if (which == "attribute") { root.attribute-open = !root.attribute-open; }

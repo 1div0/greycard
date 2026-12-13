@@ -913,7 +913,8 @@ pub(crate) fn keep_or_let_go(st: &mut State, app: &App, worker: &Worker) {
 
 /// The up and the down arrow with a frame kept. Down (`on` false) swaps
 /// the two; up keeps the one beside and brings in the next frame shown
-/// after it, or, at the last, the one kept before, as down does.
+/// after it but the kept one, or, with none after, the one kept before,
+/// as down does.
 pub(crate) fn move_kept(st: &mut State, app: &App, worker: &Worker, on: bool) {
     let Some(pair) = st
         .culling
@@ -926,8 +927,12 @@ pub(crate) fn move_kept(st: &mut State, app: &App, worker: &Worker, on: bool) {
     let Some(at) = row_of(st, pair.beside) else {
         return;
     };
-    let beside = match st.views.shown.get(at + 1) {
-        Some(&next) if on => next,
+    // The next is past the kept frame where that stands just after, or
+    // Up would only swap the two. With none after either, the kept one
+    // comes back, as Down brings it.
+    let next = cull::step_beside(&st.views.shown, at, 1, pair.kept);
+    let beside = match st.views.shown.get(next) {
+        Some(&next) if on && next != pair.beside => next,
         _ => pair.kept,
     };
     let Some(row) = row_of(st, beside) else {

@@ -3,30 +3,27 @@
 import { Theme } from "../theme.slint";
 import { TipArea } from "tip.slint";
 
-/// Recessed container (`Theme.base` with `1px Theme.border` and `2px` inner
-/// padding) holding `@children` in a `HorizontalLayout`.
+/// A row of choices set into the bar, sunk below it, so we read them
+/// as one control of several settings rather than as loose buttons.
 export component RecessedTray inherits Rectangle {
     in property <length> item-spacing: 2px;
     in property <length> corner-radius: Theme.radius-md;
-    /// When false, renders without the recessed frame/padding (for legacy layouts).
-    in property <bool> framed: true;
 
     height: Theme.control-height;
     border-radius: root.corner-radius;
-    background: root.framed ? Theme.base : transparent;
-    border-width: root.framed ? 1px : 0px;
+    background: Theme.base;
+    border-width: 1px;
     border-color: Theme.border;
 
     HorizontalLayout {
-        padding: root.framed ? 2px : 0px;
-        spacing: root.framed ? root.item-spacing : Theme.space-2;
+        padding: 2px;
+        spacing: root.item-spacing;
         @children
     }
 }
 
-/// One selectable segment or toggle inside a `RecessedTray`.
-/// Supports text, icon, or icon+text, optional trailing count badge,
-/// active state, and excluded (danger) state.
+/// One choice of a `RecessedTray`: words, a picture, or both, its count
+/// after them, lit while it is on and drawn red while it is held out.
 export component TrayItem inherits Rectangle {
     in property <string> text: "";
     in property <image> icon;
@@ -34,16 +31,16 @@ export component TrayItem inherits Rectangle {
     in property <string> label: "";
     in property <string> tip: "";
     in property <bool> active: false;
-    /// Use full accent fill when active (instead of subtle raised pill).
+    /// Filled with the accent while on, rather than raised.
     in property <bool> accent-active: false;
     in property <bool> excluded: false;
     in property <bool> danger: false;
     in property <bool> enabled: true;
     in property <bool> checkable: true;
-    /// Optional trailing count (`>= 0` shows it).
+    /// The count after its words; none below zero.
     in property <int> count: -1;
     callback clicked();
-    /// Fired on left-click with whether Ctrl was held (for exclude toggles).
+    /// A click, and whether Ctrl was down: Ctrl holds a choice out.
     callback clicked-with-ctrl(bool);
 
     border-radius: root.accent-active ? Theme.radius-md : Theme.radius-sm;

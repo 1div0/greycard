@@ -124,6 +124,8 @@ pub(crate) fn open_loaded(
     st.views.picked.clear();
     // The requests for the old list's sidecars are dropped with it.
     crate::rows::list_replaced(&mut st, app);
+    // The narrowed counts held are the old list's, never this one's.
+    st.views.narrowed.get_mut().opened();
     let count = files.len();
     let mut sidecars = Vec::with_capacity(count);
     let mut from_row = Vec::with_capacity(count);

@@ -24,6 +24,10 @@ and Diffusion, and a Lens blur by the picture's depth.
       the frame): the tester's word on it, then the default
 - [ ] The Effects tab's name and key, and its sections' look and
       words, judged in the app and signed off (§874, §875, §894)
+- [ ] The Library filter's words signed off (§893): about 45 strings,
+      among them "Your photos will not be affected.", where the
+      rest of the window says frames, "Name is already in use by a
+      saved filter.", "Save current filter...", and "Picked"
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 

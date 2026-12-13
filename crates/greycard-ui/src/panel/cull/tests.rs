@@ -7342,6 +7342,26 @@ fn down_swaps_the_two_and_up_keeps_the_one_beside() {
     assert!(app.get_frame_kept());
 }
 
+/// Up with the frame beside just before the kept one brings in the
+/// frame after the kept one, not the kept one back; with nothing after
+/// the kept one, it brings that back.
+#[test]
+fn up_beside_a_kept_frame_just_after_skips_it() {
+    let (app, state, _worker) = culling_on(5, 2, 2);
+    press(&app, Key::RightArrow);
+    press(&app, Key::LeftArrow);
+    press(&app, "c");
+    press(&app, Key::LeftArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 1], Some(1)));
+    press(&app, Key::UpArrow);
+    assert_eq!(tiles_and_open(&state), (vec![1, 3], Some(3)), "past it");
+    let (app, state, _worker) = culling_on(4, 2, 3);
+    press(&app, "c");
+    assert_eq!(tiles_and_open(&state), (vec![3, 2], Some(2)));
+    press(&app, Key::UpArrow);
+    assert_eq!(tiles_and_open(&state), (vec![2, 3], Some(3)), "the end");
+}
+
 /// A click on the kept frame opens it where it stands: rated there,
 /// with Move on leaving it alone, and the arrows still change the other.
 #[test]
@@ -7461,12 +7481,31 @@ fn the_decodes_ahead_follow_the_frame_beside() {
     assert_eq!(tiles_and_open(&state), (vec![1, 30], Some(30)));
     app.invoke_select(1);
     assert_eq!(tiles_and_open(&state), (vec![1, 30], Some(1)));
-    let st = state.borrow();
-    let asked = st.culling.prefetch.asked();
-    let at = |f: usize| asked.iter().position(|w| w.file == f);
-    assert!(at(1) < at(31) && at(30) < at(31), "the two shown first");
-    assert!(at(31).is_some() && at(29).is_some());
-    assert!(at(2).is_none() || at(31) < at(2), "about the one beside");
+    // Every position is unwrapped: an Option compared with `<` passes
+    // on None, which would prove nothing of a frame never asked for.
+    let asked = |state: &Rc<Shared>| state.borrow().culling.prefetch.asked();
+    let at = |asked: &[cull::Want], f: usize| {
+        asked
+            .iter()
+            .position(|w| w.file == f)
+            .unwrap_or_else(|| panic!("frame {f} is asked for"))
+    };
+    // The frame an arrow shows next reads as one on screen does.
+    let next = |asked: &[cull::Want], f: usize| asked.iter().any(|w| w.file == f && w.shown);
+    let list = asked(&state);
+    assert!(at(&list, 1) < at(&list, 31), "the two shown first");
+    assert!(at(&list, 30) < at(&list, 31), "the two shown first");
+    assert!(at(&list, 30) < at(&list, 29));
+    assert!(next(&list, 31) && next(&list, 29), "one each side of it");
+    assert!(
+        !list.iter().any(|w| w.file == 2) || at(&list, 31) < at(&list, 2),
+        "about the one beside"
+    );
+    // Beside the kept one: the next back is across it.
+    app.invoke_select(2);
+    assert_eq!(tiles_and_open(&state), (vec![1, 2], Some(2)));
+    let list = asked(&state);
+    assert!(next(&list, 0) && next(&list, 3), "across the kept one");
 }
 
 /// The kept frame is followed through a list renumbered under it, and

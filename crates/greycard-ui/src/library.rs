@@ -3601,15 +3601,116 @@ fn counts_in_hand(
     counts
 }
 
-/// Filtered counts for a single index-backed facet (used by the Date,
-/// ISO, and Focal length Metadata columns so their counts narrow with
-/// the rest of the active filter, excluding that facet's own criteria).
+/// The facets whose Metadata columns count the folder as the rest of
+/// the filter leaves it, read by [`want_narrowed`] rather than taken
+/// from [`facet_rows`]: Date, as a tree, and the two ranged ones.
+pub(crate) const NARROWED: [Facet; 3] = [Facet::Date, Facet::Iso, Facet::Focal];
+
+/// How soon after a read lands another may go out when only the index
+/// has moved under the counts: every word of a pass moves it, and a
+/// pass speaks every few seconds, so without a pause the reads would
+/// run back to back for the whole pass, each a thread, a connection,
+/// and three queries. A second keeps the columns at most that far
+/// behind the index while it fills in, and a change of the filter or
+/// the folder is never held for it.
+pub(crate) const NARROWED_COOL: Duration = Duration::from_secs(1);
+
+/// What the narrowed counts are of: the list open (`scope`, moved at
+/// each list the browser opens), the filter on it, the index rows the
+/// filter's tests in hand leave, the index's own tests for each facet
+/// less its own, and the index's word count when they were asked for,
+/// since a pass that fills in a row's EXIF moves the counts and none
+/// of the others.
+#[derive(Clone, PartialEq)]
+pub(crate) struct NarrowedKey {
+    scope: u64,
+    epoch: u64,
+    filter: filter::Filter,
+    within: Vec<i64>,
+    asked: Vec<(Facet, greycard_library::Filter)>,
+}
+
+impl NarrowedKey {
+    /// The same list and filter: only the data under them moved (the
+    /// index's rows, a frame's id or its stars), which a read waits out
+    /// the pause for, where a filter changed is read at once.
+    fn only_data_moved(&self, other: &NarrowedKey) -> bool {
+        (self.scope, &self.filter) == (other.scope, &other.filter)
+    }
+}
+
+/// The narrowed counts held, and the read out for newer ones. Over a
+/// library of 100,000 frames the three queries took 126 ms, and the
+/// refresh that made them on the window's thread 225 ms, so they are
+/// read off it (the test
+/// `narrowed_counts_over_a_hundred_thousand_frames_cost_the_refresh`).
+/// Until the first read for a folder lands the columns have no counts
+/// to show, and are empty; after it they show the counts held while a
+/// newer read is out, but never another folder's.
+#[derive(Default)]
+pub(crate) struct Narrowed {
+    /// Moved at every word of the indexer's ([`told`]).
+    epoch: u64,
+    held: Option<NarrowedKey>,
+    counts: Vec<(Facet, Vec<FacetCount>)>,
+    /// The read out, and its number: one landing after the window let
+    /// it go (another folder, or no rows to count) is dropped.
+    asked: Option<NarrowedKey>,
+    token: u64,
+    /// Running for [`NARROWED_COOL`] after a landing; on its end the
+    /// counts are asked for again if the index moved meanwhile.
+    cool: slint::Timer,
+    /// The last read failed: one more is asked for when `cool` ends,
+    /// and after a second failure only by the next refresh, whose read
+    /// starts the count again.
+    failed: bool,
+    /// The read about to be asked for is that one more.
+    retrying: bool,
+    /// Moved at every list the browser opens: counts of another list
+    /// are never shown over this one.
+    scope: u64,
+}
+
+impl Narrowed {
+    /// The index may have changed under the counts held.
+    pub(crate) fn stale(&mut self) {
+        self.epoch += 1;
+    }
+
+    /// The browser opened another list (`browser::open_loaded`). Its
+    /// rows moving afterwards, as a pass indexes it, is not this.
+    pub(crate) fn opened(&mut self) {
+        self.scope += 1;
+    }
+}
+
+/// Which list the narrowed counts are of now.
+fn narrowed_scope(st: &State) -> u64 {
+    st.views.narrowed.borrow().scope
+}
+
+/// A facet's narrowed counts as held, and none held for another folder
+/// or view. A window with a reader and no path (the tests') reads them
+/// here, as [`want_narrowed`] would.
 pub(crate) fn narrowed_values(st: &State, facet: Facet) -> Vec<FacetCount> {
-    let Some(lib) = &st.views.index_reader else {
+    if st.views.index_path.is_none() {
+        want_narrowed(st, None);
+    }
+    let held = st.views.narrowed.borrow();
+    if held.held.as_ref().is_none_or(|k| k.scope != held.scope) {
         return Vec::new();
-    };
+    }
+    (held.counts.iter().find(|(f, _)| *f == facet))
+        .map(|(_, c)| c.clone())
+        .unwrap_or_default()
+}
+
+/// The key the narrowed counts are read for now; none with no index
+/// rows for the folder yet.
+fn narrowed_key(st: &State) -> Option<NarrowedKey> {
+    st.views.index_reader.as_ref()?;
     if st.views.index_ids.len() != st.files.len() {
-        return Vec::new();
+        return None;
     }
     let typed = st.views.filter.typed();
     let behind = crate::stacks::behind(st);
@@ -3629,9 +3730,266 @@ pub(crate) fn narrowed_values(st: &State, facet: Facet) -> Vec<FacetCount> {
             id.filter(|_| st.views.filter.shows_meta(&typed, frame, None))
         })
         .collect();
-    let asked = st.views.filter.index_filter(&typed, Some(facet));
-    lib.facet_counts(facet, Some(&within), &asked)
-        .unwrap_or_default()
+    let asked = NARROWED
+        .iter()
+        .map(|&f| (f, st.views.filter.index_filter(&typed, Some(f))))
+        .collect();
+    Some(NarrowedKey {
+        scope: narrowed_scope(st),
+        epoch: st.views.narrowed.borrow().epoch,
+        filter: st.views.filter.clone(),
+        within,
+        asked,
+    })
+}
+
+/// The narrowed counts read where the ones held are not of the filter
+/// and the index as they stand: off the window's thread, on a
+/// connection of its own, when the index's path is known and there is
+/// a window to land them on; else here, on the window's reader. A read
+/// that fails keeps the counts held. Counts held, or a read out, for
+/// another folder or view are let go first: their rows are clickable,
+/// and a click on another folder's value would set a filter that
+/// passes nothing here.
+pub(crate) fn want_narrowed(st: &State, app: Option<&App>) {
+    let Some(key) = narrowed_key(st) else {
+        // No rows to count (another folder, the index gone): a read
+        // out is let go, and lands on nothing.
+        let mut held = st.views.narrowed.borrow_mut();
+        held.held = None;
+        held.counts.clear();
+        if held.asked.take().is_some() {
+            held.token += 1;
+        }
+        return;
+    };
+    let mut held = st.views.narrowed.borrow_mut();
+    if held.held.as_ref().is_some_and(|k| k.scope != key.scope) {
+        held.held = None;
+        held.counts.clear();
+    }
+    if held.asked.as_ref().is_some_and(|k| k.scope != key.scope) {
+        held.asked = None;
+        held.token += 1;
+    }
+    if held.held.as_ref() == Some(&key) {
+        return;
+    }
+    if let (Some(path), Some(app)) = (&st.views.index_path, app) {
+        // One read out at a time: its landing asks again if the filter
+        // or the index has moved since, so a pass's words never pile
+        // reads up behind each other. The index alone moved, the read
+        // waits out the pause after the last landing (`cool` asks).
+        if held.asked.is_some() {
+            return;
+        }
+        let only_moved = held.held.as_ref().is_some_and(|k| k.only_data_moved(&key));
+        if only_moved && held.cool.running() {
+            return;
+        }
+        // A read a refresh asks for is a fresh start: a failure of it is
+        // tried once more, whatever failed before.
+        if !std::mem::take(&mut held.retrying) {
+            held.failed = false;
+        }
+        held.token += 1;
+        held.asked = Some(key.clone());
+        let read = NarrowedRead {
+            token: held.token,
+            path: path.clone(),
+            key,
+        };
+        if !send_narrowed(app, read) {
+            held.asked = None;
+        }
+        return;
+    }
+    let Some(lib) = &st.views.index_reader else {
+        return;
+    };
+    match read_narrowed(lib, &key) {
+        Ok(counts) => {
+            held.counts = counts;
+            held.held = Some(key);
+        }
+        Err(e) => tracing::debug!("index: narrowed counts: {e}; keeping the last answer"),
+    }
+}
+
+/// The pause after a landing started: at its end the counts are asked
+/// for again where the index moved meanwhile, or the read failed.
+fn cool_down(held: &Narrowed, app: &App) {
+    let weak = app.as_weak();
+    held.cool
+        .start(slint::TimerMode::SingleShot, NARROWED_COOL, move || {
+            pause_ended(weak.clone());
+        });
+}
+
+/// The pause's end: the counts asked for as it says. With the state
+/// borrowed (a dialog's event loop inside a callback that holds it) it
+/// is tried again shortly, so a pass's last word still gets its read.
+fn pause_ended(weak: slint::Weak<App>) {
+    let (Some(app), Some(state)) = (weak.upgrade(), crate::STATE.with(|s| s.borrow().clone()))
+    else {
+        return;
+    };
+    let Ok(st) = state.try_borrow() else {
+        slint::Timer::single_shot(Duration::from_millis(100), move || pause_ended(weak));
+        return;
+    };
+    if crate::panel::filter_columns::shown(&app) {
+        {
+            let mut held = st.views.narrowed.borrow_mut();
+            held.retrying = held.failed;
+        }
+        want_narrowed(&st, Some(&app));
+        st.views.narrowed.borrow_mut().retrying = false;
+    }
+}
+
+fn read_narrowed(
+    lib: &Library,
+    key: &NarrowedKey,
+) -> greycard_library::Result<Vec<(Facet, Vec<FacetCount>)>> {
+    (key.asked.iter())
+        .map(|(f, asked)| Ok((*f, lib.facet_counts(*f, Some(&key.within), asked)?)))
+        .collect()
+}
+
+/// A read of the narrowed counts off the window's thread.
+pub(crate) struct NarrowedRead {
+    token: u64,
+    path: PathBuf,
+    key: NarrowedKey,
+}
+
+/// A read done: the counts, or why not.
+pub(crate) struct NarrowedLanded {
+    token: u64,
+    key: NarrowedKey,
+    counts: Result<Vec<(Facet, Vec<FacetCount>)>, String>,
+    seconds: f64,
+}
+
+impl NarrowedRead {
+    fn run(self) -> NarrowedLanded {
+        let started = Instant::now();
+        let counts = Library::open_read_only(&self.path)
+            .and_then(|lib| read_narrowed(&lib, &self.key))
+            .map_err(|e| e.to_string());
+        NarrowedLanded {
+            token: self.token,
+            key: self.key,
+            counts,
+            seconds: started.elapsed().as_secs_f64(),
+        }
+    }
+}
+
+/// A read sent off the window's thread, landed on it when done. False
+/// when no thread could be had.
+#[cfg(not(test))]
+fn send_narrowed(app: &App, read: NarrowedRead) -> bool {
+    let app_weak = app.as_weak();
+    let spawned = std::thread::Builder::new()
+        .name("greycard narrowed counts".into())
+        .spawn(move || {
+            let landed = read.run();
+            let _ = slint::invoke_from_event_loop(move || {
+                let (Some(app), Some(state)) = (
+                    app_weak.upgrade(),
+                    crate::STATE.with(|s| s.borrow().clone()),
+                ) else {
+                    return;
+                };
+                land_narrowed(&state.borrow(), &app, landed);
+            });
+        });
+    match spawned {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!("index: no thread to read the narrowed counts on: {e}");
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static NARROWED_SENT: std::cell::RefCell<Vec<NarrowedRead>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// In a test a read is queued, and the test runs and lands it: there
+/// is no event loop to land it on.
+#[cfg(test)]
+fn send_narrowed(_app: &App, read: NarrowedRead) -> bool {
+    NARROWED_SENT.with(|s| s.borrow_mut().push(read));
+    true
+}
+
+/// A read landed on the window's thread: kept, and the columns it
+/// counts shown again; asked again if the filter has moved on while it
+/// was out, or, once [`NARROWED_COOL`] has passed, the index. A read
+/// for another folder or view than the one listed now is dropped, and
+/// one that failed leaves the counts held and is tried once more.
+fn land_narrowed(st: &State, app: &App, landed: NarrowedLanded) {
+    {
+        let mut held = st.views.narrowed.borrow_mut();
+        if landed.token != held.token {
+            return;
+        }
+        held.asked = None;
+        if landed.key.scope == held.scope {
+            match landed.counts {
+                Ok(counts) => {
+                    tracing::debug!(
+                        "index: narrowed counts over {} rows in {:.1} ms off the window's thread",
+                        landed.key.within.len(),
+                        landed.seconds * 1e3
+                    );
+                    held.counts = counts;
+                    held.held = Some(landed.key);
+                    held.failed = false;
+                    cool_down(&held, app);
+                }
+                Err(e) => {
+                    // Said once a run of failures: a refresh at every key
+                    // typed would say it again each time.
+                    if !std::mem::replace(&mut held.failed, true) {
+                        tracing::warn!("index: narrowed counts: {e}; keeping the last answer");
+                        cool_down(&held, app);
+                    } else {
+                        tracing::debug!("index: narrowed counts: {e}; keeping the last answer");
+                    }
+                    return;
+                }
+            }
+        }
+    }
+    crate::panel::filter_columns::show_narrowed(st, app);
+    if crate::panel::filter_columns::shown(app) {
+        want_narrowed(st, Some(app));
+    }
+}
+
+/// A test's turn at the reads sent off the window's thread: each run
+/// and landed, in the order sent; how many.
+#[cfg(test)]
+pub(crate) fn land_narrowed_sent(state: &Rc<Shared>, app: &App) -> usize {
+    let reads: Vec<NarrowedRead> = NARROWED_SENT.with(|s| s.borrow_mut().drain(..).collect());
+    let n = reads.len();
+    for read in reads {
+        land_narrowed(&state.borrow(), app, read.run());
+    }
+    n
+}
+
+/// How many reads a test has waiting off the window's thread.
+#[cfg(test)]
+pub(crate) fn narrowed_sent() -> usize {
+    NARROWED_SENT.with(|s| s.borrow().len())
 }
 
 /// Every facet's chips, in [`Facet::ALL`]'s order: each value among
@@ -3910,6 +4268,8 @@ pub(crate) fn told(app: &App, told: Told) {
     };
     // A reader that would not open is tried again at every word.
     open_reader(&mut state.borrow_mut(), app);
+    // Any word may have changed the rows the narrowed counts are of.
+    state.borrow().views.narrowed.borrow_mut().stale();
     // A pass may have brought words in from files the window never
     // wrote (an XMP, a catalog, another copy): the Keywords field's
     // words are read again the next time it is used. A save's row is

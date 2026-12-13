@@ -1,7 +1,7 @@
-// Shared browser filter state owned by Rust. Both FilterBar instances (the
-// grid header and the CULLING section) read from and call back through this
-// global directly; view-specific behavior (such as which tabs are open) stays
-// on each view.
+// The browser's filter, which Rust owns. Both bars, the grid header's
+// and the CULLING section's, read it and call back through this
+// global, so we keep one filter and never two that drift; what is a
+// view's own, such as which sections are open, stays on the view.
 
 import { FacetRow, FilterChip } from "../structs.slint";
 import { MenuOption } from "../kit/dropdown.slint";
@@ -15,17 +15,17 @@ export global FilterState {
     in property <[FilterChip]> labels: [];
     in property <bool> exact: false;
     in-out property <string> text: "";
-    /// True when each Library filter section has active criteria (drives its
-    /// tab indicator dot while collapsed).
+    /// Whether each section asks something: its toggle shows a dot
+    /// while it is off, so a filter never hides behind a shut section.
     in property <bool> text-in-force: false;
     in property <bool> attribute-in-force: false;
     in property <bool> metadata-in-force: false;
-    /// Active Metadata columns (each starting with "All" followed by its facet
-    /// values) and the list of all available facets for column header menus.
+    /// The Metadata columns shown, each All and then its facet's
+    /// values, and every facet, for a column header's menu.
     in property <[FacetRow]> columns: [];
     in property <[FacetRow]> facet-kinds: [];
-    /// Status note beside the filter tabs (indexing progress or why columns
-    /// have no EXIF values yet).
+    /// The note beside the toggles: how far the index has got, or why
+    /// the columns have no EXIF values yet.
     in property <string> facet-note: "";
     /// Count of matching frames and total frames in the current view.
     in property <int> shown: 0;
@@ -65,19 +65,20 @@ export global FilterState {
     callback cleared();
 }
 
-// Saved filter presets shared by both filter bars via `FilterPresets`.
+// The saved filters, which both bars show through `FilterPresets`.
 export global FilterPresetState {
     /// "No filter" followed by each saved filter (`id`, `name`).
     in property <[MenuOption]> options;
-    /// Checked option key: "none" when unfiltered, a saved filter id on an
-    /// exact match, or "" for a custom filter.
+    /// The option checked: "none" with no filter set, a saved filter's
+    /// id when the filter is exactly it, and "" for any other.
     in property <string> current;
-    /// Dropdown button label: "No filter", the matched preset name, or
+    /// The dropdown's words: "No filter", the saved filter's name, or
     /// "Custom filter".
     in property <string> label;
-    /// Menu actions below the presets (save, delete, save as smart collection).
+    /// What the menu does under the saved filters: save, delete, and
+    /// save as a smart collection.
     in property <[MenuOption]> actions;
-    /// True when an active filter can be saved.
+    /// Whether there is a filter set to save.
     in property <bool> can-save;
     callback picked(string);
     callback action(string);

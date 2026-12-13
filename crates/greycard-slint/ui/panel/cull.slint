@@ -151,6 +151,8 @@ export component CullSection inherits Section {
             icon: @image-url("../icons/pin.svg");
             words: @tr("Keep this frame on the left");
             primary: root.frame-kept;
+            // A toggle to a screen reader, said on while a frame is kept.
+            accessible-checkable: true;
             accessible-checked: root.frame-kept;
             clicked => { root.focus-keys(); root.keep-asked(); }
         }

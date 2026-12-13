@@ -47,8 +47,8 @@ pub(crate) fn column(st: &State, facet: Facet, rows: &[FacetRow], total: usize) 
     } else if let Some(row) = rows.iter().find(|r| r.code == code) {
         chips.extend(row.chips.iter());
     }
-    // A pick or exclusion the folder has no remaining frame for is still
-    // shown at count 0 so the user can see and undo it.
+    // A pick or a value held out that no frame left holds is still
+    // shown, at 0, since a click on it is how it is undone.
     if tree || filter::ranged(facet).is_some() {
         let chosen = st.views.filter.chosen(facet);
         let held_out = st.views.filter.held_out(facet);
@@ -302,6 +302,9 @@ pub(crate) fn shown(app: &App) -> bool {
 /// The columns on the window: their rows, and the facets a column's
 /// menu offers.
 pub(crate) fn show(st: &State, app: &App, rows: &[FacetRow], total: usize) {
+    if (st.views.filter_columns.iter()).any(|f| crate::library::NARROWED.contains(f)) {
+        crate::library::want_narrowed(st, Some(app));
+    }
     let columns: Vec<FacetRow> = (st.views.filter_columns.iter())
         .map(|f| column(st, *f, rows, total))
         .collect();
@@ -318,6 +321,29 @@ pub(crate) fn show(st: &State, app: &App, rows: &[FacetRow], total: usize) {
         })
         .collect();
     keep(store.get_facet_kinds(), |m| store.set_facet_kinds(m), kinds);
+}
+
+/// The Date, ISO, and Focal length columns shown again with the
+/// narrowed counts just landed, the other columns left as they are:
+/// their counts are [`crate::library::facet_rows`]', which nothing
+/// here has changed.
+pub(crate) fn show_narrowed(st: &State, app: &App) {
+    let store = app.global::<FilterState>();
+    let now = store.get_columns();
+    if now.row_count() != st.views.filter_columns.len() {
+        return;
+    }
+    let total = store.get_total().max(0) as usize;
+    let columns: Vec<FacetRow> = (st.views.filter_columns.iter().enumerate())
+        .filter_map(|(i, f)| {
+            if crate::library::NARROWED.contains(f) {
+                Some(column(st, *f, &[], total))
+            } else {
+                now.row_data(i)
+            }
+        })
+        .collect();
+    keep_columns_in_place(now, |m| store.set_columns(m), columns);
 }
 
 /// Which sections ask something, and the saved filters' dropdown:
@@ -403,9 +429,9 @@ fn keep_columns_in_place(
     }
 }
 
-/// Restores the open/closed flags for the Library filter sections
-/// (`text`, `attribute`, `metadata`) from persisted tab names; unknown
-/// names are ignored and an empty list leaves all sections collapsed.
+/// Which of the sections, Text, Attribute, and Metadata, the names kept
+/// in the settings open. A name we do not know, a later build's, is
+/// passed over; none is all shut.
 pub(crate) fn tabs_from(kept: &[String]) -> (bool, bool, bool) {
     (
         kept.iter().any(|t| t == "text"),
@@ -414,7 +440,8 @@ pub(crate) fn tabs_from(kept: &[String]) -> (bool, bool, bool) {
     )
 }
 
-/// Persists the currently open Library filter sections in canonical order.
+/// The sections open kept in the settings, in the toggles' order, so the
+/// same sections read back the same whichever was opened first.
 fn keep_tabs(st: &State, app: &App) {
     let mut tabs = Vec::new();
     if app.get_filter_text_open() {
@@ -463,8 +490,8 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
             let Some(app) = weak.upgrade() else { return };
             let Ok(st) = state.try_borrow() else { return };
             keep_tabs(&st, &app);
-            // Refresh column counts when a Metadata section opens, since
-            // they are skipped while collapsed.
+            // The columns counted as a Metadata section opens: shut, we
+            // skip their counts, which are index queries.
             if shown(&app) {
                 crate::panel::cull::show_filter(&st, &app);
             }
@@ -550,8 +577,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
                         return;
                     }
                     if ctrl {
-                        // Ctrl/Cmd+click toggles individual non-adjacent values:
-                        // materialize any active range into discrete facet picks first.
+                        // Ctrl (Cmd on a Mac) picks values that are not side by
+                        // side, which a range cannot hold: a range on show is
+                        // first turned into the picks it covers.
                         let text = {
                             let mut st = state.borrow_mut();
                             let chips = ranged_chips(&st, facet);

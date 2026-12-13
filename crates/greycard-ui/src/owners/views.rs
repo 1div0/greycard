@@ -120,6 +120,9 @@ pub(crate) struct Views {
     /// The facets' counts as last read, kept when a read comes back
     /// busy.
     pub(crate) facets_last: RefCell<Vec<(filter::Facet, Vec<greycard_library::FacetCount>)>>,
+    /// The Date, ISO, and Focal length columns' counts, read off the
+    /// window's thread (`library::want_narrowed`).
+    pub(crate) narrowed: RefCell<library::Narrowed>,
     /// The library's roots, their counts and their watcher.
     pub(crate) library: roots::Library,
     /// The collections and smart collections, and what the browser
