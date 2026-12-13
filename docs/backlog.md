@@ -1131,6 +1131,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] A row holding only marks (rating, flag, label, keywords) is
+      not "on record" (`rows::on_record`), so with its sidecar out
+      of reach on a share a preset, paste, or rating key writes a
+      fresh sidecar over the real one; counting marks would refuse
+      frames rated from an XMP or the camera with no sidecar, so
+      it wants a design (issue 603's review)
 - [ ] A rename over a sidecar another program briefly holds is
       retried on Windows only; a Mac on a share may want the same
       for EBUSY, EACCES, and EPERM, once a log shows it (issue 605)
