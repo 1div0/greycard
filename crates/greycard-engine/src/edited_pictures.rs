@@ -596,6 +596,16 @@ impl Edited {
         *self.touched.lock().expect("touched") = Instant::now();
     }
 
+    /// A develop the worker began at `began` ended, which is a touch as
+    /// any end is ([`Edited::touch`]): when that was, if nothing else
+    /// had touched the editor since the develop began.
+    pub fn touch_at_rest(&self, began: Instant) -> Option<Instant> {
+        let mut touched = self.touched.lock().expect("touched");
+        let at_rest = *touched <= began;
+        *touched = Instant::now();
+        at_rest.then_some(*touched)
+    }
+
     /// How long since a develop was last asked for or ended, or a
     /// control on the frame last moved.
     pub fn idle_for(&self) -> std::time::Duration {
@@ -1958,6 +1968,25 @@ pub fn keep(edited: &Edited, job: Keeping, done: impl FnOnce(Key)) {
 pub mod tests {
     use super::*;
     use crate::testing::edited::{Heard, rig};
+
+    /// A develop's end is a touch whether or not the editor was at rest
+    /// while it ran, and says which.
+    #[test]
+    fn a_develops_end_says_whether_the_editor_was_at_rest() {
+        let edited = Edited::new(Arc::new(Mutex::new(None)));
+        let began = Instant::now();
+        let ended = edited.touch_at_rest(began).expect("at rest");
+        assert!(ended >= began && !edited.touched_after(ended));
+
+        // A control moved while the next one runs.
+        let began = Instant::now();
+        while Instant::now() == began {}
+        edited.touch();
+        let moved = Instant::now();
+        while Instant::now() == moved {}
+        assert_eq!(edited.touch_at_rest(began), None);
+        assert!(edited.touched_after(moved), "a touch all the same");
+    }
 
     /// The edit's two recipes are apart from each other and from the
     /// camera's (the high bit), and from every value they held before,
