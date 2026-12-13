@@ -11,11 +11,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Color, tone, and camera matching
 
-- [ ] Ricoh GR, the rest (§891): the Image Controls not yet seen in
-      a file (Vivid, the monotones, Bleach Bypass, Retro, Cross
-      Processing) and their own settings, each waiting on a frame;
-      the white balance shift's direction; a GR IIIx and a GR IV
-      checked on files
+- [ ] Ricoh GR, the rest (§891): the monotones, Bleach Bypass, HDR
+      Tone, and Cross Processing keep their settings in a layout we
+      do not read; a Vivid and a Retro frame at the camera's
+      defaults, to see every setting read 0 there, and what Retro's
+      eighth setting is; the white balance shift's direction; a GR
+      IV checked on files
 - [ ] A recipe group for a Ricoh custom slot, as Fujifilm's (PR
       580): a tester's everyday look is Negative Film with five
       parameters moved, and fits no look of its own today (issue

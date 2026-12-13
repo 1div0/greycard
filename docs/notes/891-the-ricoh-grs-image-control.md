@@ -16,8 +16,9 @@ gets the maker and no style.
 **What is read.**
 
 - `0x004F`, the Image Control, a 16-bit code. Standard (256),
-  Positive Film (262), and Negative Film (267) were seen in files.
-  The other names follow the menu's order and are not yet verified.
+  Positive Film (262), and Negative Film (267) were seen in files
+  first; the other names follow the menu's order, and a second set
+  showed all twelve (below).
 - `0x0247`, the control's parameters: 22 signed 16-bit words.
   Words 0 to 6 are Saturation, Hue, High/Low Key, Contrast,
   Contrast (Highlight), Contrast (Shadow), and Sharpness; words 9
@@ -32,14 +33,26 @@ gets the maker and no style.
   correction, which does not affect the group.
 
 **What is fixed.** A frame is fixed when its style is one of the
-three verified ones, every parameter is at its default, there is no
-white balance shift, and both corrections are off. A moved
-parameter, a shift, or a correction keeps the frame in its group,
-not fixed. An unverified style keeps its name and is never fixed:
-some of them (Retro, Bleach Bypass, Cross Processing, the
-monotones) have settings we have not located, and a wrong "fixed"
-would spoil a fitted look. HDR Tone is never fixed, as it maps each
-scene. Anything we cannot name reads as no style.
+five color ones whose settings we read (Standard, Vivid, Positive
+Film, Retro, and Negative Film), every parameter is at its default,
+there is no white balance shift, and both corrections are off. A
+moved parameter, a shift, or a correction keeps the frame in its
+group, not fixed. The other styles (Bleach Bypass, Cross
+Processing, and the monotones) keep their names and are never
+fixed: their settings sit in a layout we do not read, and a wrong
+"fixed" would spoil a fitted look. HDR Tone is never fixed, as it
+maps each scene. Anything we cannot name reads as no style.
+
+**A second set.** A GR IIIx HDF's frames, one for each Image
+Control in the menu's order, twice, read as the twelve styles in
+that order, so every code is checked on files. Vivid and Retro
+keep their settings in the layout we read, and joined the fixed
+styles on that. No frame of that set was at a style's defaults, so
+that each setting reads 0 at Vivid's and Retro's defaults is taken
+from the three styles where we saw it. Retro fills the eighth
+word, which the other color styles leave unset; we do not know
+what it sets, print it as "Image Control word 8", and call a frame
+fixed only where it reads 0.
 
 **Custom slots.** A custom slot or a user mode writes exactly what
 its base style with the same settings writes, so it groups under
@@ -52,6 +65,6 @@ unread, so a library indexed before this reads them once more.
 one line; `GREYCARD_STYLE_DEBUG=1` adds the note's raw tags, which
 is how this layout was settled from one run over the set.
 
-**Not known yet:** the unverified codes, the monotone styles'
-Toning, Filter Effect, and Grain, and which way the white balance
+**Not known yet:** the layout of the styles we do not read, the
+monotone styles' Toning, Filter Effect, and Grain, and which way the white balance
 shift's two bytes run (taken from ExifTool's Pentax table).

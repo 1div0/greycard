@@ -271,9 +271,10 @@ show it as missing.
   mix them; a high held-out error on that group is the sign. Photo
   styles the camera writes that greycard has no name for (some newer
   ones, such as the Leica looks and the cine styles) are not fitted.
-- A GR's Image Controls are fixed so far only for Standard, Positive
-  Film, and Negative Film, the ones checked on real files; the others
-  are named but not fitted yet. A Custom slot or a user mode records
+- A GR's Image Controls are fitted for Standard, Vivid, Positive
+  Film, Retro, and Negative Film. The monotone styles, Bleach Bypass,
+  and Cross Processing are named but not fitted yet: greycard cannot
+  read their settings. A Custom slot or a user mode records
   its base Image Control and its own settings, so its frames group
   under the base, and a slot with any setting moved is not fixed.
 - Sony's Picture Profiles are not read, so a frame shot under one may

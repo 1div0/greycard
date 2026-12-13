@@ -580,8 +580,8 @@ fn check_leica(c: &mut Check, style: &CameraStyle, kv: &HashMap<String, String>)
 
 /// A Ricoh GR's Image Control against exiv2's `Exif.Pentax.ImageTone`,
 /// where exiv2 finds the note: the names the reader gives the codes
-/// seen on files, fixed, and every other code named or not but never
-/// fixed.
+/// whose parameters it reads, which may be fixed, and every other code
+/// named or not but never fixed.
 fn check_ricoh(c: &mut Check, style: &CameraStyle, kv: &HashMap<String, String>) {
     let Some(code) = kv
         .get("Exif.Pentax.ImageTone")
@@ -591,7 +591,9 @@ fn check_ricoh(c: &mut Check, style: &CameraStyle, kv: &HashMap<String, String>)
     };
     let expected = match code {
         256 => Some("Standard"),
+        257 => Some("Vivid"),
         262 => Some("Positive Film"),
+        264 => Some("Retro"),
         267 => Some("Negative Film"),
         _ => None,
     };
