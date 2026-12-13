@@ -32,6 +32,10 @@ design note behind it.
 - **Turn left** and **Turn right**, the frame's own quarter turn, move from the Crop tab to the frame's right-click menu
   ([§865](https://github.com/jessolmstead/greycard/blob/master/docs/notes/865-the-frames-turn-in-the-frame-menu.md)).
 - With the brush in hand, **Shift** and the scroll wheel change its feather, as **Shift+[** and **Shift+]** do.
+- With **Keep the zoom between frames** on in Settings, moving to another frame keeps the zoom and the spot, in Develop and in Cull (issue 540)
+  ([§902](https://github.com/jessolmstead/greycard/blob/master/docs/notes/902-the-zoom-kept-between-frames.md)).
+- Stepping through a shoot, the next frame's prefetch begins sooner after each step, so a steady walk waits less
+  ([§903](https://github.com/jessolmstead/greycard/blob/master/docs/notes/903-the-next-frame-of-a-walk-begun-sooner.md)).
 
 ### Develop
 
@@ -80,6 +84,8 @@ design note behind it.
 
 ### Camera match
 
+- A Fujifilm DR100 recipe with 20 or more frames gets its own named group and look; those frames leave the film simulation's own group
+  ([§901](https://github.com/jessolmstead/greycard/blob/master/docs/notes/901-fujifilm-recipe-groups.md)).
 - The camera match reads a Ricoh GR's Image Control, so GR III, IIIx, and IV frames group by style; the five color styles with the standard settings are fitted (issue 377)
   ([§891](https://github.com/jessolmstead/greycard/blob/master/docs/notes/891-the-ricoh-grs-image-control.md)).
 - Fujifilm DR200, DR400, and D-Range Priority frames are fitted with the lift the editor opens them with; refit looks made from such frames

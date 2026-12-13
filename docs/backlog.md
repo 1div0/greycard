@@ -105,6 +105,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       or an LCP (issue 386)
 - [ ] A lens named by hand for a frame whose file names none, a
       manual lens, written as the export's LensModel (issue 343)
+- [ ] The Library's Lens filter and `lens:` matching a lens set by
+      hand in the edit, marked apart from the recorded one (issue
+      604)
 - [ ] PEF past the K-1 and K-3 Mark III: an older body, and a Pentax
       camera style reader (issue 197)
 - [ ] A learned denoiser's answer the same fresh and from its disk
@@ -783,8 +786,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The download progress shown where it cannot be missed while a
       dialog has the window greyed out (discussion 51, 2026-10-28)
 - [ ] The status area clear of the picture, or dismissable; the scroll
-      bars at their hovered size always; the Export sheet's text crisp
-      at 1080p (discussion 51, 2026-10-29)
+      bars at their hovered size always (asked again, discussion
+      602); the Export sheet's text crisp at 1080p (discussion 51,
+      2026-10-29)
 - [ ] A preset dragged onto a group's header or into its rows moves it
       there, beside the right-click's Move to group: a drag past a
       threshold so a click still applies, a drop on a folded header
@@ -807,8 +811,15 @@ Requests nobody has agreed to yet. A line here is not a promise.
       for the denoiser's to go after an export (pixls)
 - [ ] The pick, reject, and unflag keys rebindable in Settings >
       Keys, their Shift forms following (discussion 59, 2026-11-28)
-- [ ] A key for each of the panel's tabs, and one that opens the
-      next section in Develop (issue 535)
+- [ ] A key for each of the panel's tabs, one that opens the next
+      section in Develop, and one that jumps to a section by name,
+      such as Light or Curves (issue 535)
+- [ ] The grid's subfolder tiles sized to their labels, not half a
+      cell tall (discussion 602)
+- [ ] A setting for a double-click in the grid to open Develop, not
+      Cull (discussion 602)
+- [ ] A text size apart from the interface's Scale, and less room
+      around the controls at 1080p (discussion 602)
 - [ ] The jobs list: a backup's Stop shows "stopping"; one row a job, so
       a Stop cannot land on the row below a finished one; a change pass
       on a root's own path leaves that root's waiting row alone (§883)
@@ -1238,6 +1249,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Speed and memory
 
+- [ ] The sooner prefetch counts its 0.2 s wait from a quick small
+      frame's develop, short for a much larger neighbor (§903)
 - [ ] A sidecar of many snapshots or versions still costs a whole
       edit each at read, as its history did before §757; no cap, since
       a user can have many of either

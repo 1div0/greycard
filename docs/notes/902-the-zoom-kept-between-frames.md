@@ -1,4 +1,4 @@
-# The zoom kept between frames (2026-12-11)
+# §902. The zoom kept between frames
 
 Issue 540 asked to keep the zoom and the place when moving to another
 frame, to check a burst for focus at 1:1 without zooming in again on

@@ -3090,6 +3090,12 @@ msgstr ""
 msgid "Show actual pixels at 200% and above"
 msgstr "在 200% 及以上显示实际像素"
 
+#. Cull opens at the zoom of the frame left
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
+#, fuzzy
+msgid "Keep the zoom between frames"
+msgstr "为照片新建版本"
+
 #. Interface: the develop panel's sections
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"

@@ -28,6 +28,8 @@ and Diffusion, and a Lens blur by the picture's depth.
       among them "Your photos will not be affected.", where the
       rest of the window says frames, "Name is already in use by a
       saved filter.", "Save current filter...", and "Picked"
+- [ ] "Keep the zoom between frames", the setting's name, signed
+      off (§902)
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 - [ ] The filter's reasons for a bad value signed off: "iso wants a
@@ -375,9 +377,12 @@ What we mean to build, in no order within a theme.
       (§886), and its spatial passes, halation, the couplers'
       spread, grain, glare, and the unsharp mask (§897), are in;
       and a trial on real frames ran (2026-12-13: it reads as
-      film, a stop dark for want of upstream's auto exposure, and
-      yellow-greens go ochre on the negative stocks); next those
-      two, the section, and the GPU. Our wide blurs leave
+      film; the ochre yellow-greens and Crystal Archive's cyan
+      blacks are upstream's own); next the section and the GPU.
+      Decided 2026-12-13: the print exposure counts from a match
+      of mid grey to our display's, not upstream's meter, and Pro
+      400H prints on Portra Endura by default; an edit records its
+      paper and exposure base from the first change. Our wide blurs leave
       upstream's at 24 pixels, decided 2026-12-13: the same look
       at every size over the last percent toward upstream. The
       download waits

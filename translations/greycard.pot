@@ -3062,7 +3062,6 @@ msgstr ""
 msgid "Show actual pixels at 200% and above"
 msgstr ""
 
-#. Workspace: a frame chosen in Develop or
 #. Cull opens at the zoom of the frame left
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Keep the zoom between frames"

@@ -1,4 +1,4 @@
-# The next frame of a walk begun sooner (2026-12-12)
+# §903. The next frame of a walk begun sooner
 
 The prefetch (§379, §601) begins once the window has been quiet for
 1.5 s. A step that finds no base on the shelf costs a whole develop,

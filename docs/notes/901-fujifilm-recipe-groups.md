@@ -1,4 +1,4 @@
-# Named Fujifilm recipe groups in Camera Match
+# §901. Named Fujifilm recipe groups in Camera Match
 
 Unlike Canon (`User Def. 1–3`) or Nikon (named custom Picture
 Controls), Fujifilm cameras do not record the `C1`–`C7` custom slot

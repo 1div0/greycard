@@ -912,3 +912,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§898. A merged DNG's mask and crop](notes/898-a-merged-dngs-mask-and-crop.md) (2026-12-13)
 - [§899. The grain past 1:1](notes/899-the-grain-past-one-to-one.md) (2026-12-13)
 - [§900. Cull's scopes of the camera's JPEG](notes/900-culls-scopes-of-the-camera-jpeg.md) (2026-12-13)
+- [§901. Named Fujifilm recipe groups in Camera Match](notes/901-fujifilm-recipe-groups.md) (2026-12-13)
+- [§902. The zoom kept between frames](notes/902-the-zoom-kept-between-frames.md) (2026-12-13)
+- [§903. The next frame of a walk begun sooner](notes/903-the-next-frame-of-a-walk-begun-sooner.md) (2026-12-13)
