@@ -898,3 +898,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§884. `greycard export --filter`, on the sidecar's meta](notes/884-export-filter-on-the-sidecars-meta.md) (2026-12-12)
 - [§885. The preset file format](notes/885-the-preset-file-format.md) (2026-12-12)
 - [§886. The film model, per pixel](notes/886-the-film-model-per-pixel.md) (2026-12-13)
+- [§887. The GPU offered again after a loss](notes/887-the-gpu-offered-again-after-a-loss.md) (2026-12-13)
+- [§888. One drag, one step](notes/888-one-drag-one-step.md) (2026-12-13)
+- [§889. sccache's server kept through a long compile](notes/889-sccaches-server-kept-through-a-long-compile.md) (2026-12-13)

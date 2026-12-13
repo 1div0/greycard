@@ -2105,6 +2105,16 @@ msgid_plural "Add {n} frames"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Jobs list: stop the named running job early
+#: crates/greycard-slint/ui/panel/jobs.slint
+msgid "Stop {}"
+msgstr ""
+
+#. Jobs list: take the named failed job off the list
+#: crates/greycard-slint/ui/panel/jobs.slint
+msgid "Dismiss {}"
+msgstr ""
+
 #. Settings: the category names on the sheet's left
 #: crates/greycard-slint/ui/panel/keys-sheet.slint
 msgid "Keys"
@@ -3386,6 +3396,18 @@ msgstr ""
 msgid "Clear shift"
 msgstr ""
 
+#. Jobs: the top bar's jobs button, and how many are running
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Jobs: {n} running"
+msgid_plural "Jobs: {n} running"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The top bar's jobs button's card
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Jobs"
+msgstr ""
+
 #. Top bar landmark for screen readers
 #: crates/greycard-slint/ui/panel/top-bar.slint
 msgid "Top bar"
@@ -3626,6 +3648,18 @@ msgstr ""
 #: crates/greycard-ui/src/archive/rejects.rs
 msgid "the whole file, which is not a queue (set aside as {})"
 msgstr ""
+
+#. Top bar: what the job running is doing, beside the ring
+#: crates/greycard-ui/src/capture.rs crates/greycard-ui/src/jobs.rs
+msgid "Exporting"
+msgstr ""
+
+#. Top bar: jobs waiting for others before they begin
+#: crates/greycard-ui/src/capture.rs crates/greycard-ui/src/jobs.rs
+msgid "{n} pending"
+msgid_plural "{n} pending"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Mask {}"
@@ -4107,6 +4141,65 @@ msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the backup copy"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Importing"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Indexing"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Writing catalog"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Merging"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Fitting look"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Archiving"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Downloading model"
+msgstr ""
+
+#. Top bar: jobs that ended failed, beside the ring
+#: crates/greycard-ui/src/jobs.rs
+msgid "{n} failed"
+msgid_plural "{n} failed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Export {n} frame {place}"
+msgid_plural "Export {n} frames {place}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Index {name}"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "Index the folder"
+msgstr ""
+
+#: crates/greycard-ui/src/jobs.rs crates/greycard-ui/src/panel/delete.rs
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/jobs.rs
+msgid "{done} of {total} files"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -4862,6 +4955,20 @@ msgstr[1] ""
 #: crates/greycard-ui/src/panel/archive.rs
 msgid "bringing back {n} frame to {label}..."
 msgid_plural "bringing back {n} frames to {label}..."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Jobs list: a copy to an archive, by how many frames and the archive's name
+#: crates/greycard-ui/src/panel/archive.rs
+msgid "Back up {n} frame to {label}"
+msgid_plural "Back up {n} frames to {label}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Jobs list: a copy from an archive, by how many frames and the archive's name
+#: crates/greycard-ui/src/panel/archive.rs
+msgid "Bring back {n} frame from {label}"
+msgid_plural "Bring back {n} frames from {label}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -6305,12 +6412,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/greycard-ui/src/panel/delete.rs
-msgid "{n} folder"
-msgid_plural "{n} folders"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/delete.rs
 msgctxt "count"
 msgid "Camera JPEG"
 msgid_plural "Camera JPEGs"
@@ -7066,6 +7167,10 @@ msgid "writing..."
 msgstr ""
 
 #: crates/greycard-ui/src/panel/lightroom.rs
+msgid "Import a Lightroom catalog"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/lightroom.rs
 msgid "importing the catalog: reading it..."
 msgstr ""
 
@@ -7102,10 +7207,6 @@ msgstr ""
 
 #: crates/greycard-ui/src/panel/lightroom.rs
 msgid "choosing a Lightroom catalog..."
-msgstr ""
-
-#: crates/greycard-ui/src/panel/lightroom.rs
-msgid "Import a Lightroom catalog"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/lightroom.rs
@@ -7553,6 +7654,32 @@ msgstr ""
 msgid "choose two frames or more to merge"
 msgstr ""
 
+#. Jobs list: a merge, by how many frames and what it makes
+#: crates/greycard-ui/src/panel/merge.rs
+msgid "Merge {n} frame to HDR"
+msgid_plural "Merge {n} frames to HDR"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/panel/merge.rs
+msgid "Merge {n} frame to a panorama"
+msgid_plural "Merge {n} frames to a panorama"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/panel/merge.rs
+msgid "Merge {n} frame to a focus stack"
+msgid_plural "Merge {n} frames to a focus stack"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Jobs list: a merged file made again from its frames
+#: crates/greycard-ui/src/panel/merge.rs
+msgid "Merge {n} frame again"
+msgid_plural "Merge {n} frames again"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/greycard-ui/src/panel/merge.rs
 msgid "these frames are merged once the merge in hand is done"
 msgstr ""
@@ -7574,12 +7701,12 @@ msgid "merging: writing the file"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/merge.rs
-msgid "no learned denoise on this graphics card"
+#: crates/greycard-ui/src/panel/merge/tests.rs
+msgid "not merged: {why}"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/merge.rs
-#: crates/greycard-ui/src/panel/merge/tests.rs
-msgid "not merged: {why}"
+msgid "no learned denoise on this graphics card"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/merge.rs
@@ -7663,6 +7790,21 @@ msgstr ""
 
 #: crates/greycard-ui/src/panel/models.rs
 msgid "downloading {}"
+msgstr ""
+
+#. Jobs list: a model or runtime's download, by its name
+#: crates/greycard-ui/src/panel/models.rs
+msgid "Download {}"
+msgstr ""
+
+#. Jobs list: a download that failed: the model's name, and why
+#: crates/greycard-ui/src/panel/models.rs
+msgid "{} did not download: {}"
+msgstr ""
+
+#. Jobs list: a download that is done, by the model's name
+#: crates/greycard-ui/src/panel/models.rs
+msgid "{} downloaded"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/models.rs
@@ -9632,134 +9774,4 @@ msgstr ""
 
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/jobs.slint
-msgid "Stop {}"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/jobs.slint
-msgid "Dismiss {}"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/top-bar.slint
-msgid "Jobs: {n} running"
-msgid_plural "Jobs: {n} running"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-slint/ui/panel/top-bar.slint
-msgid "Jobs"
-msgstr ""
-
-#: crates/greycard-ui/src/capture.rs
-#: crates/greycard-ui/src/jobs.rs
-msgid "Exporting"
-msgstr ""
-
-#: crates/greycard-ui/src/capture.rs
-#: crates/greycard-ui/src/jobs.rs
-msgid "{n} pending"
-msgid_plural "{n} pending"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Importing"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Indexing"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Writing catalog"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Merging"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Fitting look"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Archiving"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Downloading model"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "{n} failed"
-msgid_plural "{n} failed"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Export {n} frame {place}"
-msgid_plural "Export {n} frames {place}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Index {name}"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "Index the folder"
-msgstr ""
-
-#: crates/greycard-ui/src/jobs.rs
-msgid "{done} of {total} files"
-msgstr ""
-
-#: crates/greycard-ui/src/panel/archive.rs
-msgid "Back up {n} frame to {label}"
-msgid_plural "Back up {n} frames to {label}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/archive.rs
-msgid "Bring back {n} frame from {label}"
-msgid_plural "Bring back {n} frames from {label}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/merge.rs
-msgid "Merge {n} frame to HDR"
-msgid_plural "Merge {n} frames to HDR"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/merge.rs
-msgid "Merge {n} frame to a panorama"
-msgid_plural "Merge {n} frames to a panorama"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/merge.rs
-msgid "Merge {n} frame to a focus stack"
-msgid_plural "Merge {n} frames to a focus stack"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/merge.rs
-msgid "Merge {n} frame again"
-msgid_plural "Merge {n} frames again"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/models.rs
-msgid "Download {}"
-msgstr ""
-
-#: crates/greycard-ui/src/panel/models.rs
-msgid "{} did not download: {}"
-msgstr ""
-
-#: crates/greycard-ui/src/panel/models.rs
-msgid "{} downloaded"
 msgstr ""
