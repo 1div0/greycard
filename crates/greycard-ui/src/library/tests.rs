@@ -29,6 +29,7 @@ fn the_window_pass_says_a_rename_it_completes() {
         files: Arc::new(AtomicUsize::new(0)),
         folders: Arc::new(AtomicBool::new(false)),
         added: Arc::new(AtomicUsize::new(0)),
+        held: Arc::new(AtomicBool::new(false)),
         lightroom: Arc::new(Mutex::new(None)),
         busy: Arc::new(Busy::default()),
         score: mpsc::channel().0,
@@ -630,6 +631,56 @@ fn the_indexer_is_busy_from_an_ask_until_its_pass_is_done() {
         }
     }
     idle(&indexer);
+    indexer.stop(Duration::from_secs(20));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// Held ([`Indexer::hold`]), a root's pass in the background is not
+/// begun: nothing under the root is indexed and no pass is said done,
+/// while a folder the window asks for is indexed all the same. Let go,
+/// the pass that waited runs.
+#[test]
+fn a_background_pass_held_waits_and_runs_when_let_go() {
+    let dir = scratch("held");
+    let (root, shoot) = (dir.join("root"), dir.join("shoot"));
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::create_dir_all(&shoot).unwrap();
+    write_frame(&root.join("day").join("x.tif"), &R6, 1);
+    write_frame(&root.join("day").join("y.tif"), &R5, 2);
+    let a = shoot.join("a.tif");
+    write_frame(&a, &R6, 3);
+    let (tx, rx) = mpsc::channel();
+    let indexer = Indexer::start(dir.join("data").join("library.sqlite"), move |told| {
+        let _ = tx.send(told);
+    })
+    .expect("the indexer starts");
+    wait_for(&rx, &|t| matches!(t, Told::Opened(_)));
+    indexer.hold(true);
+    indexer.roots(vec![root.clone()]);
+    // The window's folder, behind the root's ask: indexed, the root's
+    // pass not begun before it or beside it.
+    indexer.folders(folders_of(std::slice::from_ref(&a)), 1);
+    let background =
+        |t: &Told| matches!(t, Told::Background { .. } | Told::BackgroundProgress { .. });
+    let told = wait_for(&rx, &|t| matches!(t, Told::Indexed { .. }) || background(t));
+    assert!(matches!(told, Told::Indexed { .. }), "{told:?}");
+    // Longer than the held thread's wait between its looks at the asks.
+    let until = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < until {
+        if let Ok(told) = rx.recv_timeout(Duration::from_millis(50)) {
+            assert!(!background(&told), "{told:?}");
+        }
+    }
+    assert_eq!(indexed_under(&dir, &root), 0, "walked while held");
+    indexer.hold(false);
+    match wait_for(&rx, &|t| matches!(t, Told::Background { .. })) {
+        Told::Background { path, error, .. } => {
+            assert_eq!(path, root);
+            assert_eq!(error, None);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(indexed_under(&dir, &root), 2);
     indexer.stop(Duration::from_secs(20));
     crate::testing::remove_dir_retry(&dir);
 }

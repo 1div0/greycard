@@ -1571,15 +1571,51 @@ impl Sidecar {
     pub fn stage_in(&self, raw: &Path, placement: Placement) -> Result<Staged> {
         self.writable()?;
         let path = Self::path_in(raw, placement);
-        if placement == Placement::Folder
-            && let Some(folder) = path.parent()
-        {
-            Self::folder_under(folder.parent().unwrap_or(Path::new("")))?;
+        let shoot = (placement == Placement::Folder)
+            .then(|| path.parent())
+            .flatten()
+            .map(|folder| folder.parent().unwrap_or(Path::new("")));
+        if let Some(shoot) = shoot {
+            Self::folder_made_once(shoot)?;
         }
         let text = self.to_json();
-        let mut staged = Staged::write(&path, text.as_bytes())?;
+        let mut staged = match Staged::write(&path, text.as_bytes()) {
+            // The folder went since this run made it: made again, once.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && shoot.is_some() => {
+                let shoot = shoot.expect("just asked");
+                FOLDERS_MADE
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(shoot);
+                Self::folder_made_once(shoot)?;
+                Staged::write(&path, text.as_bytes())?
+            }
+            staged => staged?,
+        };
         staged.bytes = Some(Bytes::of(text.as_bytes()));
         Ok(staged)
+    }
+
+    /// [`Self::folder_under`] `shoot`, once a run: a save after the
+    /// first into a folder asks the disk nothing for it. Over a share
+    /// the making was a round trip or two of every save, a tenth of one
+    /// in a catalog import's write. A folder unhidden by hand goes
+    /// hidden again at the next run's first save there, not at the next
+    /// save; one removed since is made again when the write misses it
+    /// ([`Self::stage_in`]).
+    fn folder_made_once(shoot: &Path) -> std::io::Result<()> {
+        let made = FOLDERS_MADE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(shoot);
+        if !made {
+            Self::folder_under(shoot)?;
+            FOLDERS_MADE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(shoot.to_path_buf());
+        }
+        Ok(())
     }
 
     /// The copy in the place `placement` does not name removed, after a
@@ -2130,6 +2166,11 @@ fn write_synced_step(path: &Path, bytes: &[u8]) -> std::result::Result<(), (Step
     written
 }
 
+/// The shoots whose hidden folder this run has made, or found made
+/// ([`Sidecar::folder_made_once`]).
+static FOLDERS_MADE: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
 /// Mark a folder hidden where a leading dot does not do it. Windows
 /// keeps that in a file attribute rather than in the name, and the
 /// attribute set is written whole, so the ones the folder has are
@@ -2664,6 +2705,33 @@ mod tests {
         assert!(under.exists());
         assert!(!beside.exists());
         assert_eq!(std::fs::read_to_string(&under).unwrap(), r#"{"saved":5}"#);
+    }
+
+    /// The hidden folder is made by a run's first save into it and not
+    /// asked for after; removed since, it is made again by the save
+    /// that misses it, each time it goes.
+    #[test]
+    fn a_hidden_folder_removed_since_its_first_save_is_made_again() {
+        let dir = scratch("folder-removed");
+        let (a, b) = (dir.join("IMG_0001.CR3"), dir.join("IMG_0002.CR3"));
+        for raw in [&a, &b] {
+            std::fs::write(raw, b"raw").unwrap();
+        }
+        let mut first = Sidecar::default();
+        let mut e = Edit::default();
+        e.light.exposure = 1.0;
+        first.record(e);
+        first.save_unchecked(&a, Placement::Folder).unwrap();
+        let folder = dir.join(SIDECAR_FOLDER);
+        for raw in [&b, &a] {
+            std::fs::remove_dir_all(&folder).unwrap();
+            let mut next = first.clone();
+            next.save_unchecked(raw, Placement::Folder).unwrap();
+            assert!(Sidecar::path_in(raw, Placement::Folder).exists());
+            assert_eq!(Sidecar::load_as_file(raw).unwrap().unwrap(), next);
+        }
+        // The temporaries are gone with the renames.
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
     }
 
     #[test]

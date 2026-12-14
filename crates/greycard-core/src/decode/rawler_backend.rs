@@ -6867,9 +6867,11 @@ fn probe_and_stance_with(
     match read_pieces(path, pieces) {
         Ok(Some((buf, read))) => {
             let head = head_of(&buf);
+            let buf = std::sync::Arc::new(buf);
             let source = buf.source().with_path(path);
             match guarded(|| None, || probe_and_stance_said(&source, path)) {
                 Ok((probe, stance, _)) if stance.1.is_some() => {
+                    keep_for_rating(path, &buf);
                     return Ok((probe, stance, read, Some(head)));
                 }
                 // Told by the compression tag, or by a make and model the
@@ -6879,6 +6881,7 @@ fn probe_and_stance_with(
                 Ok((probe, stance, Some(why)))
                     if why.contains(NIKON_HE) || why.ends_with(UNKNOWN_CAMERA) =>
                 {
+                    keep_for_rating(path, &buf);
                     return Ok((probe, stance, read, Some(head)));
                 }
                 Ok(_) => log::debug!("{}: no size from its pieces; read on", path.display()),
@@ -6916,6 +6919,15 @@ fn probe_and_stance_with(
     )
 }
 
+/// The pieces a probe and stance read, kept for a caller that asks the
+/// camera's rating next ([`crate::kept::Kept::for_rating`]) and for no
+/// other: the buffer is the file's length.
+fn keep_for_rating(path: &Path, pieces: &std::sync::Arc<Filled>) {
+    if crate::kept::wants_rating() {
+        crate::kept::keep_raw(path, pieces);
+    }
+}
+
 /// The file at `path` in a buffer of its length, zeros but for the
 /// pieces `pieces` reads into place, and the bytes read; none for a
 /// format with no pieces known.
@@ -6931,6 +6943,19 @@ fn read_pieces(path: &Path, pieces: Pieces) -> std::io::Result<Option<(Filled, u
         Ok(known) => known,
         Err(e) => return Err(std::io::Error::other(e.to_string())),
     };
+    // For a caller that asks the camera's rating next
+    // ([`crate::kept::Kept::for_rating`]), the rating too, its packet a
+    // block or two past the pieces at the most: the pieces kept then
+    // answer for it, as the index's do ([`index_read_with`]), and the
+    // file is not opened again. A read that fails leaves the pieces
+    // without the packet, and the frame without the camera's stars.
+    if known && crate::kept::wants_rating() {
+        sparse.take_failed();
+        super::rating::read(&mut sparse);
+        if let Some(e) = sparse.take_failed() {
+            log::warn!("{}: its rating was not read: {e}", path.display());
+        }
+    }
     Ok(known.then(|| sparse.into_parts()))
 }
 

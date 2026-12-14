@@ -315,6 +315,8 @@ pub(crate) struct Indexer {
     added_waiting: Arc<AtomicUsize>,
     /// What the thread has in hand: see [`Busy`].
     busy: Arc<Busy>,
+    /// The passes in the background are held: see [`Indexer::hold`].
+    held: Arc<AtomicBool>,
     /// What the passes are told of the editor's sidecars: see
     /// [`Indexer::set_lightroom_takes`].
     lightroom: Arc<Mutex<Option<greycard_edit::Placement>>>,
@@ -531,6 +533,7 @@ impl Indexer {
         let folders_waiting = Arc::new(AtomicBool::new(false));
         let added_waiting = Arc::new(AtomicUsize::new(0));
         let busy = Arc::new(Busy::default());
+        let held = Arc::new(AtomicBool::new(false));
         let lightroom = Arc::new(Mutex::new(None));
         let (score, nudged) = mpsc::channel();
         let waits = Waits {
@@ -538,6 +541,7 @@ impl Indexer {
             files: files_waiting.clone(),
             folders: folders_waiting.clone(),
             added: added_waiting.clone(),
+            held: held.clone(),
             busy: busy.clone(),
             lightroom: lightroom.clone(),
             score,
@@ -564,6 +568,7 @@ impl Indexer {
             folders_waiting,
             added_waiting,
             busy,
+            held,
             lightroom,
             thread,
             scorer,
@@ -625,6 +630,23 @@ impl Indexer {
             added: true,
         }) {
             self.added_waiting.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Hold the passes in the background, or let them go again: the
+    /// launch's walks, the watcher's changes and the timer's passes over
+    /// the shares. One under way stops at its next batch and is taken up
+    /// from there after; none is begun meanwhile. For a catalog import,
+    /// which reads the same folders: over a share the two wait on one
+    /// disk, and a look of a few seconds a thousand frames took minutes
+    /// beside a walk. The window's own folder and its saves' rows are
+    /// not held.
+    pub(crate) fn hold(&self, held: bool) {
+        if self.held.swap(held, Ordering::SeqCst) != held {
+            tracing::info!(
+                "index: the passes in the background {}",
+                if held { "held" } else { "let go again" }
+            );
         }
     }
 
@@ -822,6 +844,9 @@ struct Waits {
     folders: Arc<AtomicBool>,
     /// A root added and not yet taken up.
     added: Arc<AtomicUsize>,
+    /// The passes in the background are held ([`Indexer::hold`]): one
+    /// under way stops at its next batch, and none is begun.
+    held: Arc<AtomicBool>,
     /// What the thread has in hand, for the window.
     busy: Arc<Busy>,
     /// Where a pass writes the sidecar of a raw whose Lightroom develop
@@ -1834,7 +1859,17 @@ fn serve(
         // with passes set aside, the next ask or a moment, to look at
         // them again; with neither, wait for the next ask. Idle in both
         // waits: an ask sent meanwhile is counted owed until taken.
-        let first = if pending.is_some() || !background.is_empty() {
+        let held = waits.held.load(Ordering::SeqCst) && pending.is_none();
+        let first = if held && !background.is_empty() {
+            // Passes waiting and held: the next ask, or a moment to see
+            // whether they are let go. In hand all the while, as the
+            // window is told: the index has yet to say what they find.
+            match waiting.recv_timeout(Duration::from_millis(200)) {
+                Ok(ask) => Some(ask),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        } else if pending.is_some() || !background.is_empty() {
             waiting.try_recv().ok()
         } else if !hung.jobs.is_empty()
             || !hung.folders.is_empty()
@@ -2163,6 +2198,10 @@ fn serve(
             }
             continue;
         }
+        // Held ([`Indexer::hold`]): none begun, none taken up again.
+        if waits.held.load(Ordering::SeqCst) {
+            continue;
+        }
         let Some(job) = background.pop_front() else {
             continue;
         };
@@ -2308,6 +2347,7 @@ fn serve(
                         || waits.files.load(Ordering::SeqCst) > 0
                         || waits.folders.load(Ordering::SeqCst)
                         || waits.added.load(Ordering::SeqCst) > 0
+                        || waits.held.load(Ordering::SeqCst)
                 };
                 // A long pass says now and then that it has written rows,
                 // so a view of the roots fills in while a large root is
