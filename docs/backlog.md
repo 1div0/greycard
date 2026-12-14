@@ -1066,6 +1066,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Masks, fill, and models
 
+- [ ] The remove's fill of a window past 4096 is softer than its
+      surround, made at 1024 and enlarged five to seven times: the
+      remove in tiles, or a detail pass over the enlarged fill (§916)
+- [ ] The reduced develop may show LaMa's kept fill until the full
+      develop has remade it by the remove (§916)
 - [ ] The models folder's move, what is left (§833): a kept file
       judged by more than its size; the old copies swept after a
       crash between the settings write and the deletes; a Cancel on

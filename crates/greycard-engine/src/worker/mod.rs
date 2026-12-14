@@ -600,7 +600,9 @@ pub enum Outcome {
     /// The fill model is at work on the patch named, for a develop
     /// still on its way: `made` of the `of` fills the develop had to
     /// make are done. `lesser` where it is a removal LaMa makes
-    /// instead, its window past the remove's largest ([`crate::ai::engine_for`]),
+    /// instead, a thin hole in a window past four times the remove's
+    /// largest, or a window past it the remove cannot make here
+    /// ([`crate::ai::engine_for`], [`crate::ai::Ai::removal_made_by_lama`]),
     /// so the window says so rather than fall back quietly.
     Filling {
         generation: u64,

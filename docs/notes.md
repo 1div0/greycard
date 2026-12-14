@@ -927,3 +927,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§913. The Navigator holds the zooms](notes/913-the-navigator-holds-the-zooms.md) (2026-12-14)
 - [§914. A total naming token](notes/914-a-total-naming-token.md) (2026-12-14)
 - [§915. The film data, downloaded on request](notes/915-the-film-data-downloaded-on-request.md) (2026-12-14)
+- [§916. The remove for a window of any size](notes/916-the-remove-for-a-window-of-any-size.md) (2026-12-14)

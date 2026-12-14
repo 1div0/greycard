@@ -143,8 +143,9 @@ pub(crate) fn highlight_fill_takes(frame: Option<&greycard_core::raw::RawFrame>)
 /// remove ([`Outcome::Filling`]).
 pub(crate) fn filling_words(name: &str, made: usize, of: usize, lesser: bool) -> String {
     if lesser {
-        // Status line: a Best or Fast fill whose window is past the
-        // remove's largest, made by Patch's model instead.
+        // Status line: a Best or Fast fill made by Patch's model
+        // instead: a long thin stroke across a window past the remove's
+        // largest, or a window past it the remove cannot make here.
         tr!(
             "developing... {name} is too large for remove, using Patch instead",
             name = name
@@ -2222,7 +2223,8 @@ fn develop_for(st: &mut State, app: &App, arrived: impl Fn(&greycard_ai::Model) 
         .and_then(|t| greycard_ai::denoiser_for(t, xtrans))
         .is_some_and(&arrived);
     // Either fill model: a patch drawn for the remove is LaMa's where
-    // its window is past the remove's.
+    // it is a thin stroke across a window past the remove's, or a
+    // window past it the remove cannot make here.
     let fill = (arrived(&greycard_ai::FILL)
         || arrived(&greycard_ai::REMOVE)
         || arrived(&greycard_ai::REMOVE_FAST))
