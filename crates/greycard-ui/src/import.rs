@@ -403,6 +403,7 @@ pub fn probe_file(file: &Path, seq: usize) -> (Fields, Option<greycard_core::dec
         name: stem_of(file),
         camera,
         seq,
+        total: 0,
         folder: String::new(),
     };
     (fields, body)
@@ -496,6 +497,19 @@ fn numbered(path: &Path, n: usize, reserve: usize) -> PathBuf {
     }
     path.with_file_name(format!("{}{suffix}{tail}", &stem[..cut]))
 }
+
+/// A stop heard while a frame was checked against what is there,
+/// before any of it was copied: the run stops rather than fails.
+#[derive(Debug)]
+struct Stopped;
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("import stopped")
+    }
+}
+
+impl std::error::Error for Stopped {}
 
 /// Stop after the frame in hand.
 #[derive(Debug, Default)]
@@ -724,6 +738,38 @@ pub fn progress_line(index: usize, total: usize, name: &str) -> String {
     )
 }
 
+/// A preflight check or the subsequent import of a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress<'a> {
+    Indexing,
+    Checking(usize, usize, &'a str),
+    Importing(usize, usize, &'a str),
+}
+
+impl Progress<'_> {
+    /// The frame in hand, or empty while the destination is indexed.
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Indexing => "",
+            Self::Checking(_, _, name) | Self::Importing(_, _, name) => name,
+        }
+    }
+
+    /// A status line for this phase, with frame indices shown from one.
+    pub fn line(&self) -> String {
+        match self {
+            Self::Indexing => tr!("checking the destination for existing frames"),
+            Self::Checking(index, total, name) => tr!(
+                "checking {} of {total}: {name}",
+                index + 1,
+                total = total,
+                name = name
+            ),
+            Self::Importing(index, total, name) => progress_line(*index, *total, name),
+        }
+    }
+}
+
 /// One read of a copy, or of a hash: a beat goes after each. A share
 /// on a slow link took up to 4.8 s over a 1 MB read, so a read is a
 /// quarter of that; on a local disk the two read and hash alike.
@@ -761,6 +807,32 @@ fn next_step(step: u64, took: Duration) -> u64 {
 /// copy whose tail never landed; the verify has to read it all.
 pub fn hash_whole(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
+    hash_reader(&mut file).map(|(h, _)| h)
+}
+
+/// Hash every byte as [`hash_whole`] does. During preflight and its
+/// subsequent duplicate checks, check for cancellation between chunk
+/// reads; without a job, keep the single-pass import's behavior.
+fn hash_for_plan(path: &Path, job: Option<&Job>) -> std::io::Result<String> {
+    if job.is_none() {
+        return hash_whole(path);
+    }
+    struct Checked<'a> {
+        file: std::fs::File,
+        job: Option<&'a Job>,
+    }
+    impl Read for Checked<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.job.is_some_and(Job::is_canceled) {
+                return Err(std::io::Error::other("import stopped"));
+            }
+            self.file.read(buf)
+        }
+    }
+    let mut file = Checked {
+        file: std::fs::File::open(path)?,
+        job,
+    };
     hash_reader(&mut file).map(|(h, _)| h)
 }
 
@@ -1345,13 +1417,27 @@ impl<'a> CardFile<'a> {
     }
 
     /// The rest of the comparison once the head matched: the tail, or
-    /// with `verify` the whole file, against `copy`'s.
-    fn rest_matches(&mut self, copy: &Path, verify: bool) -> Result<bool> {
-        Ok(if verify {
-            hash_whole(copy).ok() == Some(self.whole()?)
+    /// with `verify` the whole file, against `copy`'s. A preflight
+    /// reports a copy it cannot read instead of treating it as different.
+    fn rest_matches(&mut self, copy: &Path, verify: bool, job: Option<&Job>) -> Result<bool> {
+        let other = if verify {
+            hash_for_plan(copy, job)
         } else {
-            hash_tail(copy).ok() == Some(self.tail()?)
-        })
+            hash_tail(copy)
+        };
+        let ours = if verify {
+            self.whole(job)?
+        } else {
+            self.tail()?
+        };
+        let other = match other {
+            Ok(hash) => hash,
+            Err(e) if job.is_some() => {
+                return Err(e).with_context(|| format!("reading {}", copy.display()));
+            }
+            Err(_) => return Ok(false),
+        };
+        Ok(other == ours)
     }
 
     fn head(&mut self) -> Result<String> {
@@ -1361,9 +1447,10 @@ impl<'a> CardFile<'a> {
         Ok(self.head.clone().unwrap_or_default())
     }
 
-    fn whole(&mut self) -> Result<String> {
+    /// Cache the whole-file hash, allowing cancellation when planning.
+    fn whole(&mut self, job: Option<&Job>) -> Result<String> {
         if self.whole.is_none() {
-            self.whole = Some(hash_whole(self.path).context(tr!("reading it"))?);
+            self.whole = Some(hash_for_plan(self.path, job).context(tr!("reading it"))?);
         }
         Ok(self.whole.clone().unwrap_or_default())
     }
@@ -1377,6 +1464,9 @@ struct Existing {
     by_size: HashMap<u64, Vec<PathBuf>>,
     heads: HashMap<PathBuf, String>,
     wholes: HashMap<PathBuf, String>,
+    by_head: HashMap<u64, HashMap<String, Vec<PathBuf>>>,
+    checked: HashMap<PathBuf, (u64, std::time::SystemTime)>,
+    planned: bool,
     verify: bool,
     /// Folders the look read, and whether a stop cut it short.
     folders: usize,
@@ -1404,26 +1494,132 @@ impl Existing {
             by_size,
             heads: HashMap::new(),
             wholes: HashMap::new(),
+            by_head: HashMap::new(),
+            checked: HashMap::new(),
+            planned: false,
             verify: false,
             folders: w.folders,
             stopped: w.stopped,
         }
     }
 
+    /// Index the destination for a total-bearing import. As in
+    /// [`Self::under`], a folder or file under it that cannot be read
+    /// is logged and passed over (`lost+found` at a drive's root); the
+    /// check and the copy share this one index, so the total agrees
+    /// with what is copied. A stop, or `root` itself not read, fails
+    /// the check. A missing destination is empty, as it will be made
+    /// when the import writes to it.
+    fn under_for_plan(root: &Path, job: &Job) -> Result<Self> {
+        let stop = || job.is_canceled();
+        let mut w = Walker::new(&stop);
+        w.say = Some((root.to_path_buf(), std::time::Instant::now()));
+        let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+        match std::fs::metadata(root) {
+            Ok(metadata) if metadata.is_dir() => {
+                w.walk(root, &mut |path, entry| match entry.metadata() {
+                    Ok(metadata) => {
+                        by_size.entry(metadata.len()).or_default().push(path);
+                    }
+                    Err(e) => {
+                        tracing::warn!("import: {} not read: {e}", path.display());
+                    }
+                })
+                .with_context(|| format!("reading {}", root.display()))?;
+            }
+            Ok(_) => bail!("{} is not a folder", root.display()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("reading {}", root.display())),
+        }
+        if w.stopped {
+            bail!("import stopped");
+        }
+        Ok(Self {
+            by_size,
+            heads: HashMap::new(),
+            wholes: HashMap::new(),
+            by_head: HashMap::new(),
+            checked: HashMap::new(),
+            planned: false,
+            verify: false,
+            folders: w.folders,
+            stopped: w.stopped,
+        })
+    }
+
     fn files(&self) -> usize {
         self.by_size.values().map(Vec::len).sum()
     }
 
-    /// A file here with the card file's bytes, if any.
-    fn holds(&mut self, card: &mut CardFile<'_>) -> Result<Option<PathBuf>> {
-        let candidates = self.by_size.get(&card.size).cloned().unwrap_or_default();
+    /// Build a head-hash index for this size on its first use, then
+    /// return only matching heads for the tail or whole-file check.
+    /// Record sizes and modification times for later change detection.
+    fn candidates_for_plan(&mut self, card: &mut CardFile<'_>, job: &Job) -> Result<Vec<PathBuf>> {
+        let Some(files) = self.by_size.get(&card.size) else {
+            return Ok(Vec::new());
+        };
+        if !self.by_head.contains_key(&card.size) {
+            let mut heads: HashMap<String, Vec<PathBuf>> = HashMap::new();
+            for file in files {
+                if job.is_canceled() {
+                    bail!("import stopped");
+                }
+                let metadata = std::fs::metadata(file)
+                    .with_context(|| format!("reading {}", file.display()))?;
+                anyhow::ensure!(
+                    metadata.len() == card.size,
+                    tr!("an existing file changed after checking; start the import again")
+                );
+                let head = greycard_library::hash_file(file)
+                    .with_context(|| format!("reading {}", file.display()))?;
+                self.checked
+                    .insert(file.clone(), (metadata.len(), metadata.modified()?));
+                self.heads.insert(file.clone(), head.clone());
+                heads.entry(head).or_default().push(file.clone());
+            }
+            self.by_head.insert(card.size, heads);
+        }
+        let head = card.head()?;
+        Ok(self.by_head[&card.size]
+            .get(&head)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// A file here with the card file's bytes, if any. With a job,
+    /// failures stop planning and previously checked candidates are
+    /// checked for size or modification-time changes during copying.
+    fn holds(&mut self, card: &mut CardFile<'_>, job: Option<&Job>) -> Result<Option<PathBuf>> {
+        let candidates = match job {
+            Some(job) => self.candidates_for_plan(card, job)?,
+            None => self.by_size.get(&card.size).cloned().unwrap_or_default(),
+        };
         for f in candidates {
+            if job.is_some_and(Job::is_canceled) {
+                bail!("import stopped");
+            }
+            if job.is_some() && (!self.checked.contains_key(&f) || self.planned) {
+                let metadata =
+                    std::fs::metadata(&f).with_context(|| format!("reading {}", f.display()))?;
+                let current = (metadata.len(), metadata.modified()?);
+                if let Some(before) = self.checked.get(&f) {
+                    anyhow::ensure!(
+                        *before == current,
+                        tr!("an existing file changed after checking; start the import again")
+                    );
+                } else {
+                    self.checked.insert(f.clone(), current);
+                }
+            }
             let head = match self.heads.get(&f) {
                 Some(h) => h.clone(),
                 None => match greycard_library::hash_file(&f) {
                     Ok(h) => {
                         self.heads.insert(f.clone(), h.clone());
                         h
+                    }
+                    Err(e) if job.is_some() => {
+                        return Err(e).with_context(|| format!("reading {}", f.display()));
                     }
                     Err(_) => continue,
                 },
@@ -1432,30 +1628,43 @@ impl Existing {
                 continue;
             }
             if !self.verify {
-                if card.rest_matches(&f, false)? {
+                if card.rest_matches(&f, false, job)? {
                     return Ok(Some(f));
                 }
                 continue;
             }
             let whole = match self.wholes.get(&f) {
                 Some(h) => h.clone(),
-                None => match hash_whole(&f) {
+                None => match hash_for_plan(&f, job) {
                     Ok(h) => {
                         self.wholes.insert(f.clone(), h.clone());
                         h
                     }
+                    Err(e) if job.is_some() => {
+                        return Err(e).with_context(|| format!("reading {}", f.display()));
+                    }
                     Err(_) => continue,
                 },
             };
-            if whole == card.whole()? {
+            if whole == card.whole(job)? {
                 return Ok(Some(f));
             }
         }
         Ok(None)
     }
 
-    fn add(&mut self, path: PathBuf, size: u64, whole: String) {
+    /// Add a landed file to the size index and, when that size's head
+    /// index has already been built, to the head index as well.
+    fn add(&mut self, path: PathBuf, size: u64, whole: String, head: Option<String>) {
         self.by_size.entry(size).or_default().push(path.clone());
+        if let Some(head) = head {
+            self.by_head
+                .entry(size)
+                .or_default()
+                .entry(head)
+                .or_default()
+                .push(path.clone());
+        }
         self.wholes.insert(path, whole);
     }
 }
@@ -1678,6 +1887,7 @@ fn sample() -> Fields {
         name: "IMG_0001".into(),
         camera: String::new(),
         seq: 1,
+        total: 0,
         folder: "100CANON".into(),
     }
 }
@@ -1738,13 +1948,25 @@ impl Run<'_> {
     /// (or with `verify` the whole file), so a copy cut short or changed
     /// at its end is not taken for the frame. A row on a camera card (this one, or the
     /// other slot of a two-slot body, browsed in the editor) is not an
-    /// import.
-    fn in_library(&mut self, card: &mut CardFile<'_>) -> Result<Option<PathBuf>> {
+    /// import. With a job, query and comparison errors stop planning
+    /// rather than leaving a duplicate out of the total.
+    fn in_library(
+        &mut self,
+        card: &mut CardFile<'_>,
+        job: Option<&Job>,
+    ) -> Result<Option<PathBuf>> {
         let Some(lib) = &self.library else {
             return Ok(None);
         };
-        let rows = lib.by_hash(&card.head()?).unwrap_or_default();
+        let rows = match lib.by_hash(&card.head()?) {
+            Ok(rows) => rows,
+            Err(e) if job.is_some() => return Err(e.into()),
+            Err(_) => Vec::new(),
+        };
         for row in rows {
+            if job.is_some_and(Job::is_canceled) {
+                bail!("import stopped");
+            }
             if row.missing || row.size != card.size || !row.path.is_file() {
                 continue;
             }
@@ -1752,7 +1974,7 @@ impl Run<'_> {
             if path.starts_with(&self.card) || on_a_card(&path) {
                 continue;
             }
-            if card.rest_matches(&path, self.opts.verify)? {
+            if card.rest_matches(&path, self.opts.verify, job)? {
                 return Ok(Some(path));
             }
         }
@@ -1760,14 +1982,140 @@ impl Run<'_> {
     }
 }
 
-/// Run the import over `scan`'s frames. `progress` hears each frame as
-/// it begins, by its index and name. Stops at the first error, which
-/// the report names; a cancel takes effect before the next frame.
+/// A frame's preflight result and cached hashes, kept for the copy pass
+/// to check its size, modification time, and duplicate result again.
+struct Planned<'a> {
+    card: CardFile<'a>,
+    modified: std::time::SystemTime,
+    new: bool,
+}
+
+/// Delay hashing a size seen once; index its comparison keys when
+/// another source file of that size is encountered.
+enum EarlierSize {
+    One(PathBuf),
+    Keys(HashSet<(String, String)>),
+}
+
+/// Source files of a given size only need hashes once a second file
+/// has that size. Keying both comparisons avoids a quadratic walk on
+/// cards whose files all have the same size or header. Compare the head
+/// and tail, or the head and whole file with Verify, as the destination
+/// check does; return whether an earlier source file matched.
+fn seen_on_card(
+    earlier: &mut HashMap<u64, EarlierSize>,
+    card: &mut CardFile<'_>,
+    verify: bool,
+    job: &Job,
+) -> Result<bool> {
+    /// The two hashes used to identify a same-sized file.
+    fn key(card: &mut CardFile<'_>, verify: bool, job: &Job) -> Result<(String, String)> {
+        let head = card.head()?;
+        let rest = if verify {
+            card.whole(Some(job))?
+        } else {
+            card.tail()?
+        };
+        Ok((head, rest))
+    }
+
+    use std::collections::hash_map::Entry;
+    match earlier.entry(card.size) {
+        Entry::Vacant(entry) => {
+            entry.insert(EarlierSize::One(card.path.to_path_buf()));
+            Ok(false)
+        }
+        Entry::Occupied(mut entry) => {
+            if let EarlierSize::One(path) = entry.get() {
+                let mut first = CardFile::new(path, card.size);
+                let first = key(&mut first, verify, job)?;
+                entry.insert(EarlierSize::Keys(HashSet::from([first])));
+            }
+            let EarlierSize::Keys(keys) = entry.get_mut() else {
+                unreachable!("the first candidate was indexed");
+            };
+            Ok(!keys.insert(key(card, verify, job)?))
+        }
+    }
+}
+
+/// Plan the frames the normal import would copy, including matches
+/// against earlier new frames and companions that could be copied,
+/// without writing anything. Keep each result and its hashes for the
+/// copy pass; the caller counts new frames to fix `{total}`.
+fn plan<'a>(
+    run: &mut Run<'_>,
+    scan: &'a Scan,
+    job: &Job,
+    progress: &mut impl FnMut(Progress<'_>),
+) -> Result<Vec<Planned<'a>>> {
+    let mut earlier = HashMap::new();
+    let mut planned = Vec::with_capacity(scan.items.len());
+    for (i, item) in scan.items.iter().enumerate() {
+        if job.is_canceled() {
+            bail!("import stopped");
+        }
+        progress(Progress::Checking(
+            i,
+            scan.items.len(),
+            &name_of(&item.file),
+        ));
+        if job.is_canceled() {
+            bail!("import stopped");
+        }
+        let frame = (|| -> Result<Planned<'a>> {
+            let metadata = std::fs::metadata(&item.file).context(tr!("reading it"))?;
+            let mut card = CardFile::new(&item.file, metadata.len());
+            let there = match run.existing.holds(&mut card, Some(job))? {
+                Some(path) => Some(path),
+                None => run.in_library(&mut card, Some(job))?,
+            };
+            let new =
+                there.is_none() && !seen_on_card(&mut earlier, &mut card, run.opts.verify, job)?;
+            // Companions copied beside a frame are also candidates for
+            // later frames, just as they are in the single-pass import.
+            if there
+                .as_ref()
+                .is_none_or(|path| path.starts_with(&run.opts.destination))
+            {
+                for companion in &item.companions {
+                    if let Some(frame) = &there {
+                        let dest =
+                            frame.with_file_name(companion_name(&item.file, frame, companion));
+                        if std::fs::symlink_metadata(dest).is_ok() {
+                            continue;
+                        }
+                    }
+                    let size = std::fs::metadata(companion)
+                        .with_context(|| format!("reading {}", companion.display()))?
+                        .len();
+                    let mut file = CardFile::new(companion, size);
+                    seen_on_card(&mut earlier, &mut file, run.opts.verify, job)?;
+                }
+            }
+            Ok(Planned {
+                card,
+                modified: metadata.modified().context(tr!("reading it"))?,
+                new,
+            })
+        })()
+        .with_context(|| format!("checking {}", item.file.display()))?;
+        planned.push(frame);
+    }
+    Ok(planned)
+}
+
+/// Run the import over `scan`'s frames. When a pattern uses `{total}`,
+/// check duplicates first; otherwise retain the single-pass path.
+/// `progress` hears the check and each frame as it begins. Stops at the
+/// first error, which the report names; a cancel stops the preflight, or
+/// the duplicate check of a frame, or takes effect before the next frame
+/// during copying.
 pub fn run(
     opts: &Options,
     scan: &Scan,
     job: &Job,
-    mut progress: impl FnMut(usize, usize, &str),
+    mut progress: impl FnMut(Progress<'_>),
 ) -> Report {
     let started = std::time::Instant::now();
     let total = scan.items.len();
@@ -1781,8 +2129,26 @@ pub fn run(
     let mut opts = opts.clone();
     opts.destination = resolve(&opts.destination);
     opts.backup = opts.backup.as_deref().map(resolve);
+    let needs_total = opts.name.contains("{total}") || opts.subfolder.contains("{total}");
     let looked = std::time::Instant::now();
-    let mut existing = Existing::under(&opts.destination, &|| job.is_canceled());
+    if needs_total {
+        progress(Progress::Indexing);
+    }
+    let mut existing = if needs_total {
+        match Existing::under_for_plan(&opts.destination, job) {
+            Ok(existing) => existing,
+            Err(e) => {
+                if job.is_canceled() {
+                    report.canceled = true;
+                } else {
+                    report.error = Some((opts.destination.clone(), format!("{e:#}")));
+                }
+                return report;
+            }
+        }
+    } else {
+        Existing::under(&opts.destination, &|| job.is_canceled())
+    };
     existing.verify = opts.verify;
     tracing::info!(
         "import: {} files under {} looked over in {:.2} s",
@@ -1800,15 +2166,32 @@ pub fn run(
         report.seconds = started.elapsed().as_secs_f64();
         return report;
     }
-    let library = opts
-        .library
-        .as_deref()
-        .filter(|p| p.exists())
-        .and_then(|p| {
-            greycard_library::Library::open_read_only(p)
-                .map_err(|e| tracing::warn!("import: the library at {}: {e}", p.display()))
-                .ok()
-        });
+    let library_path = match opts.library.as_deref() {
+        Some(path) if needs_total => match path.try_exists() {
+            Ok(true) => Some(path),
+            Ok(false) => None,
+            Err(e) => {
+                report.error = Some((path.to_path_buf(), format!("{e:#}")));
+                return report;
+            }
+        },
+        Some(path) if path.exists() => Some(path),
+        _ => None,
+    };
+    let library = match library_path {
+        Some(path) => match greycard_library::Library::open_read_only(path) {
+            Ok(lib) => Some(lib),
+            Err(e) if needs_total => {
+                report.error = Some((path.to_path_buf(), format!("{e:#}")));
+                return report;
+            }
+            Err(e) => {
+                tracing::warn!("import: the library at {}: {e}", path.display());
+                None
+            }
+        },
+        None => None,
+    };
     let mut run = Run {
         opts: &opts,
         card: card_root(&opts.source),
@@ -1817,13 +2200,36 @@ pub fn run(
         given: HashSet::new(),
         swept: HashSet::new(),
     };
+    let planned = if needs_total {
+        match plan(&mut run, scan, job, &mut progress) {
+            Ok(planned) => Some(planned),
+            Err(e) => {
+                if job.is_canceled() {
+                    report.canceled = true;
+                } else {
+                    report.error = Some((opts.source.clone(), format!("{e:#}")));
+                }
+                return report;
+            }
+        }
+    } else {
+        None
+    };
+    let new_total = planned.as_ref().map(|p| p.iter().filter(|p| p.new).count());
+    run.existing.planned = needs_total;
+    let mut planned = planned.map(Vec::into_iter);
     for (i, item) in scan.items.iter().enumerate() {
         if job.is_canceled() {
             report.canceled = true;
             break;
         }
-        progress(i, total, &name_of(&item.file));
-        if let Err(e) = import_one(&mut run, item, i + 1, &mut report) {
+        progress(Progress::Importing(i, total, &name_of(&item.file)));
+        let plan = planned.as_mut().and_then(Iterator::next);
+        if let Err(e) = import_one(&mut run, item, i + 1, new_total, plan, job, &mut report) {
+            if e.is::<Stopped>() {
+                report.canceled = true;
+                break;
+            }
             report.error = Some((item.file.clone(), format!("{e:#}")));
             break;
         }
@@ -1832,22 +2238,57 @@ pub fn run(
     report
 }
 
-fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -> Result<()> {
+/// Import one frame and its companions. With a preflight result, refuse
+/// a changed source size, modification time, or duplicate result rather
+/// than write a name with the wrong total; otherwise use one pass.
+fn import_one(
+    run: &mut Run<'_>,
+    item: &Item,
+    seq: usize,
+    total: Option<usize>,
+    plan: Option<Planned<'_>>,
+    job: &Job,
+    report: &mut Report,
+) -> Result<()> {
     let opts = run.opts;
     let reserve = companion_reserve(item);
-    let size = std::fs::metadata(&item.file)
-        .context(tr!("reading it"))?
-        .len();
-    let mut card = CardFile::new(&item.file, size);
+    let metadata = std::fs::metadata(&item.file).context(tr!("reading it"))?;
+    let (mut card, expected) = match plan {
+        Some(plan) => {
+            anyhow::ensure!(
+                metadata.len() == plan.card.size && metadata.modified()? == plan.modified,
+                tr!("the source changed after checking; start the import again")
+            );
+            (plan.card, Some(plan.new))
+        }
+        None => (CardFile::new(&item.file, metadata.len()), None),
+    };
 
     // Imported before: the same bytes under the destination, under any
     // name, or a copy the library knows of elsewhere. Asked before the
     // probe, which for most raws reads the whole file: a frame already
     // there costs its head and tail off the card, not every byte.
-    let there = match run.existing.holds(&mut card)? {
-        Some(p) => Some(p),
-        None => run.in_library(&mut card)?,
+    let checking = total.map(|_| job);
+    let there = match run.existing.holds(&mut card, checking) {
+        Ok(Some(p)) => Ok(Some(p)),
+        Ok(None) => run.in_library(&mut card, checking),
+        Err(e) => Err(e),
     };
+    // A stop heard in the check, before copying; an error once the copy
+    // begins is the error, Stop pressed or not.
+    let there = there.map_err(|e| {
+        if job.is_canceled() {
+            anyhow::Error::new(Stopped)
+        } else {
+            e
+        }
+    })?;
+    if let Some(expected) = expected {
+        anyhow::ensure!(
+            expected == there.is_none(),
+            tr!("the duplicate check changed; start the import again")
+        );
+    }
     let (frame, hash, body) = match there {
         Some(there) => {
             tracing::info!(
@@ -1869,6 +2310,7 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
         }
         None => {
             let (mut fields, body) = probe_file(&item.file, seq);
+            fields.total = total.unwrap_or(0);
             fields.folder = folder_under(&opts.source, &item.file);
             let rel = relative_within(opts, &item.file, &fields, reserve)?;
             let planned = opts.destination.join(&rel);
@@ -1882,16 +2324,21 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
                 );
                 report.renamed += 1;
             }
+            let head = if total.is_some() && run.existing.by_head.contains_key(&card.size) {
+                Some(card.head()?)
+            } else {
+                None
+            };
             let (hash, bytes) = run.land(&item.file, &to, None)?;
-            if let Some(before) = &card.whole
-                && *before != hash
+            if (total.is_some() && bytes != card.size)
+                || card.whole.as_ref().is_some_and(|before| *before != hash)
             {
                 // Read twice and different: the card is not giving the
                 // same bytes back.
                 let _ = std::fs::remove_file(&to);
                 bail!(tr!("the card read differently twice"));
             }
-            run.existing.add(to.clone(), bytes, hash.clone());
+            run.existing.add(to.clone(), bytes, hash.clone(), head);
             report.files += 1;
             report.bytes += bytes;
             (to, Some(hash), Some(body))
@@ -1923,7 +2370,15 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
         let (h, b) = run
             .land(companion, &c_to, None)
             .with_context(|| tr!("{} (with {})", name_of(companion), name_of(&item.file)))?;
-        run.existing.add(c_to.clone(), b, h.clone());
+        let head = if total.is_some() && run.existing.by_head.contains_key(&b) {
+            Some(
+                greycard_library::hash_file(&c_to)
+                    .with_context(|| format!("reading {}", c_to.display()))?,
+            )
+        } else {
+            None
+        };
+        run.existing.add(c_to.clone(), b, h.clone(), head);
         report.files += 1;
         report.bytes += b;
         copies.push((c_to, Some(h)));

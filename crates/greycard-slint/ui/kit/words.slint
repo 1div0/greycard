@@ -86,6 +86,8 @@ export component NamePreview inherits Rectangle {
     in property <bool> warn;
     /// Why nothing can be named, in place of the names.
     in property <string> problem;
+    /// A note below the names, when part of the example is not yet known.
+    in property <string> note;
     /// The whole of it in words, for a screen reader.
     in property <string> said;
 
@@ -111,7 +113,8 @@ export component NamePreview inherits Rectangle {
         : !root.cut ? folder-text.preferred-width
         : root.kept >= 3 * root.cell ? dots.preferred-width + root.kept : 0px;
 
-    height: root.problem != "" ? max(root.rows, problem-text.preferred-height + 2 * Theme.space-2) : root.rows;
+    height: root.problem != "" ? max(root.rows, problem-text.preferred-height + 2 * Theme.space-2)
+        : root.rows + (root.note == "" ? 0px : note-text.preferred-height + Theme.space-2);
     border-radius: Theme.radius-md;
     // No ground of its own, as the figures: only read.
     background: transparent;
@@ -204,6 +207,18 @@ export component NamePreview inherits Rectangle {
         font-size: Theme.font-xs;
         color: Theme.warn-yellow;
         vertical-alignment: center;
+    }
+    note-text := Text {
+        accessible-role: none;
+        visible: root.named && root.note != "";
+        x: root.pad;
+        y: root.rows;
+        width: max(0px, root.width - 2 * root.pad);
+        height: self.preferred-height;
+        text: root.note;
+        wrap: word-wrap;
+        font-size: Theme.font-xs;
+        color: Theme.warn-yellow;
     }
 }
 

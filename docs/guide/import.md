@@ -83,6 +83,7 @@ them:
 | `{num}` | The last number in the camera's file name, `0042` of `IMG_0042`; nothing for a name with no digits |
 | `{camera}` | The camera model, or "Unknown camera" |
 | `{seq}` | The frame's place in this import, `0001`, `0002`, … |
+| `{total}` | The number of new frames planned for this import, without leading zeroes |
 | `{seq:N}` `{date:FMT}` | The count from `N`, and the day by `%Y`, `%y`, `%m`, and `%d` and the time by `%H`, `%M`, and `%S`, as an [export's Name](export.md#the-files-name) takes them |
 | `{folder}` | The frame's folder under **From**, such as `ceremony` or `reception/late`; nothing for a frame directly in **From** |
 
@@ -97,6 +98,19 @@ and an empty `{num}` takes its separator with it the same way, so a
 file with no digits in its name is `2026-09-24`. The extension is
 always kept, so a pattern like `{date}-{seq}` gives
 `2026-09-24-0001.CR3`.
+
+When **Name** or **Folders** uses `{total}`, the example shows `[total]`
+where the count will go and says it will be checked when import starts.
+The background import checks for frames already there first and shows
+its progress; **Stop import** can stop the check. A raw and its JPEG
+count as one frame. The total stays fixed for that attempt, even if a
+later error or stop leaves fewer frames copied. A retry counts the new
+frames remaining then. If the duplicate result changes while copying,
+the import stops rather than use a misleading total.
+
+`{seq}` still counts every scanned frame, including ones already there.
+On a partly imported card, it can have gaps or be larger than `{total}`.
+For a wholly new set, `{seq} of {total}` numbers the set in order.
 
 If a pattern has a typo, such as an unknown token, the preview says
 "Not a pattern" and the import button stays off.

@@ -195,6 +195,7 @@ pattern, text with these tokens in it:
 | `{num}` | the last number in the source file's name, `0042` of `IMG_0042`; nothing for a name with no digits, and a `-`, `_`, space, `.`, or `/` beside it goes too |
 | `{seq}` | the frame's number in the export, from 1, as wide as the last number needs (`01` to `12` for twelve frames) |
 | `{seq:101}` | the same from 101; `{seq:0001}` is at least four digits wide |
+| `{total}` | the number of frames in this export set, without leading zeroes |
 | `{date}` | the day it was taken, as `2026-10-31`; with no capture date, the day the file was last written, and with no file, today |
 | `{yyyy}`, `{mm}`, `{dd}` | the year, month, and day on their own, as `2026`, `10`, and `31` |
 | `{hours}`, `{mins}`, `{secs}` | the capture time's hour, minute, and second, each two digits |
@@ -220,6 +221,10 @@ including any time it was named with at import.
 For `{ms}`, greycard reads the source file's metadata even when the
 frame is in the library index, which stores times only to the second.
 This extra read can slow naming, especially for files on a network drive.
+
+`{total}` counts the set when it is queued, including any frames later
+skipped or not written. Each queued set has its own total. Use
+`({seq} of {total})` to number an export set, such as `(01 of 12)`.
 
 A `/` in the pattern makes a folder under the destination:
 `{yyyy}/{mm}/{date}-{name}` writes `2026/10/2026-10-31-IMG_0001.jpg`,

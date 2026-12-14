@@ -1253,6 +1253,9 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
     app.set_export_name("trip {seq} {name}".into());
     assert_eq!(line(), "trip 01 IMG_0002.jpg");
     assert_eq!(shown(), "trip 01 IMG_0002.jpg");
+    app.set_export_name("{seq} of {total}".into());
+    assert_eq!(line(), "01 of 10.jpg");
+    assert_eq!(shown(), "01 of 10.jpg");
     app.set_export_name("{seq:101}".into());
     app.set_export_format("PNG".into());
     assert_eq!(line(), "101.png");
