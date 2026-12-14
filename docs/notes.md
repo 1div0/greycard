@@ -928,3 +928,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§914. A total naming token](notes/914-a-total-naming-token.md) (2026-12-14)
 - [§915. The film data, downloaded on request](notes/915-the-film-data-downloaded-on-request.md) (2026-12-14)
 - [§916. The remove for a window of any size](notes/916-the-remove-for-a-window-of-any-size.md) (2026-12-14)
+- [§917. The Film tab, and the first cut's leftovers](notes/917-the-film-tab-and-the-first-cuts-leftovers.md) (2026-12-14)

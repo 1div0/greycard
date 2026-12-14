@@ -88,6 +88,15 @@ pub(crate) const DEVELOP_TOOLS: &[Entry] = &[
         action: "effects",
         icon: icon!("sparkles.svg"),
     },
+    // Drawn only where the film's data is and the frame is a raw
+    // (`film-shown`); its place here and in the dots stays.
+    Entry {
+        id: "film",
+        // Tool strip: the film simulation, a negative printed on a paper
+        name: || tr!("Film"),
+        action: "film",
+        icon: icon!("film.svg"),
+    },
 ];
 
 /// Library's right tool strip: Info, which shows METADATA beside the grid.
@@ -131,7 +140,8 @@ fn model(entries: &[Entry]) -> ModelRc<SidebarEntry> {
 /// Return which Develop tools have non-default edits, in [`DEVELOP_TOOLS`] order:
 /// Crop checks geometry, Masks checks adjustments, Retouch checks patches,
 /// Effects checks its sections' fields (every raw and picture default has
-/// them at theirs), and Edit checks the remaining fields via
+/// them at theirs), Film whether the film is on, and Edit checks the
+/// remaining fields via
 /// [`greycard_library::is_default_edit`].
 pub(crate) fn tool_dots(
     edit: &greycard_edit::Edit,
@@ -152,6 +162,7 @@ pub(crate) fn tool_dots(
         rest.grain = plain.grain;
         rest.effects = plain.effects;
         rest.lens_blur = plain.lens_blur;
+        rest.film = plain.film.clone();
         !greycard_library::is_default_edit(&rest, path, iso)
     };
     DEVELOP_TOOLS
@@ -161,6 +172,7 @@ pub(crate) fn tool_dots(
             "masks" => !edit.adjustments.is_empty(),
             "remove" => !edit.retouch.patches.is_empty(),
             "effects" => effects,
+            "film" => edit.film.enabled,
             _ => rest(),
         })
         .collect()
@@ -594,21 +606,29 @@ mod tests {
         let raw = std::path::Path::new("a.nef");
         let dots = |e: &Edit| tool_dots(e, raw, None);
         let ids: Vec<_> = DEVELOP_TOOLS.iter().map(|t| t.id).collect();
-        assert_eq!(ids, ["edit", "crop", "masks", "remove", "effects"]);
+        assert_eq!(ids, ["edit", "crop", "masks", "remove", "effects", "film"]);
         let base = Edit::default();
-        assert_eq!(dots(&base), [false; 5]);
+        assert_eq!(dots(&base), [false; 6]);
         let mut e = base.clone();
         e.light.exposure = 0.5;
-        assert_eq!(dots(&e), [true, false, false, false, false]);
+        assert_eq!(dots(&e), [true, false, false, false, false, false]);
         let mut e = base.clone();
         e.geometry.angle = 2.0;
-        assert_eq!(dots(&e), [false, true, false, false, false]);
+        assert_eq!(dots(&e), [false, true, false, false, false, false]);
         let mut e = base.clone();
         e.adjustments.push(Adjustment::default());
-        assert_eq!(dots(&e), [false, false, true, false, false]);
+        assert_eq!(dots(&e), [false, false, true, false, false, false]);
         let mut e = base.clone();
         e.retouch.patches.push(Patch::default());
-        assert_eq!(dots(&e), [false, false, false, true, false]);
+        assert_eq!(dots(&e), [false, false, false, true, false, false]);
+        // The film lights the Film tab's dot alone while it is on; its
+        // stocks named with it off light none.
+        let mut e = base.clone();
+        e.film.negative = "kodak_portra_400".into();
+        e.film.paper = "kodak_portra_endura".into();
+        assert_eq!(dots(&e), [false; 6]);
+        e.film.enabled = true;
+        assert_eq!(dots(&e), [false, false, false, false, false, true]);
         // The Effects tab's sections light its dot and not Edit's, each
         // of them, a switch as well as a slider.
         let effects: [fn(&mut Edit); 7] = [
@@ -623,10 +643,10 @@ mod tests {
         for set in effects {
             let mut e = base.clone();
             set(&mut e);
-            assert_eq!(dots(&e), [false, false, false, false, true], "{e:?}");
+            assert_eq!(dots(&e), [false, false, false, false, true, false], "{e:?}");
         }
         // A picture's default is the effects' default too.
         let jpeg = std::path::Path::new("a.jpg");
-        assert_eq!(tool_dots(&Edit::for_picture(), jpeg, None), [false; 5]);
+        assert_eq!(tool_dots(&Edit::for_picture(), jpeg, None), [false; 6]);
     }
 }

@@ -482,28 +482,16 @@ msgstr "レッド"
 msgid "Yellow"
 msgstr "イエロー"
 
+#. White balance: the dropper's button, click something neutral
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Neutral"
+msgstr "ニュートラル"
+
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "WHITE BALANCE"
 msgstr "ホワイトバランス"
 
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "As shot"
-msgstr "撮影時の設定"
-
-#. White balance in a mask: take the picture's own
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Follow global"
-msgstr "全体に従う"
-
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Temperature"
-msgstr "色温度"
-
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Tint"
-msgstr "色かぶり補正"
-
-#. Lens blur: the focus found on the frame
+#. frame's own histogram, in the header so it takes no row.
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Auto"
 msgstr "自動"
@@ -538,10 +526,22 @@ msgstr "蛍光灯"
 msgid "Flash"
 msgstr "フラッシュ"
 
-#. White balance: the dropper's button, click something neutral
 #: crates/greycard-slint/ui/panel/color.slint
-msgid "Neutral"
-msgstr "ニュートラル"
+msgid "As shot"
+msgstr "撮影時の設定"
+
+#. White balance in a mask: take the picture's own
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Follow global"
+msgstr "全体に従う"
+
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Temperature"
+msgstr "色温度"
+
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Tint"
+msgstr "色かぶり補正"
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "COLOR"
@@ -3852,7 +3852,8 @@ msgstr "マスク{}"
 msgid "Light"
 msgstr "ライト"
 
-#: crates/greycard-ui/src/carry.rs
+#. Tool strip: the film simulation, a negative printed on a paper
+#: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/sidebars.rs
 #, fuzzy
 msgid "Film"
 msgstr "フィルムストリップ"
@@ -4647,6 +4648,10 @@ msgstr ""
 #: crates/greycard-ui/src/keys.rs
 msgid ""
 "Effects: vignette, grain, bloom, halation, diffusion, and lens blur, and back"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid "Film: the negative and the paper it is printed on, and back"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -6783,8 +6788,9 @@ msgstr "画像を作成中..."
 msgid "{first} and {last}"
 msgstr "{first}と{last}"
 
-#. Status line: a Best or Fast fill whose window is past the
-#. remove's largest, made by Patch's model instead.
+#. Status line: a Best or Fast fill made by Patch's model
+#. instead: a long thin stroke across a window past the remove's
+#. largest, or a window past it the remove cannot make here.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "developing... {name} is too large for remove, using Patch instead"
 msgstr ""

@@ -408,6 +408,10 @@ pub const SPEKTRAFILM: PackEntry = PackEntry {
 /// The packs this build knows, newest first.
 pub const PACKS: &[PackEntry] = &[SPEKTRAFILM];
 
+/// The store tests hand in for the user's ([`Store::user`]).
+#[cfg(any(test, feature = "testing"))]
+static TEST_STORE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
 /// The packs' places on this machine.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -417,8 +421,33 @@ pub struct Store {
 impl Store {
     /// The user's cache: `$XDG_CACHE_HOME/greycard/film` when that is
     /// set, else `greycard/film` under the platform's cache directory,
-    /// as the lens database keeps its own.
+    /// as the lens database keeps its own. In a test build (this crate's
+    /// tests, or the `testing` feature other crates' tests turn on) never
+    /// the user's: the store a test handed in ([`Store::use_for_tests`]),
+    /// else none, whatever `XDG_CACHE_HOME` says.
     pub fn user() -> Result<Self, Error> {
+        #[cfg(any(test, feature = "testing"))]
+        {
+            TEST_STORE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .map(Self::at)
+                .ok_or(Error::NoCacheDir)
+        }
+        #[cfg(not(any(test, feature = "testing")))]
+        Self::users()
+    }
+
+    /// The test build's stand-in for the user's store: `root`, or none.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn use_for_tests(root: Option<PathBuf>) {
+        *TEST_STORE.lock().unwrap_or_else(|e| e.into_inner()) = root;
+    }
+
+    /// The user's own store, as a build that is not a test's has it.
+    #[cfg_attr(any(test, feature = "testing"), allow(dead_code))]
+    fn users() -> Result<Self, Error> {
         let base = std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())

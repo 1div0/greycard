@@ -1506,6 +1506,7 @@ export component App inherits Window {
     in property <[string]> develop-order;
     in property <[string]> crop-order;
     in property <[string]> retouch-order;
+    in property <[string]> film-order;
     in property <[string]> effects-order;
     /// A section of `view` dragged from its index to before the one at
     /// the second (the order's length for the end).
@@ -1723,7 +1724,12 @@ export component App inherits Window {
     in property <bool> film-available: false;
     in property <bool> film-known: true;
     in-out property <bool> film-enabled: false;
-    property <bool> film-acting: root.film-available && root.film-enabled && root.film-known;
+    // As the develop builds its stage: on a raw alone, with the data,
+    // both stocks, and a base recorded or a match that did not fail.
+    property <bool> film-acting: root.film-available && root.film-enabled && root.film-known && root.raw-input;
+    // The Film tab and its strip button are there only with the data
+    // and a raw.
+    out property <bool> film-shown: root.film-available && root.raw-input;
     in-out property <string> film-negative;
     in-out property <string> film-paper;
     in property <string> film-negative-name;
@@ -2227,6 +2233,13 @@ export component App inherits Window {
     }
     // The tab shown changed, by a tab or by a frame frozen in the export
     // queue: Find a lens, if it had the focus, is gone with its section.
+    // A frame the Film tab is not shown for (a picture, or no data)
+    // leaves it for Edit.
+    changed film-shown => {
+        if (!root.film-shown && root.panel-tab == "Film") {
+            root.tab-chosen("Develop");
+        }
+    }
     changed shown-tab => {
         root.turn-sliders-gone();
         Typing.lens-filter = false;
@@ -3764,6 +3777,7 @@ export component App inherits Window {
             ? (root.panel-tab == "Crop" ? "crop" : root.panel-tab == "Masks" ? "masks"
                 : root.panel-tab == "Retouch" ? "remove"
                 : root.panel-tab == "Effects" ? "effects"
+                : root.panel-tab == "Film" ? "film"
                 : root.panel-tab == "Info" ? "info" : "edit")
             : root.fold-view == "cull" ? "cull" : "info";
     /// Select a tool on the right strip, or collapse the right sidebar if already active.
@@ -3783,7 +3797,7 @@ export component App inherits Window {
         if (root.workspace == "develop") {
             root.tab-chosen(id == "crop" ? "Crop" : id == "masks" ? "Masks"
                 : id == "remove" ? "Retouch" : id == "effects" ? "Effects"
-                : id == "info" ? "Info" : "Develop");
+                : id == "film" ? "Film" : id == "info" ? "Info" : "Develop");
         }
     }
     /// The strips and the top bar go with the panes Tab puts away, and
@@ -4647,6 +4661,12 @@ export component App inherits Window {
                 if (!e.repeat && root.selected >= 0) { root.tool-chosen("effects"); }
                 return accept;
             }
+            // Shift+F: Film panel where it is shown, or collapse the right
+            // sidebar if active.
+            if (!root.grid-open && !root.cull-mode && !root.frozen && chord == "Shift+F") {
+                if (!e.repeat && root.selected >= 0 && root.film-shown) { root.tool-chosen("film"); }
+                return accept;
+            }
             // Develop tool keys: C/R toggles Crop, W starts white-balance
             // pipette, M/Shift+M creates a Linear or Radial mask. Each opens
             // its tab and expands a collapsed right sidebar.
@@ -5492,30 +5512,6 @@ export component App inherits Window {
                                     show-highlight-fill: root.target == 0 && root.highlight-fill-shown;
                                     develop-changed => { root.develop-changed(); }
                                 }
-                                // The film: in the display curve's place, a
-                                // raw's, where its data is here.
-                                if section == "film" && root.shown-tab == "Develop" && root.film-available && root.raw-input: FilmSection {
-                                    reorderable: develop-stack.movable;
-                                    reorder-started => { develop-stack.start(i); }
-                                    reorder-moved(x, y) => { develop-stack.move(x, y); }
-                                    reorder-ended(commit) => { return develop-stack.end(commit); }
-                                    one-of-panel: !root.grid-open;
-                                    has-reset: true;
-                                    reset-live: root.section-resets.film;
-                                    reset-clicked => { root.section-reset(section); }
-                                    film-enabled <=> root.film-enabled;
-                                    collapsed-film <=> root.collapsed-film;
-                                    film-negative <=> root.film-negative;
-                                    film-paper <=> root.film-paper;
-                                    film-negative-name: root.film-negative-name;
-                                    film-paper-name: root.film-paper-name;
-                                    film-negatives: root.film-negatives;
-                                    film-papers: root.film-papers;
-                                    film-exposure <=> root.film-exposure;
-                                    film-halation <=> root.film-halation;
-                                    film-grain <=> root.film-grain;
-                                    develop-changed => { root.develop-changed(); }
-                                }
                                 if section == "color" && (root.shown-tab == "Develop" || (root.shown-tab == "Masks" && root.target > 0)): ColorSection {
                                     reorderable: develop-stack.movable;
                                     reorder-started => { develop-stack.start(i); }
@@ -6123,6 +6119,52 @@ export component App inherits Window {
                                 }
                             }
                         }
+                        // The Film tab: the film simulation, a raw's,
+                        // where its data is here (`film-shown`); one
+                        // section for now, laid out as a stack so more
+                        // can join it.
+                        if root.shown-tab == "Film" && root.film-shown: film-stack := SectionStack {
+                            view: "film";
+                            count: root.film-order.length;
+                            movable: root.film-order.length > 1;
+                            viewport-x: panel-view.absolute-position.x;
+                            viewport-y: panel-view.absolute-position.y;
+                            viewport-width: panel-view.width;
+                            viewport-height: panel-view.visible-height;
+                            started => { keys.focus(); }
+                            moved-section(v, from, to, next) => { root.section-moved(v, from, to, next); }
+                            scroll-by(d) => {
+                                root.panel-scroll = clamp(root.panel-scroll + d,
+                                    min(0px, panel-view.visible-height - panel-view.content-height), 0px);
+                            }
+                            for section[i] in root.film-order: SectionSlot {
+                                index: i;
+                                drag: film-stack.state;
+                                consider(at, top) => { film-stack.consider(at, top); }
+                                if section == "film": FilmSection {
+                                    reorderable: film-stack.movable;
+                                    reorder-started => { film-stack.start(i); }
+                                    reorder-moved(x, y) => { film-stack.move(x, y); }
+                                    reorder-ended(commit) => { return film-stack.end(commit); }
+                                    one-of-panel: !root.grid-open;
+                                    has-reset: true;
+                                    reset-live: root.section-resets.film;
+                                    reset-clicked => { root.section-reset(section); }
+                                    film-enabled <=> root.film-enabled;
+                                    collapsed-film <=> root.collapsed-film;
+                                    film-negative <=> root.film-negative;
+                                    film-paper <=> root.film-paper;
+                                    film-negative-name: root.film-negative-name;
+                                    film-paper-name: root.film-paper-name;
+                                    film-negatives: root.film-negatives;
+                                    film-papers: root.film-papers;
+                                    film-exposure <=> root.film-exposure;
+                                    film-halation <=> root.film-halation;
+                                    film-grain <=> root.film-grain;
+                                    develop-changed => { root.develop-changed(); }
+                                }
+                            }
+                        }
                         // The Effects tab: the looks laid over a developed
                         // picture, in an order of their own (`panel::order`).
                         // Its Grain is the picture's; a mask's stays on Masks.
@@ -6173,6 +6215,8 @@ export component App inherits Window {
                                     reset-clicked => { root.section-reset(section); }
                                     // Its fold is a mask's Grain's too.
                                     opened-alone => { root.alone-with-masks(); }
+                                    // The film's own grain stands in for it.
+                                    superseded: root.film-acting && root.film-grain;
                                     grain-enabled <=> root.grain-enabled;
                                     collapsed-grain <=> root.collapsed-grain;
                                     grain-amount <=> root.grain-amount;
@@ -6206,6 +6250,8 @@ export component App inherits Window {
                                     reorder-started => { effects-stack.start(i); }
                                     reorder-moved(x, y) => { effects-stack.move(x, y); }
                                     reorder-ended(commit) => { return effects-stack.end(commit); }
+                                    // The film's own halation stands in for it.
+                                    superseded: root.film-acting && root.film-halation;
                                     one-of-panel: !root.grid-open;
                                     has-reset: true;
                                     reset-live: root.section-resets.halation;
@@ -7325,6 +7371,8 @@ export component App inherits Window {
             : root.fold-view == "cull" ? root.cull-tools : root.library-tools;
         foot: root.workspace == "develop" ? root.develop-tool-foot : [];
         dots: root.fold-view == "develop" ? root.develop-tool-dots : [];
+        // The Film tab's button only where the tab is.
+        absent: root.film-shown ? "" : "film";
         lit: root.tool-lit;
         chosen(id) => { root.tool-chosen(id); keys.focus(); }
     }

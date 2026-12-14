@@ -1231,6 +1231,7 @@ pub(crate) fn segment(
             "Masks" => "masks",
             "Retouch" => "remove",
             "Effects" => "effects",
+            "Film" => "film",
             "Info" => "info",
             other => other,
         };

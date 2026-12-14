@@ -3048,6 +3048,7 @@ pub(crate) fn develop_view(app: &App, edit: &Edit, d: Drawn) -> View {
         display_curve,
         vignette,
         grain,
+        film_grain,
         output_sharpen,
         ..
     } = View::with_look(edit);
@@ -3067,6 +3068,7 @@ pub(crate) fn develop_view(app: &App, edit: &Edit, d: Drawn) -> View {
         curves,
         vignette,
         grain,
+        film_grain,
         output_sharpen,
         matrix: edit.geometry.matrix(),
         persp: edit.geometry.perspective(sw, sh),

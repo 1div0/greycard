@@ -204,6 +204,18 @@ pub(crate) fn landed(st: &mut State, app: &App, failed: Option<&str>, stopped: b
             st.sheets.film.landed = true;
             app.set_status(tr!("{name} is ready", name = short()).into());
             crate::panel::film::install(app);
+            // Pictures kept under the film-off keys of films that now act.
+            crate::edited::film_moved(st);
+            // The open frame's film, developed without it, develops
+            // again: once the state is let go.
+            if st.develop.edit.film.acts() {
+                let app = slint::ComponentHandle::as_weak(app);
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    if let Some(app) = app.upgrade() {
+                        app.invoke_develop_changed();
+                    }
+                });
+            }
             tr!("{} downloaded", short())
         }
         Some(_) if stopped => {
@@ -309,6 +321,43 @@ mod tests {
         assert_eq!(app.get_film_data_line().status, tr!("in the store"));
         assert!(!app.get_film_data_fetch_enabled());
         assert!(state.borrow().sheets.film.coming.is_none());
+    }
+
+    /// The data landed on an open raw whose edit carries a film: the
+    /// open frame develops again (its last develop was without the
+    /// film), and once the pack is offered to the window, as `install`
+    /// offers the one the download read, the Film tab's button is there
+    /// without a restart.
+    #[test]
+    fn a_film_waiting_on_the_data_develops_when_it_lands() {
+        let app = crate::testing::window(1);
+        let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+        app.invoke_select(0);
+        app.set_raw_input(true);
+        {
+            let mut st = state.borrow_mut();
+            st.develop.edit.film.enabled = true;
+            st.develop.edit.film.negative = "test_film".into();
+            st.develop.edit.film.paper = "test_paper".into();
+            crate::panel::film::show(&app, &st.develop.edit.film);
+        }
+        let button = |app: &App| {
+            crate::testing::settle(app);
+            crate::testing::keyed(app, "StripIcon::root", "film").is_some()
+        };
+        assert!(!button(&app));
+        let before = state.borrow().develop.generation;
+        deliver(&app, Outcome::FilmFetched);
+        for _ in 0..20 {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+            slint::platform::update_timers_and_animations();
+        }
+        assert!(
+            state.borrow().develop.generation > before,
+            "the open frame developed again"
+        );
+        crate::panel::film::offer(&app, greycard_engine::film::made_pack());
+        assert!(button(&app), "the tab without a restart");
     }
 
     /// The row's Stop sets the download's stop; its landing, stopped,

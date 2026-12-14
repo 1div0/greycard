@@ -376,6 +376,12 @@ pub(crate) fn schedule_save(st: &mut State, app_weak: slint::Weak<App>) {
                 return;
             }
             let edit = read_edit(&app, &st.develop.edit, st.develop.target);
+            // A film's grey match still out: the step waits for it, so
+            // the base it brings is in this step and not a second.
+            if crate::panel::film::waits(&edit.film) {
+                st.develop.save_timer.restart();
+                return;
+            }
             if save_edit_rested(&mut st, edit)
                 && let Some(c) = st.current
                 && let Some(why) = crate::rows::not_kept(&st, c)

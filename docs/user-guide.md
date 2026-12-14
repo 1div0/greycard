@@ -143,7 +143,8 @@ SHA256SUMS` on a Mac).
    Library's culling loupe. You see the camera's own preview first;
    greycard's develop replaces it a moment later.
 3. **Edit** using the right tool strip in Develop: **Edit**, **Crop**,
-   **Masks**, **Retouch**, **Effects**, and **Info** at the bottom.
+   **Masks**, **Retouch**, **Effects**, **Film** (with the film data and a
+   raw), and **Info** at the bottom.
 4. **Export** with **Export...** or **Ctrl+Shift+E**.
 
 Your edits are saved as you go, in a `.gcd` file beside each raw. Copy
@@ -314,6 +315,7 @@ with a drag moves the picture; a tap of **Space** still zooms.
 | C or R | Crop, and Done; in Cull, keep the open frame on the left while comparing two, and let it go |
 | H or Q | Retouch: heal, clone, and fill, and back |
 | Shift+E | Effects: vignette, grain, bloom, halation, diffusion, and lens blur, and back |
+| Shift+F | Film: the negative and the paper it is printed on, and back |
 | W | White balance from a neutral patch: the pipette |
 | M | New mask with a Linear, placed by the next drag |
 | Shift+M | New mask with a Radial, placed by the next drag |

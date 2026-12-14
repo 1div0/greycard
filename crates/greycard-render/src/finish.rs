@@ -402,7 +402,7 @@ impl Baked {
             display_curve: edit.display_curve,
             output_sharpen: edit.output_sharpen,
             vignette_shown: edit.vignette.on_display(),
-            grain: edit.grain.acting(),
+            grain: picture_grain(edit, source).acting(),
             ..Self::of(&edit.look())
         }
     }
@@ -2560,6 +2560,26 @@ pub fn masks_act_on_grain(picture: f32, locals: &[Local]) -> bool {
     })
 }
 
+/// The picture's own grain under `source`: switched off on a film's
+/// print whose film lays its own grain on ([`Source::Film`],
+/// `Edit::film`'s Grain), which stands in for ours (§878); else the
+/// edit's. A mask's Grain is its own and stays.
+pub fn picture_grain(edit: &Edit, source: Source) -> Grain {
+    film_grain(edit.grain, source, edit.film.grain)
+}
+
+/// [`picture_grain`] of `grain`, the film's Grain switch `film_grain`.
+pub fn film_grain(grain: Grain, source: Source, film_grain: bool) -> Grain {
+    if source.is_film() && film_grain {
+        Grain {
+            enabled: false,
+            ..grain
+        }
+    } else {
+        grain
+    }
+}
+
 /// The grain the frame's one field is drawn at and the picture's acting
 /// Amount ([`greycard_edit::Grain::drawn`]), where `locals` is what the
 /// finish is handed: with the picture's at none, drawn for the masks
@@ -4222,6 +4242,16 @@ mod tests {
         let print = Baked::global(&bright, Source::Film);
         assert_eq!(Source::Film.baseline(&bright.light), -1.5);
         assert!(!print.agx_railed() && !Source::Film.is_scene());
+        // The film's grain stands in for ours on its print while its
+        // switch is on; off, or on a scene, ours is the edit's.
+        let mut grainy = Edit::default();
+        grainy.grain.amount = 0.5;
+        assert!(grainy.film.grain && grainy.grain.acting() > 0.0);
+        assert_eq!(picture_grain(&grainy, Source::Film).acting(), 0.0);
+        assert_eq!(Baked::global(&grainy, Source::Film).grain, 0.0);
+        assert_eq!(picture_grain(&grainy, Source::SCENE), grainy.grain);
+        grainy.film.grain = false;
+        assert_eq!(picture_grain(&grainy, Source::Film), grainy.grain);
         let picture = Baked::global(&Edit::default(), Source::Display);
         for px in [[0.0; 3], [0.2, 0.1, 0.05], [0.5; 3], [0.9, 0.95, 1.0]] {
             assert_eq!(

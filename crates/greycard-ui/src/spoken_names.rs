@@ -60,11 +60,12 @@ const COUNTED: [AccessibleRole; 3] = [
 /// switch, a row of choices' group) drops a count under its pin. Raise
 /// a pin when a place gains controls; lower one only for a control
 /// taken out on purpose.
-const LEAST: [(&str, [usize; 3]); 37] = [
+const LEAST: [(&str, [usize; 3]); 38] = [
     ("Cull", [51, 25, 11]),
     ("the Crop tab", [54, 1, 1]),
     ("the Develop tab", [77, 25, 12]),
     ("the Effects tab", [47, 7, 3]),
+    ("the Film tab", [44, 3, 1]),
     ("the Info tab", [35, 0, 0]),
     ("the Lightroom sheet", [79, 25, 12]),
     ("the Masks tab", [82, 16, 5]),
@@ -402,6 +403,10 @@ fn walk() -> Vec<(String, Survey)> {
         .set_size(slint::LogicalSize::new(1600.0, 9000.0));
     let (_state, _worker) = state_for(&app, folder(3));
     app.invoke_select(0);
+    // The Film tab draws with greycard-film's made pack handed to the
+    // window, on a raw.
+    crate::panel::film::offer(&app, greycard_engine::film::made_pack());
+    app.set_raw_input(true);
     open_every_section(&app);
     fill_the_lists(&app);
     settle(&app);
@@ -411,7 +416,9 @@ fn walk() -> Vec<(String, Survey)> {
         places.push((name.to_string(), survey(app)));
     };
     let mut unwalked = Vec::new();
-    for tab in ["Develop", "Crop", "Masks", "Retouch", "Effects", "Info"] {
+    for tab in [
+        "Develop", "Crop", "Masks", "Retouch", "Effects", "Film", "Info",
+    ] {
         app.set_panel_tab(tab.into());
         look(&format!("the {tab} tab"), &app);
         unwalked.extend(missing_rows(&app, tab));

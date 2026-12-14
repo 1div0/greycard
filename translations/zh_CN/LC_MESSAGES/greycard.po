@@ -478,28 +478,16 @@ msgstr "红色"
 msgid "Yellow"
 msgstr "黄色"
 
+#. White balance: the dropper's button, click something neutral
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Neutral"
+msgstr "中性色"
+
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "WHITE BALANCE"
 msgstr "白平衡"
 
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "As shot"
-msgstr "原照设置"
-
-#. White balance in a mask: take the picture's own
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Follow global"
-msgstr "跟随全局"
-
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Temperature"
-msgstr "色温"
-
-#: crates/greycard-slint/ui/panel/color.slint
-msgid "Tint"
-msgstr "色调"
-
-#. Lens blur: the focus found on the frame
+#. frame's own histogram, in the header so it takes no row.
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Auto"
 msgstr "自动"
@@ -534,10 +522,22 @@ msgstr "荧光灯"
 msgid "Flash"
 msgstr "闪光灯"
 
-#. White balance: the dropper's button, click something neutral
 #: crates/greycard-slint/ui/panel/color.slint
-msgid "Neutral"
-msgstr "中性色"
+msgid "As shot"
+msgstr "原照设置"
+
+#. White balance in a mask: take the picture's own
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Follow global"
+msgstr "跟随全局"
+
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Temperature"
+msgstr "色温"
+
+#: crates/greycard-slint/ui/panel/color.slint
+msgid "Tint"
+msgstr "色调"
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "COLOR"
@@ -3834,7 +3834,8 @@ msgstr "蒙版 {}"
 msgid "Light"
 msgstr "光线"
 
-#: crates/greycard-ui/src/carry.rs
+#. Tool strip: the film simulation, a negative printed on a paper
+#: crates/greycard-ui/src/carry.rs crates/greycard-ui/src/sidebars.rs
 #, fuzzy
 msgid "Film"
 msgstr "胶片栏"
@@ -4619,6 +4620,10 @@ msgstr ""
 #: crates/greycard-ui/src/keys.rs
 msgid ""
 "Effects: vignette, grain, bloom, halation, diffusion, and lens blur, and back"
+msgstr ""
+
+#: crates/greycard-ui/src/keys.rs
+msgid "Film: the negative and the paper it is printed on, and back"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -6685,8 +6690,9 @@ msgstr "正在生成图像..."
 msgid "{first} and {last}"
 msgstr "{first} 和 {last}"
 
-#. Status line: a Best or Fast fill whose window is past the
-#. remove's largest, made by Patch's model instead.
+#. Status line: a Best or Fast fill made by Patch's model
+#. instead: a long thin stroke across a window past the remove's
+#. largest, or a window past it the remove cannot make here.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "developing... {name} is too large for remove, using Patch instead"
 msgstr ""

@@ -36,9 +36,11 @@ and Diffusion, and a Lens blur by the picture's depth.
       saved filter.", "Save current filter...", and "Picked"
 - [ ] "Keep the zoom between frames", the setting's name, signed
       off (§902)
-- [ ] The Film section's words signed off (§911): "FILM",
-      "Negative", "Paper", and "Film" in a preset's and the
-      history's lines
+- [ ] The Film tab's words and key signed off (§911, §917): "FILM",
+      "Negative", "Paper", "Film" on the tool strip and in a
+      preset's and the history's lines, Shift+F, and the Keys
+      line "Film: the negative and the paper it is printed on, and
+      back"
 - [ ] The film data's words in Settings signed off (§915): "Film and
       paper stocks for the Film section, from {host}", "Profiles
       {profiles}; the rest under the repository's {rest}", and the
@@ -402,9 +404,9 @@ What we mean to build, in no order within a theme.
       and a trial on real frames ran (2026-12-13: it reads as
       film; the ochre yellow-greens and Crystal Archive's cyan
       blacks are upstream's own). A first cut of the section and its
-      stage is in (§911), and the per-pixel model's GPU twin (§909);
-      next the section's leftovers on the backlog and the GPU's
-      spatial passes.
+      stage is in (§911), the per-pixel model's GPU twin (§909), and
+      the Film tab with the first cut's leftovers paid (§917); next
+      the GPU's spatial passes and the engine's use of the twin.
       Decided 2026-12-13: the print exposure counts from a match
       of mid grey to our display's, not upstream's meter, and Pro
       400H prints on Portra Endura by default; an edit records its

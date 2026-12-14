@@ -450,6 +450,11 @@ pub(crate) const TABLE: &[Group] = &[
                 ),
             ),
             act(
+                "film",
+                &["Shift+F"],
+                marked::tr!("Film: the negative and the paper it is printed on, and back"),
+            ),
+            act(
                 "white-balance",
                 &["W"],
                 marked::tr!("White balance from a neutral patch: the pipette"),
