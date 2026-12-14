@@ -286,6 +286,7 @@ fn open_every_section(app: &App) {
     app.set_collapsed_halation(false);
     app.set_collapsed_diffusion(false);
     app.set_collapsed_lens_blur(false);
+    app.set_collapsed_film(false);
     app.set_collapsed_proof(false);
     app.set_collapsed_monitor(false);
     app.set_collapsed_crop(false);

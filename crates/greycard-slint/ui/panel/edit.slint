@@ -4,6 +4,7 @@
 
 import { Theme, LabelColumn } from "../theme.slint";
 import { Section, EditSlider, Steps, Toggle, Segmented, PanelButton } from "../controls.slint";
+import { MenuOption, DropdownButton } from "../kit/dropdown.slint";
 
 export component LightSection inherits Section {
     in-out property <float> exposure;
@@ -1182,6 +1183,107 @@ export component LensBlurSection inherits Section {
             primary: root.picking == "Focus";
             clicked => { root.pick-started("Focus"); }
         }
+    }
+}
+
+// The film simulation: a negative printed on a paper, in the display
+// curve's place (`greycard_edit::Film`). The stocks are the film data's,
+// by id, named as the data names them; the Exposure in stops on the
+// print, over the grey match the edit recorded when its pair was chosen.
+export component FilmSection inherits Section {
+    in-out property <bool> film-enabled;
+    in-out property <bool> collapsed-film;
+    in-out property <string> film-negative;
+    in-out property <string> film-paper;
+    in property <string> film-negative-name;
+    in property <string> film-paper-name;
+    in property <[MenuOption]> film-negatives;
+    in property <[MenuOption]> film-papers;
+    in-out property <float> film-exposure;
+    in-out property <bool> film-halation;
+    in-out property <bool> film-grain;
+    callback develop-changed();
+
+    title: @tr("FILM");
+    icon: @image-url("../icons/film.svg");
+    collapsed <=> root.collapsed-film;
+    switchable: true;
+    on <=> root.film-enabled;
+    switched => { root.develop-changed(); }
+    HorizontalLayout {
+        padding-bottom: Theme.space-1;
+        film-negative-words := Text {
+            accessible-role: none;
+            width: LabelColumn.width;
+            // Film: the negative stock
+            text: @tr("Negative");
+            color: root.film-enabled ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        film-negative-menu := DropdownButton {
+            accessible-name: film-negative-words.text;
+            enabled: root.film-enabled;
+            text: root.film-negative-name;
+            current: root.film-negative;
+            options: root.film-negatives;
+            selected(id) => {
+                root.film-negative = id;
+                root.develop-changed();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-bottom: Theme.space-1;
+        film-paper-words := Text {
+            accessible-role: none;
+            width: LabelColumn.width;
+            // Film: the paper the negative is printed on
+            text: @tr("Paper");
+            color: root.film-enabled ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        film-paper-menu := DropdownButton {
+            accessible-name: film-paper-words.text;
+            enabled: root.film-enabled;
+            text: root.film-paper-name;
+            current: root.film-paper;
+            options: root.film-papers;
+            selected(id) => {
+                root.film-paper = id;
+                root.develop-changed();
+            }
+        }
+    }
+    film-exposure-slider := EditSlider {
+        label: @tr("Exposure");
+        enabled: root.film-enabled;
+        // greycard_edit::film::EXPOSURE.
+        minimum: -3;
+        maximum: 3;
+        default: 0;
+        step: 0.05;
+        steps: Steps.exposure;
+        value <=> root.film-exposure;
+        text: (root.film-exposure >= 0 ? "+" : "") + round(root.film-exposure * 100) / 100 + " EV";
+        changed(v) => { root.develop-changed(); }
+    }
+    film-halation-toggle := Toggle {
+        label: @tr("Halation");
+        column: LabelColumn.width;
+        enabled: root.film-enabled;
+        checked <=> root.film-halation;
+        toggled => { root.develop-changed(); }
+    }
+    film-grain-toggle := Toggle {
+        label: @tr("Grain");
+        column: LabelColumn.width;
+        enabled: root.film-enabled;
+        checked <=> root.film-grain;
+        toggled => { root.develop-changed(); }
     }
 }
 

@@ -49,6 +49,7 @@ fn takes(s: Section) -> Takes {
         Section::WhiteBalance
         | Section::Light
         | Section::DisplayCurve
+        | Section::Film
         | Section::Color
         | Section::Curves
         | Section::Mixer

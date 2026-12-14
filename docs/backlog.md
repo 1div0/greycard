@@ -1107,6 +1107,25 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Develop tools and film
 
+- [ ] The Film section before a release (§911): the grey match and
+      the pack's read off the window's thread (`panel/film.rs`
+      `base_for`, `stages::same_develop` from `develops_alike`),
+      neither waiting on the models' lock, and a failed match kept
+- [ ] The film's render stopped by a newer edit, and kept off the
+      reduced pool or given a cheap proxy there: a grid picture of
+      a film frame is a whole print today (§911)
+- [ ] A film carried by a preset to a machine with no pack: shown
+      or flagged, and the develop's key told of the pack, so a pack
+      installed later is not hidden by a cached picture (§911)
+- [ ] `film-acting` in the panel follows the stage: a JPEG carrying
+      a film, or a pair whose match failed, shows the Look as
+      superseded while it still renders (§911)
+- [ ] The film's tests that need the pack pass over themselves in
+      CI unseen; run them on the made pack. The section's spoken
+      names and its keyboard walk are untested, and it has no guide
+      text. Untested with masks, soft proof, and HDR output (§911)
+- [ ] A base missing from a preset or a hand-written sidecar is
+      matched at each develop and not written back (§911)
 - [ ] The film on the GPU, what §909 left: the spatial passes
       (halation, diffusion, grain, glare, unsharp mask), the unfolded
       path for an encoded output with glare, and the tables held by
@@ -1114,9 +1133,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The film shader reads cell 0 for a NaN coordinate where the
       reference returns NaN; unreachable while the scene's entry
       turns a NaN pixel black (§909)
-- [ ] The film's grey match builds a whole model each call, and
-      the render builds it again: a match inside `Film`, or one that
-      takes the model's cache, before a slider calls it (§905)
 - [ ] The film's grey match probes with the output's encoding off;
       a folded render with it on lands grey slightly off (§905)
 - [ ] A `GreyFit` does not say which exposure it moves, so one

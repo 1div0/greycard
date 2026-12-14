@@ -537,7 +537,7 @@ impl Renderer {
             curve: match (v.source, v.display_curve) {
                 (Source::Scene(_), _) if profile.is_some() => 3.0,
                 (Source::Scene(_), greycard_edit::DisplayCurve::Channels) => 0.0,
-                (Source::Display, _) => 1.0,
+                (Source::Display | Source::Film, _) => 1.0,
                 (Source::Scene(_), greycard_edit::DisplayCurve::Agx) => 2.0,
             },
             contrast: v.light.tone.contrast,

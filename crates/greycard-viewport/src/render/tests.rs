@@ -8698,6 +8698,9 @@ fn case_fields(case: &Case, seen: &mut Moved) {
         effects: _,
         // The develop's, before the finish.
         lens_blur: _,
+        // The develop's last stage, which hands the finish a film's
+        // print (`Source::Film`).
+        film: _,
         // The develop's, before the finish.
         demosaic: _,
         // The develop's, before the finish.

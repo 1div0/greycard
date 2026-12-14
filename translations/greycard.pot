@@ -1628,6 +1628,28 @@ msgid "Pick focus"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "FILM"
+msgstr ""
+
+#. Film: the negative stock
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Negative"
+msgstr ""
+
+#. Film: the paper the negative is printed on
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Paper"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Halation"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Grain"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr ""
 
@@ -3765,6 +3787,10 @@ msgid "Light"
 msgstr ""
 
 #: crates/greycard-ui/src/carry.rs
+msgid "Film"
+msgstr ""
+
+#: crates/greycard-ui/src/carry.rs
 msgid "White balance"
 msgstr ""
 
@@ -3801,15 +3827,7 @@ msgid "Vignette"
 msgstr ""
 
 #: crates/greycard-ui/src/carry.rs
-msgid "Grain"
-msgstr ""
-
-#: crates/greycard-ui/src/carry.rs
 msgid "Bloom"
-msgstr ""
-
-#: crates/greycard-ui/src/carry.rs
-msgid "Halation"
 msgstr ""
 
 #: crates/greycard-ui/src/carry.rs

@@ -195,12 +195,14 @@ fn curveless(file: Option<&std::path::Path>) -> bool {
     file.is_some_and(greycard_core::picture::is_picture_path)
 }
 
-/// `choice` as it leaves `file`: without the display curve from a
-/// picture, so the status line counts what went.
+/// `choice` as it leaves `file`: without the display curve and the
+/// film from a picture, both a raw's alone, so the status line counts
+/// what went.
 fn choice_leaving(choice: &Choice, file: Option<&std::path::Path>) -> Choice {
     let mut out = choice.clone();
     if curveless(file) {
-        out.sections.retain(|s| *s != Section::DisplayCurve);
+        out.sections
+            .retain(|s| !matches!(s, Section::DisplayCurve | Section::Film));
     }
     out
 }
@@ -858,6 +860,7 @@ fn last_checks(st: &State, app: &App, from: usize) -> carry::Checks {
     checks.set_section(Section::Crop, false);
     if curveless(st.path_at(from).map(PathBuf::as_path)) {
         checks.set_section(Section::DisplayCurve, false);
+        checks.set_section(Section::Film, false);
     }
     checks
 }
@@ -1815,6 +1818,7 @@ fn paste_checks(st: &State, clip: &Clipboard) -> carry::Checks {
     // A picture's curve does not go: its row says so.
     if curveless(Some(&clip.from.path)) {
         checks.set_section(Section::DisplayCurve, false);
+        checks.set_section(Section::Film, false);
     }
     // A crop goes only when ticked on the sheet, for that once.
     checks.set_section(Section::Crop, false);
@@ -2165,6 +2169,7 @@ fn sync_ready(st: &mut State, app: &App) -> bool {
         st.sheets
             .sync_checks
             .set_section(Section::DisplayCurve, false);
+        st.sheets.sync_checks.set_section(Section::Film, false);
     }
     true
 }

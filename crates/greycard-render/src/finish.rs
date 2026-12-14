@@ -102,6 +102,13 @@ pub enum Source {
     /// A raw's develop, and its body's baseline.
     Scene(Baseline),
     Display,
+    /// A film's print (the engine's film stage, `greycard-film`): a
+    /// picture rendered for a display as [`Source::Display`] is, but
+    /// with the Exposure spent already, on the negative, so the finish
+    /// puts none on it again ([`Source::baseline`] cancels it). The
+    /// film takes the display curve's place: no curve, no AgX, no
+    /// profile tone curve, and no look table.
+    Film,
 }
 
 impl Default for Source {
@@ -238,18 +245,27 @@ impl Source {
                 ..b
             }),
             Source::Display => Source::Display,
+            Source::Film => Source::Film,
         }
     }
 
     /// Stops the exposure slider's zero stands for under `light` (the
     /// picture's): the zero an older edit was made against where it
     /// keeps one, else the body's, and a merge's headroom on top;
-    /// nothing for a picture.
+    /// nothing for a picture; for a film's print the Exposure's
+    /// negative, which the film spent on the negative, so the two sum to
+    /// no gain.
     pub fn baseline(self, light: &Light) -> f32 {
         match self {
             Source::Scene(b) => self.white_baseline(light) + b.headroom(),
             Source::Display => 0.0,
+            Source::Film => -light.exposure,
         }
+    }
+
+    /// Whether this is a film's print ([`Source::Film`]).
+    pub fn is_film(self) -> bool {
+        matches!(self, Source::Film)
     }
 
     /// The baseline the display white follows: [`Source::baseline`]
@@ -258,7 +274,7 @@ impl Source {
     fn white_baseline(self, light: &Light) -> f32 {
         match self {
             Source::Scene(b) => light.baseline.unwrap_or(b.stops()) + b.lift(),
-            Source::Display => 0.0,
+            Source::Display | Source::Film => 0.0,
         }
     }
 
@@ -276,7 +292,7 @@ impl Source {
             Source::Scene(b) => {
                 greycard_edit::baseline::adobe_lift(self.white_baseline(light), b.dng())
             }
-            Source::Display => 0.0,
+            Source::Display | Source::Film => 0.0,
         }
     }
 
@@ -285,7 +301,7 @@ impl Source {
     pub fn headroom(self) -> f32 {
         match self {
             Source::Scene(b) => b.headroom(),
-            Source::Display => 0.0,
+            Source::Display | Source::Film => 0.0,
         }
     }
 
@@ -315,7 +331,7 @@ impl Source {
     #[inline]
     pub(crate) fn curve_at(self, c: [f32; 3], how: DisplayCurve, white: &White) -> [f32; 3] {
         match (self, how) {
-            (Source::Display, _) => c.map(|x| x.clamp(0.0, 1.0)),
+            (Source::Display | Source::Film, _) => c.map(|x| x.clamp(0.0, 1.0)),
             (Source::Scene(_), DisplayCurve::Channels) => {
                 let c = crate::gamut::floor(c, white.white);
                 c.map(|x| tone_at(x, white.stops, white.white, white.gain))
@@ -2462,7 +2478,7 @@ impl White {
     pub fn of(source: Source, light: &Light) -> White {
         match source {
             Source::Scene(_) => White::at(source.white_baseline(light)),
-            Source::Display => White::default_white(),
+            Source::Display | Source::Film => White::default_white(),
         }
     }
 }
@@ -3194,6 +3210,15 @@ mod tests {
                     finish_pixel([v; 3], &plain, &[], &m)
                 );
             }
+            // A film's print takes no profile curve either.
+            let print = Baked::global(&edit, Source::Film);
+            assert!(
+                print
+                    .clone()
+                    .with_profile_tone(Some(tone.clone()))
+                    .profile_curve()
+                    .is_none()
+            );
             // A picture keeps its clip.
             let picture = Baked::global(&edit, Source::Display);
             assert_eq!(
@@ -4188,6 +4213,22 @@ mod tests {
         assert_eq!(gfx.baseline(&kept), BASELINE_EXPOSURE);
         assert_eq!(Source::SCENE.baseline(&plain), BASELINE_EXPOSURE);
         assert_eq!(Source::Display.baseline(&kept), 0.0);
+        // A film's print spent the Exposure on its negative: it renders
+        // at any Exposure as a picture does at none, never under AgX.
+        let m = crate::export::Space::Srgb.matrix();
+        let mut bright = Edit::default();
+        bright.light.exposure = 1.5;
+        bright.display_curve = DisplayCurve::Agx;
+        let print = Baked::global(&bright, Source::Film);
+        assert_eq!(Source::Film.baseline(&bright.light), -1.5);
+        assert!(!print.agx_railed() && !Source::Film.is_scene());
+        let picture = Baked::global(&Edit::default(), Source::Display);
+        for px in [[0.0; 3], [0.2, 0.1, 0.05], [0.5; 3], [0.9, 0.95, 1.0]] {
+            assert_eq!(
+                finish_pixel(px, &print, &[], &m),
+                finish_pixel(px, &picture, &[], &m)
+            );
+        }
 
         let m = crate::export::Space::Srgb.matrix();
         // Under the shoulder at either baseline: under mid grey once

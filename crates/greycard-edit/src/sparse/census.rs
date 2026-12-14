@@ -102,6 +102,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("effects", 19, "{}"),
     ("lens_blur", 20, "{}"),
     ("enum lens_blur::Shape::Round", 20, "variant"),
+    ("film", 21, "{}"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -443,6 +444,7 @@ pub(crate) fn tree(edit: &Edit) -> Value {
         grain => grain_tree,
         effects => effects_tree,
         lens_blur => lens_blur_tree,
+        film => film_tree,
         demosaic => en_of(demosaic_enum),
         highlight_fill,
         camera => camera_tree,
@@ -738,6 +740,21 @@ fn lens_blur_tree(b: &crate::LensBlur) -> Value {
         boost,
         shape => en_of(lens_blur_shape_enum),
     })
+}
+
+fn film_tree(f: &crate::Film) -> Value {
+    take!(
+        f,
+        crate::Film {
+            enabled,
+            negative,
+            paper,
+            base,
+            exposure,
+            halation,
+            grain,
+        }
+    )
 }
 
 fn lens_blur_shape_enum() -> Enum<crate::lens_blur::Shape> {
@@ -1053,6 +1070,15 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
         range: 0.2,
         boost: 0.6,
         shape: crate::lens_blur::Shape::Round,
+    };
+    e.film = crate::Film {
+        enabled: true,
+        negative: "kodak_portra_400".into(),
+        paper: "kodak_portra_endura".into(),
+        base: Some(-0.5),
+        exposure: 0.25,
+        halation: false,
+        grain: false,
     };
     e.lens.chosen = LensChoice::Database("A lens".into());
     e.look_lut.lut = LutChoice::Named("A look".into());
@@ -1956,6 +1982,7 @@ fn an_edit_without_a_lift_keeps_its_floor_and_writes_none() {
         e.geometry.past_edge = false;
         e.effects = Effects::default();
         e.lens_blur = Default::default();
+        e.film = Default::default();
         assert!(crate::levels::write_floor([&e]) < 13, "{name}");
         let json = serde_json::to_value(&e).unwrap();
         assert!(json.get("lift").is_none(), "{name}");

@@ -440,6 +440,8 @@ pub(crate) fn record_panel(st: &mut State, app: &App) -> bool {
         return false;
     }
     let edit = read_edit(app, &st.develop.edit, st.develop.target);
+    // The stocks a first change named, on show.
+    crate::panel::film::show_stocks(app, &edit.film);
     panel_state(st, edit).is_some_and(|edit| st.line_mut(c).is_some_and(|mut l| l.record(edit)))
 }
 
@@ -765,7 +767,7 @@ fn read_roughness(shown: f32, base: f32) -> f32 {
 /// A slider's value as the panel holds it, over `base`'s, on the steps
 /// it shows (`per` of them to one): `base`'s own where the panel shows
 /// the same step, so opening a frame records nothing, else the step.
-fn read_at(shown: f32, base: f32, per: f32) -> f32 {
+pub(crate) fn read_at(shown: f32, base: f32, per: f32) -> f32 {
     let step = |r: f32| (r * per).round() / per;
     let shown = step(shown);
     if shown == step(base) { base } else { shown }
@@ -938,6 +940,7 @@ pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
     };
     edit.effects = read_effects(app, &base.effects);
     edit.lens_blur = read_lens_blur(app, &base.lens_blur);
+    edit.film = crate::panel::film::read(app, &base.film);
     edit.output_sharpen = greycard_edit::OutputSharpen {
         enabled: app.get_output_sharpen_enabled(),
         amount: app.get_output_sharpen_amount(),
@@ -1247,6 +1250,7 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     }
     app.set_lens_blur_range(lb.range);
     app.set_lens_blur_boost(lb.boost);
+    crate::panel::film::show(app, &edit.film);
     app.set_output_sharpen_enabled(edit.output_sharpen.enabled);
     app.set_output_sharpen_amount(edit.output_sharpen.amount);
     app.set_output_sharpen_radius(edit.output_sharpen.radius);
@@ -1437,6 +1441,7 @@ pub(crate) const FOLDS: &[Fold] = &[
         App::get_collapsed_lens_blur,
         App::set_collapsed_lens_blur,
     ),
+    ("film", App::get_collapsed_film, App::set_collapsed_film),
     ("proof", App::get_collapsed_proof, App::set_collapsed_proof),
     (
         "monitor",

@@ -1288,9 +1288,11 @@ fn finish_framed<T: Copy + Default + Send, const N: usize>(
     // it is none in the viewport (`LookLut::look_under`).
     // A table of ours is not laid over a camera profile's own curve
     // (`look::over_profile_curve`), as the viewport does not lay it.
+    // A film's print takes the look's place, as it takes the curve's.
     let look = edit
         .look_lut
         .look_under(loader, edit.display_curve)
+        .filter(|_| !global.source.is_film())
         .filter(|l| !l.is_off())
         .filter(|l| global.profile_curve().is_none() || greycard_edit::look::over_profile_curve(l));
     // The plane is only read where a shift asks for it; the pixel's

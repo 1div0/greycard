@@ -226,6 +226,13 @@ fn changes(b: &Edit, a: &Edit) -> Vec<String> {
             "Lens blur".to_string()
         });
     }
+    if b.film != a.film {
+        out.push(if b.film.enabled != a.film.enabled {
+            switched("Film", a.film.enabled)
+        } else {
+            "Film".to_string()
+        });
+    }
     if b.demosaic != a.demosaic {
         out.push("Demosaic".to_string());
     }
@@ -1018,6 +1025,12 @@ mod tests {
         let mut moved = e.clone();
         moved.lens_blur.focus = Some(0.4);
         assert_eq!(describe(&e, &moved, &[]), "Lens blur");
+        let mut e = base.clone();
+        e.film.enabled = true;
+        assert_eq!(describe(&base, &e, &[]), "Film on");
+        let mut moved = e.clone();
+        moved.film.exposure = 0.5;
+        assert_eq!(describe(&e, &moved, &[]), "Film");
         let mut e = base.clone();
         e.output_sharpen.amount = 0.6;
         assert_eq!(describe(&base, &e, &[]), "Output sharpen 60%");

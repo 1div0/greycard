@@ -26,6 +26,8 @@ pub enum Section {
     /// The display curve, per channel or AgX: one switch for the whole
     /// rendering, shown under Light in the panel.
     DisplayCurve,
+    /// The film simulation, in the display curve's place.
+    Film,
     WhiteBalance,
     Noise,
     /// The Detail section: Texture, Clarity, Structure, and Dehaze.
@@ -73,6 +75,7 @@ impl Section {
         Section::WhiteBalance,
         Section::Light,
         Section::DisplayCurve,
+        Section::Film,
         Section::Color,
         Section::Curves,
         Section::Mixer,
@@ -101,6 +104,7 @@ impl Section {
         match self {
             Section::Light => "light",
             Section::DisplayCurve => "display-curve",
+            Section::Film => "film",
             Section::WhiteBalance => "white-balance",
             Section::Noise => "noise",
             Section::Detail => "detail",
@@ -132,6 +136,7 @@ impl Section {
         match self {
             Section::Light => "Light",
             Section::DisplayCurve => "Display curve",
+            Section::Film => "Film",
             Section::WhiteBalance => "White balance",
             Section::Noise => "Noise",
             Section::Detail => "Detail",
@@ -208,6 +213,9 @@ impl Section {
             // laid on.
             Section::Light => onto.light = from.light,
             Section::DisplayCurve => onto.display_curve = from.display_curve,
+            // Whole: the stocks with the base recorded for them, so a
+            // frame laid on prints as the one it came from.
+            Section::Film => onto.film = from.film.clone(),
             Section::WhiteBalance => onto.white_balance = from.white_balance.clone(),
             // The profiled denoiser only: `learned` and
             // `learned_strength` are the file's own, defaulted from
@@ -279,6 +287,7 @@ impl Section {
                 a == b
             }
             Section::DisplayCurve => a.display_curve == b.display_curve,
+            Section::Film => a.film == b.film,
             Section::WhiteBalance => a.white_balance == b.white_balance,
             // As `copy`: the learned tier and its blend are not part
             // of what a preset carries or compares.
@@ -2773,6 +2782,7 @@ mod tests {
                 Section::Look,
                 Section::WhiteBalance,
                 Section::DisplayCurve,
+                Section::Film,
                 Section::Tint,
                 Section::Noise,
                 Section::Sharpen,
@@ -2876,6 +2886,31 @@ mod tests {
         assert!(back.is_applied(&laid));
         laid.lens_blur.boost = 0.1;
         assert!(!back.is_applied(&laid));
+    }
+
+    /// A preset of the FILM section round trips through its file and
+    /// lays the film whole, its stocks and recorded base with it.
+    #[test]
+    fn a_preset_carries_the_film_whole() {
+        let mut from = Edit::default();
+        from.light.exposure = 1.0;
+        from.film.enabled = true;
+        from.film.negative = "kodak_gold_200".into();
+        from.film.paper = "kodak_portra_endura".into();
+        from.film.base = Some(-0.3);
+        from.film.exposure = 0.5;
+        from.film.grain = false;
+        let whole = Preset::from_edit("Gold", &from, &[Section::Film]);
+        let back = Preset::from_json(&whole.to_json()).unwrap();
+        assert_eq!(back, whole);
+        let onto = Edit::default();
+        let mut laid = back.applied(&onto);
+        assert_eq!(laid.film, from.film);
+        assert_eq!(laid.light, onto.light);
+        assert!(back.is_applied(&laid));
+        laid.film.exposure = 0.0;
+        assert!(!back.is_applied(&laid));
+        assert!(Section::Film.by_default());
     }
 
     #[test]
@@ -3171,7 +3206,7 @@ mod tests {
             );
         }
         let on: Vec<_> = Section::ALL.iter().filter(|s| s.by_default()).collect();
-        assert_eq!(on.len(), 19);
+        assert_eq!(on.len(), 20);
         // A film preset is a look and a strength, so the look comes
         // across by default as the rest of the look does.
         assert!(on.contains(&&Section::Look));

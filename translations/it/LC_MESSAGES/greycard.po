@@ -1666,6 +1666,30 @@ msgid "Pick focus"
 msgstr "Preleva tonalità"
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "FILM"
+msgstr ""
+
+#. Film: the negative stock
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Negative"
+msgstr "Relativo"
+
+#. Film: the paper the negative is printed on
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Paper"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Halation"
+msgstr "Saturazione"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Grain"
+msgstr "Grana"
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr "DEMOSAICO"
 
@@ -3873,6 +3897,11 @@ msgid "Light"
 msgstr "Luce"
 
 #: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Film"
+msgstr "Pellicola"
+
+#: crates/greycard-ui/src/carry.rs
 msgid "White balance"
 msgstr "Bilanciamento del bianco"
 
@@ -3909,17 +3938,8 @@ msgid "Vignette"
 msgstr "Vignettatura"
 
 #: crates/greycard-ui/src/carry.rs
-msgid "Grain"
-msgstr "Grana"
-
-#: crates/greycard-ui/src/carry.rs
 msgid "Bloom"
 msgstr ""
-
-#: crates/greycard-ui/src/carry.rs
-#, fuzzy
-msgid "Halation"
-msgstr "Saturazione"
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Diffusion"

@@ -617,6 +617,10 @@ pub enum Stage {
     /// The capture sharpen, and the delta beside it for the masks'
     /// Sharpen when one asks.
     Sharpen(SharpenOptions, Delta),
+    /// The film simulation (`crate::film`), last in the develop, after
+    /// the sharpen: the scene printed, which the finish takes as a
+    /// picture rendered already. On the CPU for now.
+    Film(crate::film::FilmStage),
     /// Working to what the purpose ends at.
     Finish(Finish),
     /// A stage that reads the frame's depth and changes nothing: a
@@ -776,6 +780,9 @@ impl Stage {
             // A depth map is its turn's own, and the blur's blocks are
             // laid from the picture's corner.
             Stage::LensBlur(_) => false,
+            // The grain is keyed by the pixel's place, and the bands are
+            // laid from the top.
+            Stage::Film(_) => false,
             // A depth map is its turn's own.
             #[cfg(any(test, feature = "testing"))]
             Stage::DepthProbe(_) => false,
@@ -828,6 +835,7 @@ impl Stage {
             Stage::Effects(_) => "effects",
             Stage::LensBlur(_) => "lens blur",
             Stage::Sharpen(..) => "sharpen",
+            Stage::Film(_) => "film",
             Stage::Finish(_) => "finish",
             #[cfg(any(test, feature = "testing"))]
             Stage::DepthProbe(_) => "depth probe",
@@ -1647,6 +1655,13 @@ pub fn stages(
         (None, false) => {}
     }
     s.keep(Keep::Developed);
+    // The film last, on the sharpened scene, so a move of its own or of
+    // the Exposure, which it spends, walks again from the kept picture.
+    // Off, or without the data or a stock, the list is the one without
+    // it.
+    if let Some(stage) = film(edit, facts, &mut s) {
+        s.op(Stage::Film(stage));
+    }
     s.op(Stage::Finish(match purpose {
         Purpose::Viewport => Finish::Shader,
         Purpose::Export(settings) => Finish::Cpu {
@@ -1659,6 +1674,29 @@ pub fn stages(
         },
     }));
     s
+}
+
+/// The film stage `edit` asks for on the frame `facts` describes, or
+/// none, with why in `s`'s skips when it asks and cannot have one.
+fn film(edit: &Edit, facts: &Facts, s: &mut Steps) -> Option<crate::film::FilmStage> {
+    if !edit.film.acts() {
+        return None;
+    }
+    if !matches!(facts.input, InputKind::Raw { .. }) {
+        s.skip("the film", Skip::Unavailable("a picture rendered already"));
+        return None;
+    }
+    match crate::film::stage(&edit.film, effects_stops(edit, facts))? {
+        Ok(stage) => Some(stage),
+        Err(why) => {
+            log::info!("film: {why}");
+            s.skip(
+                "the film",
+                Skip::Unavailable("its data, or a stock it names, is not here"),
+            );
+            None
+        }
+    }
 }
 
 /// The stops of exposure the finish puts on the picture `facts`
@@ -2592,6 +2630,71 @@ mod tests {
     /// not change, and no band asks for it.
     /// The effects are a step only where an Amount acts: an edit at
     /// their default, or switched off, has the list it had before them.
+    /// A film that does not act, switched off with its stocks named or
+    /// not named at all, lists what an edit without one does, so its
+    /// picture is that edit's to the bit; one that acts is the last
+    /// step before the finish, after the developed picture is kept, in
+    /// every purpose but what the models see, and carries the
+    /// Exposure, which it spends. Without the film data the list is the
+    /// one without it, the skip saying so. A picture input takes none.
+    #[test]
+    fn the_film_is_the_last_step_only_where_it_acts() {
+        let plain = Edit::default();
+        let mut off = plain.clone();
+        off.film.negative = crate::film::DEFAULT_NEGATIVE.into();
+        off.film.paper = crate::film::DEFAULT_PAPER.into();
+        let mut unnamed = plain.clone();
+        unnamed.film.enabled = true;
+        for p in [Purpose::Viewport, export(), Purpose::Reduced] {
+            for e in [&off, &unnamed] {
+                assert_eq!(
+                    stages(e, &p, &raw(0), None),
+                    stages(&plain, &p, &raw(0), None)
+                );
+            }
+        }
+        let mut on = off.clone();
+        on.film.enabled = true;
+        let film = |s: &Step| matches!(s, Step::Op(Stage::Film(_)));
+        let Some(_) = crate::film::pack() else {
+            // No film data: the list is the plain one, and says why.
+            let list = stages(&on, &Purpose::Viewport, &raw(0), None);
+            assert_eq!(
+                list.steps,
+                stages(&plain, &Purpose::Viewport, &raw(0), None).steps
+            );
+            assert!(list.skipped.iter().any(|(what, _)| *what == "the film"));
+            return;
+        };
+        for p in [Purpose::Viewport, export(), Purpose::Reduced] {
+            let steps = stages(&on, &p, &raw(0), None).steps;
+            let at = steps.iter().position(film).expect("the film is a step");
+            assert!(
+                matches!(steps[at - 1], Step::Keep(Keep::Developed)),
+                "{p:?}"
+            );
+            assert!(matches!(steps[at + 1], Step::Op(Stage::Finish(_))), "{p:?}");
+        }
+        assert!(
+            !stages(&on, &Purpose::ModelsSee, &raw(0), None)
+                .steps
+                .iter()
+                .any(film)
+        );
+        let stops = |e: &Edit| {
+            stages(e, &Purpose::Viewport, &raw(0), None)
+                .ops()
+                .find_map(|s| match s {
+                    Stage::Film(f) => Some(f.scene_stops),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let mut brighter = on.clone();
+        brighter.light.exposure += 1.0;
+        assert_eq!(stops(&brighter), stops(&on) + 1.0);
+    }
+
     /// With one on, the step sits after the dehaze and before the
     /// picture the sharpen starts from, in every purpose but what the
     /// models see, and reads its threshold at the finish's exposure,

@@ -1654,6 +1654,30 @@ msgid "Pick focus"
 msgstr "色相を選択"
 
 #: crates/greycard-slint/ui/panel/edit.slint
+msgid "FILM"
+msgstr ""
+
+#. Film: the negative stock
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Negative"
+msgstr "相対的"
+
+#. Film: the paper the negative is printed on
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Paper"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Halation"
+msgstr "彩度"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Grain"
+msgstr "粒子"
+
+#: crates/greycard-slint/ui/panel/edit.slint
 msgid "DEMOSAIC"
 msgstr "デモザイク"
 
@@ -3835,6 +3859,11 @@ msgid "Light"
 msgstr "ライト"
 
 #: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Film"
+msgstr "フィルムストリップ"
+
+#: crates/greycard-ui/src/carry.rs
 msgid "White balance"
 msgstr "ホワイトバランス"
 
@@ -3871,17 +3900,8 @@ msgid "Vignette"
 msgstr "ビネット"
 
 #: crates/greycard-ui/src/carry.rs
-msgid "Grain"
-msgstr "粒子"
-
-#: crates/greycard-ui/src/carry.rs
 msgid "Bloom"
 msgstr ""
-
-#: crates/greycard-ui/src/carry.rs
-#, fuzzy
-msgid "Halation"
-msgstr "彩度"
 
 #: crates/greycard-ui/src/carry.rs
 msgid "Diffusion"

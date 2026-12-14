@@ -34,6 +34,7 @@ pub(crate) const SECTIONS: &[&str] = &[
     "white-balance",
     "camera",
     "light",
+    "film",
     "color",
     "curves",
     "mixer",
@@ -113,6 +114,7 @@ pub(crate) fn reset_section(
             edit.light = original.light;
             edit.display_curve = original.display_curve;
         }
+        "film" => edit.film = original.film.clone(),
         "color" => edit.color = original.color,
         "curves" => edit.curves = original.curves.clone(),
         "mixer" => edit.mixer = original.mixer,
@@ -201,6 +203,7 @@ pub(crate) fn section_at_reset(
         "white-balance" => edit.white_balance == original.white_balance,
         "camera" => edit.camera == original.camera,
         "light" => edit.light == original.light && edit.display_curve == original.display_curve,
+        "film" => edit.film == original.film,
         "color" => edit.color == original.color,
         "curves" => edit.curves == original.curves,
         "mixer" => edit.mixer == original.mixer,
@@ -245,6 +248,7 @@ fn field<'a>(live: &'a mut SectionResets, name: &str) -> Option<&'a mut bool> {
         "white-balance" => &mut live.white_balance,
         "camera" => &mut live.camera,
         "light" => &mut live.light,
+        "film" => &mut live.film,
         "color" => &mut live.color,
         "curves" => &mut live.curves,
         "mixer" => &mut live.mixer,

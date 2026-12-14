@@ -42,7 +42,11 @@ const MARGIN: f32 = 32.0;
 /// it again and say how far they have got: those rounds sharpen the
 /// whole frame as they always have.
 pub(super) fn may_quicken(edit: &Edit) -> bool {
-    edit.highlight_fill.is_none() && edit.retouch.patches.iter().all(|p| p.method.sourced())
+    // Nor with a film after the sharpen, whose CPU pass over the whole
+    // frame a part sharpened would only make twice.
+    edit.highlight_fill.is_none()
+        && edit.retouch.patches.iter().all(|p| p.method.sourced())
+        && !edit.film.acts()
 }
 
 /// What a first round sharpened of a picture of `size` whose point

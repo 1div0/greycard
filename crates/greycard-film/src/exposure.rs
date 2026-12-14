@@ -376,19 +376,45 @@ pub fn match_grey(
     path: Path,
     m: GreyMatch,
 ) -> Result<GreyFit, Error> {
+    check_match(m)?;
+    let model = Model::new(pack, film, print, &probe_params(params))?;
+    match_grey_on(&model, params.output, path, m)
+}
+
+/// The settings [`match_grey`] builds its model with from the caller's
+/// `params`: linear out, the user's exposure and print exposure held
+/// out. A caller with a [`crate::ModelCache`] builds the model from
+/// these there and searches it by [`match_grey_on`], so the match and
+/// the render share the parts they both read.
+pub fn probe_params(params: &Params) -> Params {
+    Params {
+        output_encode: false,
+        exposure_ev: 0.0,
+        print_exposure: 1.0,
+        ..params.clone()
+    }
+}
+
+fn check_match(m: GreyMatch) -> Result<(), Error> {
     if !(m.scene > 0.0 && m.scene.is_finite() && m.display > 0.0 && !m.display.is_nan()) {
         return Err(Error::Params(format!(
             "a grey match wants a positive scene grey and a positive display grey, not {m:?}"
         )));
     }
-    let probe = Params {
-        output_encode: false,
-        exposure_ev: 0.0,
-        print_exposure: 1.0,
-        ..params.clone()
-    };
-    let model = Model::new(pack, film, print, &probe)?;
-    let yrow = params.output.to_xyz()[1];
+    Ok(())
+}
+
+/// [`match_grey`] on a model built already from [`probe_params`] of the
+/// caller's settings, whose output space is `output`: the search alone,
+/// nothing built.
+pub fn match_grey_on(
+    model: &Model,
+    output: crate::color::RgbSpace,
+    path: Path,
+    m: GreyMatch,
+) -> Result<GreyFit, Error> {
+    check_match(m)?;
+    let yrow = output.to_xyz()[1];
     // A printed film's print darkens as its exposure rises; a film
     // scanned brightens. Searched in stops of the scale.
     let sign = if model.is_printed() { -1.0 } else { 1.0 };
@@ -397,7 +423,7 @@ pub fn match_grey(
         let y = yrow[0] * o[0] + yrow[1] * o[1] + yrow[2] * o[2];
         if y.is_nan() {
             return Err(Error::Params(format!(
-                "{film} renders a grey of {} as no number at {stops} stops",
+                "the film renders a grey of {} as no number at {stops} stops",
                 m.scene
             )));
         }
@@ -704,6 +730,28 @@ mod tests {
             let model = Model::new(&pack, "test_slide", "", &got).unwrap();
             close(y_of(&model, got.output, 0.18, path), GREY.display, 1e-6);
         }
+    }
+
+    /// The match on a model from a cache is the match that builds its
+    /// own, and the render's model after it builds nothing the match
+    /// had built already but the folded table its print exposure moves
+    /// nothing of.
+    #[test]
+    fn a_match_on_a_cached_model_is_the_match() {
+        let pack = std::sync::Arc::new(crate::pixel::tests::pack_with_slides());
+        let p = Params::new();
+        let direct = match_grey(&pack, "test_film", "test_paper", &p, Path::Folded, GREY).unwrap();
+        let mut cache = crate::ModelCache::new(pack.clone());
+        let probe = cache
+            .model("test_film", "test_paper", &probe_params(&p))
+            .unwrap();
+        let on = match_grey_on(&probe, p.output, Path::Folded, GREY).unwrap();
+        assert_eq!(on, direct);
+        let built = cache.builds();
+        cache
+            .model("test_film", "test_paper", &on.apply(&p))
+            .unwrap();
+        assert_eq!(cache.builds(), built, "the render's parts are the match's");
     }
 
     /// The user's own offsets are held out of the fit and act on top of

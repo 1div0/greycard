@@ -27,6 +27,8 @@ greycard-library = { path = "../greycard-library" }
 # The camera match's fit, which its runner drives over the export's
 # develop.
 greycard-match = { path = "../greycard-match" }
+# The film simulation's model, the develop's last stage.
+greycard-film = { path = "../greycard-film" }
 anyhow.workspace = true
 # The camera match's records, keyed by a hash of the path and the
 # build. The library already brings it.

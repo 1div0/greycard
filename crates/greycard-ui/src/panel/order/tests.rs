@@ -640,7 +640,7 @@ fn develop_and_masks_share_one_order_and_their_six_sections() {
     );
 
     // A move on one tab is the other's too.
-    app.invoke_section_moved("develop".into(), 10, 0, 11);
+    app.invoke_section_moved("develop".into(), 11, 0, 12);
     let order = order_of(&app, "develop");
     assert_eq!(order[0], "tint");
     let on_masks: Vec<String> = named(&app).into_iter().map(|(n, _)| n).collect();
@@ -668,6 +668,8 @@ fn develop_and_masks_share_one_order_and_their_six_sections() {
 fn every_name_in_every_order_is_a_section() {
     let app = develop(1400.0);
     let (_state, _worker) = crate::testing::state_for(&app, Vec::new());
+    // FILM shows only where its data is.
+    app.set_film_available(true);
     let check = |app: &App, id: &str, view: &str, want: &[&str]| {
         settle(app);
         let held: Vec<String> = slots(app, id)
@@ -788,11 +790,15 @@ fn a_saved_order_from_before_the_effects_tab_loses_and_doubles_nothing() {
     let develop = order_of(&app, "develop");
     let effects = order_of(&app, "effects");
     assert_eq!(effects, names_of(first_of("effects")));
-    // Develop's as it was dragged, less what moved.
+    // Develop's as it was dragged, less what moved, and FILM, new since,
+    // after its first neighbor.
     let kept: Vec<String> = before
         .iter()
         .filter(|n| !["effects", "vignette", "lens-blur"].contains(&n.as_str()))
-        .cloned()
+        .flat_map(|n| {
+            let film = (n == "light").then(|| "film".to_string());
+            std::iter::once(n.clone()).chain(film)
+        })
         .collect();
     assert_eq!(develop, kept);
     // Every section once on its tab, and nothing lost.

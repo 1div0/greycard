@@ -2108,6 +2108,7 @@ dependencies = [
  "greycard-core",
  "greycard-edit",
  "greycard-edit-io",
+ "greycard-film",
  "greycard-gpu",
  "greycard-lens",
  "greycard-library",
