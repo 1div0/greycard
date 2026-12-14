@@ -22,6 +22,12 @@ and Diffusion, and a Lens blur by the picture's depth.
       issues 343 and 472). Not reproduced here. The switch is in
       (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
       the frame): the tester's word on it, then the default
+- [ ] On an Apple M4 the viewport's shader variants drew far from
+      the full shader after §904's rewrite (issue 620; master only,
+      `GREYCARD_SHADER_VARIANTS=off` avoids it). The gamut walk now
+      holds no arrays, the likely cause; unproven until
+      `cargo test -p greycard-viewport` passes on a Mac. If it still
+      fails, the bands' arrays in `fs_main` are next
 - [ ] The Effects tab's name and key, and its sections' look and
       words, judged in the app and signed off (§874, §875, §894)
 - [ ] The Library filter's words signed off (§893): about 45 strings,

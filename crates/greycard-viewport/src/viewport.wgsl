@@ -3171,10 +3171,15 @@ fn ray_at(r: Ray, t: f32) -> vec3<f32> {
 fn cubic_at(h: vec4<f32>, u: f32) -> f32 {
     return ((h.w * u + h.z) * u + h.y) * u + h.x;
 }
-// 0, where a cubic turns in (0, len), and len, ascending, in the first
-// n of the four (`gamut::turns`).
+// Where a cubic turns in (0, len), ascending: `first`, then `second`,
+// the first `n` of them (`gamut::turns`, whose cuts are these between
+// 0 and len). Plain fields and no index: with the cuts an array in
+// this struct and the channels an array of these, read by index, an
+// Apple M4 drew a variant apart from the full shader (issue 620), and
+// these are what we suspect.
 struct Turns {
-    cuts: array<f32, 4>,
+    first: f32,
+    second: f32,
     n: i32,
 };
 fn gamut_turns(h: vec4<f32>, len: f32) -> Turns {
@@ -3195,45 +3200,55 @@ fn gamut_turns(h: vec4<f32>, len: f32) -> Turns {
     } else if (qb != 0.0) {
         r0 = -qc / qb;
     }
-    // The turns in (0, len) after the 0, then len; each written in its
-    // place rather than at `n`: FXC cannot index an array in a struct to
-    // write it (issue 600).
+    // Each written in its place rather than at an index: FXC cannot
+    // index an array in a struct to write it (issue 600).
     let in0 = r0 > 0.0 && r0 < len;
     let in1 = r1 > 0.0 && r1 < len;
     let first = select(select(len, r1, in1), r0, in0);
     let second = select(len, r1, in0 && in1);
-    return Turns(array<f32, 4>(0.0, first, second, len), 2 + i32(in0) + i32(in1));
+    return Turns(first, second, i32(in0) + i32(in1));
 }
 // The channels as cubics in the share of the way out, and where each
 // turns to the span (`gamut::depth`).
 struct Chans {
-    h: array<vec4<f32>, 3>,
-    t: array<Turns, 3>,
+    h0: vec4<f32>,
+    h1: vec4<f32>,
+    h2: vec4<f32>,
+    t0: Turns,
+    t1: Turns,
+    t2: Turns,
 };
+// One channel's least and most over [a, b], at its ends or where it
+// turns, as the depth below takes it: its least negated past t0, its
+// most short of it.
+fn gamut_channel_depth(h: vec4<f32>, t: Turns, a: f32, b: f32, past: bool) -> f32 {
+    let va = cubic_at(h, a);
+    let vb = cubic_at(h, b);
+    var low = min(va, vb);
+    var high = max(va, vb);
+    if (t.n > 0 && t.first > a && t.first < b) {
+        let v = cubic_at(h, t.first);
+        low = min(low, v);
+        high = max(high, v);
+    }
+    if (t.n > 1 && t.second > a && t.second < b) {
+        let v = cubic_at(h, t.second);
+        low = min(low, v);
+        high = max(high, v);
+    }
+    return select(-high, -low, past);
+}
 // How far the ray is out of the cube at e, counted from t0: past t0 the
 // deepest any channel has been under zero since, short of it the least
 // any one channel has been under zero all the way (`gamut::depth`).
 fn gamut_depth(c: Chans, t0: f32, e: f32) -> f32 {
     let a = min(t0, e);
     let b = max(t0, e);
+    let past = e >= t0;
     var d = -1e30;
-    for (var k = 0; k < 3; k++) {
-        let h = c.h[k];
-        let t = c.t[k];
-        let va = cubic_at(h, a);
-        let vb = cubic_at(h, b);
-        var low = min(va, vb);
-        var high = max(va, vb);
-        for (var i = 1; i < t.n - 1; i++) {
-            let u = t.cuts[i];
-            if (u > a && u < b) {
-                let v = cubic_at(h, u);
-                low = min(low, v);
-                high = max(high, v);
-            }
-        }
-        d = max(d, select(-high, -low, e >= t0));
-    }
+    d = max(d, gamut_channel_depth(c.h0, c.t0, a, b, past));
+    d = max(d, gamut_channel_depth(c.h1, c.t1, a, b, past));
+    d = max(d, gamut_channel_depth(c.h2, c.t2, a, b, past));
     return d;
 }
 // A color's chroma over the edge's along its ray, the lower faces
@@ -3265,10 +3280,7 @@ fn gamut_reach(g: Gamut, r: Ray, lab: vec3<f32>) -> f32 {
     let h0 = vec4<f32>(r.p0.x, r.p1.x, r.p2.x, r.p3.x);
     let h1 = vec4<f32>(r.p0.y, r.p1.y, r.p2.y, r.p3.y);
     let h2 = vec4<f32>(r.p0.z, r.p1.z, r.p2.z, r.p3.z);
-    let c = Chans(
-        array<vec4<f32>, 3>(h0, h1, h2),
-        array<Turns, 3>(gamut_turns(h0, span), gamut_turns(h1, span), gamut_turns(h2, span)),
-    );
+    let c = Chans(h0, h1, h2, gamut_turns(h0, span), gamut_turns(h1, span), gamut_turns(h2, span));
     if (gamut_depth(c, t0, span) / n + GAMUT_SPRING * (span - chord) <= 0.0) {
         return 0.0;
     }
