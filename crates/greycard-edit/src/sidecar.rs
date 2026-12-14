@@ -2724,7 +2724,7 @@ mod tests {
         first.save_unchecked(&a, Placement::Folder).unwrap();
         let folder = dir.join(SIDECAR_FOLDER);
         for raw in [&b, &a] {
-            std::fs::remove_dir_all(&folder).unwrap();
+            greycard_core::testing::remove_dir_retry(&folder);
             let mut next = first.clone();
             next.save_unchecked(raw, Placement::Folder).unwrap();
             assert!(Sidecar::path_in(raw, Placement::Folder).exists());
