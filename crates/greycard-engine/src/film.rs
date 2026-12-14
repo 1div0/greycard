@@ -14,11 +14,11 @@
 //! the stage's settings are all a device version needs.
 //!
 //! The pack is the user's cache's (`greycard_film::Store::user`),
-//! read once; without it, or for a stock it lacks, the develop leaves
+//! read once, and again after a download ([`reload`]); without it, or for a stock it lacks, the develop leaves
 //! the film out and says why in its skips, and the edit keeps the names.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use greycard_core::image::WorkingImage;
 use greycard_film::exposure::{self, GreyMatch};
@@ -53,38 +53,72 @@ pub struct Stock {
     pub name: String,
 }
 
-static PACK: OnceLock<Option<Arc<Pack>>> = OnceLock::new();
+/// The pack as last read: none before the first read, then what it
+/// found, until [`reload`] reads it again after a download.
+static PACK: std::sync::RwLock<Option<Option<Arc<Pack>>>> = std::sync::RwLock::new(None);
+/// Held by a read, so two never read at once.
+static READING: Mutex<()> = Mutex::new(());
 
-/// The pack in the user's cache, read and checked once; none when it
-/// is not there or does not check. The first call reads it, which
-/// takes a moment: the window asks [`pack_if_loaded`].
+/// The pack in the user's cache, read and checked at the first call;
+/// none when it is not there or does not check. Later calls answer
+/// what that read found, without a look at the disk, until [`reload`].
+/// The first takes a moment: the window asks [`pack_if_loaded`].
 pub fn pack() -> Option<Arc<Pack>> {
-    PACK.get_or_init(|| {
-        let store = match Store::user() {
-            Ok(s) => s,
-            Err(e) => {
-                log::info!("film: no store: {e}");
-                return None;
-            }
-        };
-        if !store.have(&SPEKTRAFILM) {
-            log::info!("film: no pack in {}", store.root().display());
+    if let Some(read) = PACK.read().unwrap_or_else(|e| e.into_inner()).clone() {
+        return read;
+    }
+    let _reading = READING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(read) = PACK.read().unwrap_or_else(|e| e.into_inner()).clone() {
+        return read;
+    }
+    let read = read_pack();
+    *PACK.write().unwrap_or_else(|e| e.into_inner()) = Some(read.clone());
+    read
+}
+
+/// Read the pack again, as a download that just landed calls it (off
+/// the window's thread), so [`pack`] and [`pack_if_loaded`] answer it
+/// from here on.
+pub fn reload() -> Option<Arc<Pack>> {
+    let _reading = READING.lock().unwrap_or_else(|e| e.into_inner());
+    let read = read_pack();
+    *PACK.write().unwrap_or_else(|e| e.into_inner()) = Some(read.clone());
+    read
+}
+
+fn read_pack() -> Option<Arc<Pack>> {
+    let store = match Store::user() {
+        Ok(s) => s,
+        Err(e) => {
+            log::info!("film: no store: {e}");
             return None;
         }
-        match store.load(&SPEKTRAFILM) {
-            Ok(p) => Some(Arc::new(p)),
-            Err(e) => {
-                log::warn!("film: the pack does not read: {e}");
-                None
-            }
+    };
+    if !store.have(&SPEKTRAFILM) {
+        log::info!("film: no pack in {}", store.root().display());
+        return None;
+    }
+    match store.load(&SPEKTRAFILM) {
+        Ok(p) => Some(Arc::new(p)),
+        Err(e) => {
+            log::warn!("film: the pack does not read: {e}");
+            None
         }
-    })
-    .clone()
+    }
 }
 
 /// The pack once [`pack`] has read it; none before, never waiting.
 pub fn pack_if_loaded() -> Option<Arc<Pack>> {
-    PACK.get().cloned().flatten()
+    PACK.read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .flatten()
+}
+
+/// Whether [`pack`] has read the store yet, there being a pack or not;
+/// never waiting.
+pub fn pack_read() -> bool {
+    PACK.read().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
 /// Whether `id` is a stock the pack offers in a menu.

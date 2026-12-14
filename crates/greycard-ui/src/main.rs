@@ -881,6 +881,7 @@ impl State {
                 lenses_wanted: false,
                 lenses_retry: slint::Timer::default(),
                 models: Default::default(),
+                film: Default::default(),
                 preset_checks: carry::Checks::new(Vec::new(), |_| false).for_presets(),
                 preset_rows: carry::Shown::default(),
                 sync_checks: carry::Checks::new(Vec::new(), |_| false),

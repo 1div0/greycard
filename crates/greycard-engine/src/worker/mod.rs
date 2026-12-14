@@ -274,6 +274,11 @@ pub enum Job {
     },
     /// Fetch the lens database into its store; on its own thread.
     FetchLenses,
+    /// Fetch the film data into its store and read it
+    /// (`film_fetch::fetch`); on its own thread, ended by `stop`.
+    FetchFilm {
+        stop: Arc<std::sync::atomic::AtomicBool>,
+    },
     /// The worker's own: a device arrived and nothing else is queued.
     Gpu,
 }
@@ -296,7 +301,10 @@ impl Job {
             Job::Keep { .. } => "a save",
             Job::MasksFor(_) => "another frame's masks",
             Job::PersonOn(_) => "a person on another frame",
-            Job::Fetch { .. } | Job::FetchRuntime { .. } | Job::FetchLenses => "a download",
+            Job::Fetch { .. }
+            | Job::FetchRuntime { .. }
+            | Job::FetchLenses
+            | Job::FetchFilm { .. } => "a download",
             Job::Gpu => "the GPU's context",
         }
     }
@@ -780,6 +788,19 @@ pub enum Outcome {
     LensesFetched,
     LensesFetchFailed {
         message: String,
+    },
+    /// The film data coming: its bytes so far and in all.
+    FilmFetching {
+        done: u64,
+        total: u64,
+    },
+    /// The film data arrived and reads: `film::pack` has it.
+    FilmFetched,
+    /// The film data did not come, or was stopped, and nothing of it
+    /// was kept as a pack.
+    FilmFetchFailed {
+        message: String,
+        stopped: bool,
     },
     /// The pictures `frame` shows in the strip, the grid and the loupe
     /// may have changed: its edit's were kept, or its edit was reset or
@@ -1399,6 +1420,7 @@ impl Blame {
             | Job::Fetch { .. }
             | Job::FetchRuntime { .. }
             | Job::FetchLenses
+            | Job::FetchFilm { .. }
             | Job::Gpu
             | Job::MasksFor(_)
             | Job::MaskPicture { .. }

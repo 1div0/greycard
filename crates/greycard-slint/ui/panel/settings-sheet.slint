@@ -283,6 +283,12 @@ export component SettingsSheet inherits Rectangle {
     in property <bool> models-fetch-enabled;
     in property <string> models-note;
     callback models-fetch-all();
+    /// The film data: its line as a model's (none with an empty name),
+    /// and its Download's words and whether it can be pressed.
+    in property <ModelLine> film-data-line;
+    in property <string> film-data-fetch-label;
+    in property <bool> film-data-fetch-enabled;
+    callback film-data-fetch();
     /// Where the models are kept: the folder's line (or that it cannot
     /// be found), whether it is one chosen, whether it can be changed
     /// now, and the offer to move the models to the one just picked,
@@ -1499,6 +1505,61 @@ export component SettingsSheet inherits Rectangle {
                                             horizontal-alignment: right;
                                             wrap: word-wrap;
                                         }
+                                    }
+                                }
+                            }
+                            // The film data, after the models, under a heading of
+                            // its own: a line as a model's, and its Download.
+                            if root.film-data-line.name != "": film-data := VerticalLayout {
+                                spacing: root.section-gap;
+                                padding-top: 0;
+                                Rule { }
+                                Heading { text: @tr("FILM"); }
+                                HorizontalLayout {
+                                    padding-left: root.indent;
+                                    spacing: Theme.space-2;
+                                    VerticalLayout {
+                                        Text {
+                                            text: root.film-data-line.name;
+                                            width: root.models-text-w;
+                                            font-size: Theme.font-sm;
+                                            color: Theme.text;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: root.film-data-line.purpose + " · " + root.film-data-line.license;
+                                            width: root.models-text-w;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-muted;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        Text {
+                                            text: root.film-data-line.size;
+                                            width: root.models-status-w;
+                                            font-size: Theme.font-sm;
+                                            color: Theme.text-secondary;
+                                            horizontal-alignment: right;
+                                        }
+                                        Text {
+                                            text: root.film-data-line.status;
+                                            width: root.models-status-w;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            horizontal-alignment: right;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: root.indent;
+                                    alignment: start;
+                                    film-data-button := PanelButton {
+                                        text: root.film-data-fetch-label;
+                                        icon: @image-url("../icons/image-down.svg");
+                                        enabled: root.film-data-fetch-enabled;
+                                        clicked => { root.film-data-fetch(); }
                                     }
                                 }
                             }

@@ -2546,6 +2546,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 fetch: _,
                 runtime_next: _,
                 models: _,
+                film: _,
                 preset_checks: _,
                 preset_rows: _,
                 sync_checks: _,

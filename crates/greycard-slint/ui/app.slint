@@ -3095,6 +3095,13 @@ export component App inherits Window {
     in property <bool> models-fetch-enabled: false;
     in property <string> models-note: "";
     callback models-fetch-all();
+    // The film data, in the same category: its line as a model's, and
+    // its Download's words and whether it can be pressed. No line (an
+    // empty name) for data that is not offered.
+    in property <ModelLine> film-data-line;
+    in property <string> film-data-fetch-label: "";
+    in property <bool> film-data-fetch-enabled: false;
+    callback film-data-fetch();
     // Where the models are kept: the folder's line, whether it is one
     // chosen (Use default shows), whether it can be changed now (no
     // download or move under way), and the offer to move the models
@@ -7985,6 +7992,10 @@ export component App inherits Window {
         models-fetch-enabled: root.models-fetch-enabled;
         models-note: root.models-note;
         models-fetch-all => { root.models-fetch-all(); }
+        film-data-line: root.film-data-line;
+        film-data-fetch-label: root.film-data-fetch-label;
+        film-data-fetch-enabled: root.film-data-fetch-enabled;
+        film-data-fetch => { root.film-data-fetch(); }
         models-folder: root.models-folder;
         models-folder-chosen: root.models-folder-chosen;
         models-folder-free: root.models-folder-free;

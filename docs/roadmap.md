@@ -33,6 +33,10 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] The Film section's words signed off (§911): "FILM",
       "Negative", "Paper", and "Film" in a preset's and the
       history's lines
+- [ ] The film data's words in Settings signed off (§915): "Film and
+      paper stocks for the Film section, from {host}", "Profiles
+      {profiles}; the rest under the repository's {rest}", and the
+      Jobs row's "Downloading film data"
 - [ ] The Navigator's zoom words signed off (§913): "FIT", "FILL",
       and "Fill" in the level's menu
 - [ ] The `{total}` token's words signed off (§914): "checking the
@@ -401,8 +405,9 @@ What we mean to build, in no order within a theme.
       paper and exposure base from the first change. Our wide blurs leave
       upstream's at 24 pixels, decided 2026-12-13: the same look
       at every size over the last percent toward upstream. The
-      download waits
-      on the author's word on three files' licenses
+      data downloads on request from Settings (§915); the author
+      was asked on 2026-12-13 to confirm the three unlabelled
+      files' license
 - [ ] Grain rebuilt to be the best there is (the owner, 2026-11-29,
       who saw light and dark dots, not crystals, at a high Amount and
       Size). Measured against flat-field scans of four stocks: ours

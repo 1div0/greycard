@@ -1965,6 +1965,20 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             );
             crate::panel::models::pump(&mut st, app);
         }
+        Outcome::FilmFetching { done, total } => {
+            crate::panel::film_data::progress(&mut state.borrow_mut(), app, done, total);
+        }
+        Outcome::FilmFetched => {
+            let mut st = state.borrow_mut();
+            crate::panel::film_data::landed(&mut st, app, None, false);
+            // An edit with a film on, developed without it, has it now.
+            if st.develop.edit.film.enabled && st.culling.cull.is_none() {
+                develop_again(&mut st, app);
+            }
+        }
+        Outcome::FilmFetchFailed { message, stopped } => {
+            crate::panel::film_data::landed(&mut state.borrow_mut(), app, Some(&message), stopped);
+        }
         Outcome::SetFrameStarted { set, index, name } => {
             let mut st = state.borrow_mut();
             if exporting(&st, &set) {
@@ -3215,6 +3229,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 Some(crate::jobs::Kind::Import) => app.invoke_import_stop(),
                 Some(crate::jobs::Kind::Match) => app.invoke_match_cancel(),
                 Some(crate::jobs::Kind::Archive) => app.invoke_archive_cancel(),
+                Some(crate::jobs::Kind::Film) => {
+                    crate::panel::film_data::stop(&mut state.borrow_mut(), &app);
+                }
                 _ => {}
             }
         });

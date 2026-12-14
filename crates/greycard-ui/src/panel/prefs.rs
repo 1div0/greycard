@@ -1029,6 +1029,15 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             crate::panel::models::fetch_all(&mut state.borrow_mut(), &app);
         });
     }
+    // The film data's Download, in the Models category.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_film_data_fetch(move || {
+            if let Some(app) = app_weak.upgrade() {
+                crate::panel::film_data::fetch(&mut state.borrow_mut(), &app);
+            }
+        });
+    }
     // The models' folder, in the Models category: Choose..., Use
     // default, and the move's offer answered.
     {
