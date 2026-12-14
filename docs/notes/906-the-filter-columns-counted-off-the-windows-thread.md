@@ -1,4 +1,4 @@
-# The filter's columns counted off the window's thread
+# §906. The filter's columns counted off the window's thread
 
 A change of the Library filter with the Metadata section open (§893)
 held the window for 300 to 460 ms over a folder of 100,000 frames, in

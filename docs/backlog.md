@@ -378,10 +378,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A reset of everything on a frame, its history, snapshots,
       versions, export records, and rating, behind a confirmation;
       today that takes deleting the sidecar (issue 603)
-- [ ] The filter columns' other counts off the window's thread: the
-      Camera, Lens, Keyword, File type, and Style columns' count takes
-      about 230 ms at 100,000 frames in a debug build, on the window's
-      thread at each refresh, as Date, ISO, and Focal length did (§893)
+- [ ] The filter's Keyword and File type columns are still counted
+      on the window's thread, 13 to 43 ms at 100,000 frames (§906)
 - [ ] An `Indexer` dropped without `stop()` leaves its two threads
       waiting on each other with the library open. No product path
       does it; a `Drop` that stops would make it impossible

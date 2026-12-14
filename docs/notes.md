@@ -917,3 +917,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§903. The next frame of a walk begun sooner](notes/903-the-next-frame-of-a-walk-begun-sooner.md) (2026-12-13)
 - [§904. Shaders kept to what FXC compiles](notes/904-shaders-kept-to-what-fxc-compiles.md) (2026-12-13)
 - [§905. The film's print matched at mid grey](notes/905-the-films-print-matched-at-mid-grey.md) (2026-12-13)
+- [§906. The filter's columns counted off the window's thread](notes/906-the-filter-columns-counted-off-the-windows-thread.md) (2026-12-14)

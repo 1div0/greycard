@@ -65,6 +65,9 @@ design note behind it.
 
 ### Library
 
+- A change of the Library filter with Metadata open no longer waits on the Camera, Lens, and Style counts, about a quarter second at 100,000 frames
+  ([§906](https://github.com/jessolmstead/greycard/blob/master/docs/notes/906-the-filter-columns-counted-off-the-windows-thread.md)).
+- A Lightroom catalog import over a network share is quicker: each photo is looked at once, where it was read several times.
 - A save, import, or backup no longer makes a temporary file named like an AppleDouble file (`._…`), which a Samba share can refuse (issue 605).
 - A photo whose sidecar was deleted from a local disk opens as a new frame, where it was refused until a restart (issue 603).
 - **Cull** shows the histogram and the other scopes of the camera's JPEG too, so the panel no longer jumps between **Camera JPEG** and **Developed** (issue 595)
