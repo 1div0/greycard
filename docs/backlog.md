@@ -357,6 +357,15 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] digiKam's pick labels (accepted, pending, rejected) read as
+      flags, and its color labels and keyword tree
+      (`digiKam:TagsList`, `lr:hierarchicalSubject`) read and
+      written back, exports included (issue 610)
+- [ ] A version's tile captioned with the photo's name beside the
+      version's own, so it can be told apart in a collection
+      (discussion 599)
+- [ ] The camera's style on the Info card, a line under camera and
+      lens (issue 616)
 - [ ] A catalog import's Write, and the index pass after it, stopped
       from the window; a word before a root far larger than the
       catalog is added, since the library lists every picture under
@@ -535,6 +544,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Export and interop with other apps
 
+- [ ] Lightroom catalogs older than Classic 15.2 imported, Lightroom
+      6's first; today any schema but the two tested is refused,
+      and it waits on a catalog to read (issue 613)
+- [ ] A preview of the border and the watermark before the export,
+      in the Export menu or over the picture (discussion 606)
 - [ ] A resolution field in the export menu, for those who want
       another figure than the 300 every export says (issue 555)
 - [ ] An export into the frame's own folder named without
@@ -1131,6 +1145,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] On a share that answers slowly the list's read never lands
+      and the grid stays empty: `Look::run` lists every folder of
+      a root that answered its look, reads sidecars for files with
+      no row, and stats the open frame, none with a time limit;
+      index rows should land first and the disk after (issue 615)
+- [ ] A pass set aside for saying nothing keeps reading while new
+      passes start on the same mount, several walks on one slow
+      share at once (issue 615)
+- [ ] "isn't reachable" is said of a root whose pass was only set
+      aside as slow; it wants words of its own (issue 615)
 - [ ] A row holding only marks (rating, flag, label, keywords) is
       not "on record" (`rows::on_record`), so with its sidecar out
       of reach on a share a preset, paste, or rating key writes a

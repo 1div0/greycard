@@ -218,7 +218,9 @@ Off by default. Turn it on to share ratings, labels and keywords with
 Lightroom or darktable: greycard then also writes a standard `.xmp`
 beside each raw. An `.xmp` that is already there is read either way.
 
-Picks and rejects have no XMP field, so they stay in the `.gcd`.
+Picks and rejects have no standard XMP field. greycard writes them
+in a field of its own, which other programs do not read, and a reject
+with no stars also as a rating of -1.
 
 ### RAW+JPEG
 
