@@ -5224,6 +5224,23 @@ fn the_camera_column_is_counted_off_the_windows_thread() {
     end_threaded(state, &dir);
 }
 
+/// With only the keyword's and the kind's columns shown the EXIF's
+/// counts are not asked for, so nothing is known of the EXIF: a folder
+/// of raws that have it, and no keywords, gets no word of missing EXIF.
+#[test]
+fn no_exif_column_shown_says_nothing_of_missing_exif() {
+    let dir = scratch("narrowed-none-shown");
+    let app = crate::testing::window(0);
+    let (state, _worker) = threaded_state(&app, &dir, &[Facet::Keyword, Facet::Kind]);
+    for s in &mut state.borrow_mut().sidecars {
+        s.meta.set_keywords(Vec::new());
+    }
+    show_filter_now(&state, &app);
+    assert_eq!(narrowed_sent(), 0, "no EXIF column: nothing asked");
+    assert_eq!(app.global::<FilterState>().get_facet_note(), "");
+    end_threaded(state, &dir);
+}
+
 /// A filter changed while a read is out sends nothing more then, and
 /// exactly one read when the first lands.
 #[test]

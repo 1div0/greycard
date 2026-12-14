@@ -348,9 +348,13 @@ pub(crate) fn show_narrowed(st: &State, app: &App) {
     keep_columns_in_place(now, |m| store.set_columns(m), columns);
     // With no EXIF rows, whether the keyword or the kind has one says
     // whether the folder has nothing to count.
-    let any = !rows.is_empty()
-        || crate::library::narrowed_waiting(st)
-        || crate::library::facet_rows(st).iter().any(|r| !r.inert);
+    // Theirs as last shown, where that still stands: counted again only
+    // where it does not.
+    let in_hand = || match st.views.narrowed.borrow().in_hand_rows() {
+        Some(any) => any,
+        None => crate::library::facet_rows(st).iter().any(|r| !r.inert),
+    };
+    let any = !rows.is_empty() || crate::library::narrowed_waiting(st) || in_hand();
     let note = crate::library::facet_note(st, any);
     store.set_facet_note(note.into());
 }

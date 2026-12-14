@@ -1467,21 +1467,34 @@ struct FrameRead {
 
 impl FrameRead {
     fn of(raw: &Path) -> FrameRead {
+        Self::read(raw).0
+    }
+
+    /// [`FrameRead::of`], and the error that reaching the file gave when
+    /// it is not there to read: gone since the look, say, which a write
+    /// fails by name rather than lay a sidecar beside nothing. A file
+    /// that is there and does not read is read as nothing, as before.
+    fn read(raw: &Path) -> (FrameRead, Option<std::io::Error>) {
+        let gone = || std::fs::metadata(raw).err();
         if greycard_core::picture::is_picture_path(raw) {
             // A picture's probe is its head; its stance, the whole of it.
-            return FrameRead {
+            let probe = greycard_core::picture::probe_path(raw).ok();
+            let stance = greycard_core::decode::stance_path(raw).ok();
+            let missing = (probe.is_none() || stance.is_none()).then(gone).flatten();
+            let read = FrameRead {
                 starting: Edit::for_picture(),
                 camera: None,
-                taken: greycard_core::picture::probe_path(raw)
-                    .ok()
-                    .and_then(|p| p.taken),
-                stance: greycard_core::decode::stance_path(raw).ok(),
+                taken: probe.and_then(|p| p.taken),
+                stance,
                 bytes: 0,
                 hash: None,
             };
+            return (read, missing);
         }
         // A clip or a layered file in the catalog is no raw: nothing of
-        // it read, as the probes' errors left it before.
+        // it read, as the probes' errors left it before; only whether it
+        // is there asked.
+        let mut missing = None;
         let read = greycard_core::decode::is_raw_path(raw).then(|| {
             #[cfg(test)]
             if bench::the_old_way(raw) {
@@ -1499,19 +1512,24 @@ impl FrameRead {
             ),
             Some(Err(e)) => {
                 log::debug!("{}: {e}", raw.display());
+                missing = gone();
                 (None, None, 0, None)
             }
-            None => (None, None, 0, None),
+            None => {
+                missing = gone();
+                (None, None, 0, None)
+            }
         };
         let (starting, camera) = starting_of(probe.as_ref());
-        FrameRead {
+        let read = FrameRead {
             starting,
             camera,
             taken: probe.and_then(|p| p.taken),
             stance,
             bytes,
             hash,
-        }
+        };
+        (read, missing)
     }
 }
 
@@ -2001,24 +2019,31 @@ fn write_frame(
     // but for a sidecar gone since.
     let may_want_stars = !image.rated && looked.unseen;
     let mut kept = greycard_core::kept::Kept::for_rating();
-    let FrameRead {
-        starting,
-        camera,
-        taken,
-        stance,
-        bytes,
-        hash,
-    } = {
+    let (
+        FrameRead {
+            starting,
+            camera,
+            taken,
+            stance,
+            bytes,
+            hash,
+        },
+        missing,
+    ) = {
         // One frame's raw read at a time: on a share that waits on its
         // disk's seeks, readers side by side are slower than one; the
         // threads win on the sidecars' writes, a run of round trips.
         let _one = READING.lock().unwrap_or_else(|e| e.into_inner());
         if may_want_stars {
-            kept.keep(|| FrameRead::of(raw))
+            kept.keep(|| FrameRead::read(raw))
         } else {
-            FrameRead::of(raw)
+            FrameRead::read(raw)
         }
     };
+    // Gone since the look: failed by name, no sidecar laid beside it.
+    if let Some(e) = missing {
+        return Err(e.to_string());
+    }
     // Held for the stars, not counted against a reader waiting on the
     // buffers a file's length.
     kept.set_aside();
@@ -6952,6 +6977,102 @@ pub(crate) mod tests {
         let read = import_until(&s.catalog, &s.options, &mut |_| heard += 1, &stop);
         assert!(matches!(read, Err(ImportError::Stopped)), "{read:?}");
         assert_eq!(heard, 0);
+        greycard_core::testing::remove_dir_retry(&s.dir);
+    }
+
+    /// Files under `dir` named as a save's temporary is (`.~NAME.*`, or
+    /// `.NAME.*` as an older save named it): none once a write is done.
+    fn temporaries(dir: &Path) -> Vec<PathBuf> {
+        tree(dir)
+            .into_keys()
+            .filter(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    }
+
+    /// A stop set once the write has begun is not heeded: the write goes
+    /// to its end, every frame's sidecar whole and as a write never told
+    /// to stop leaves it, no temporary left, and a write again over it
+    /// changes no sidecar and fails none.
+    #[test]
+    fn a_stop_during_the_write_leaves_every_frame_whole() {
+        let s = many_shoot("stop-writing", 12);
+        let before = tree(&s.dir);
+        let never = AtomicBool::new(false);
+        import_until(&s.catalog, &writing(&s), &mut |_| {}, &never).unwrap();
+        let unstopped = sidecars_under(&s);
+        assert!(!unstopped.is_empty());
+        put_back(&s.dir, &before);
+        let stop = AtomicBool::new(false);
+        let mut told = false;
+        let report = import_until(
+            &s.catalog,
+            &writing(&s),
+            &mut |p| {
+                if matches!(p, Progress::Writing { done: 1, .. }) {
+                    stop.store(true, Ordering::Relaxed);
+                    told = true;
+                }
+            },
+            &stop,
+        )
+        .unwrap();
+        assert!(told, "stopped partway through the write");
+        let w = report.written.as_ref().unwrap();
+        assert!(w.failed.is_empty(), "{report}");
+        assert_eq!(sidecars_under(&s), unstopped, "{report}");
+        assert_eq!(temporaries(&s.dir), Vec::<PathBuf>::new());
+        let written: BTreeMap<_, _> = tree(&s.here)
+            .into_iter()
+            .filter(|(p, _)| p.extension().is_some_and(|x| x == "gcd"))
+            .collect();
+        assert!(!written.is_empty());
+        let again = import_until(&s.catalog, &writing(&s), &mut |_| {}, &never).unwrap();
+        assert!(again.written.as_ref().unwrap().failed.is_empty(), "{again}");
+        let rewritten: BTreeMap<_, _> = tree(&s.here)
+            .into_iter()
+            .filter(|(p, _)| p.extension().is_some_and(|x| x == "gcd"))
+            .collect();
+        assert_eq!(rewritten, written, "no sidecar changed by the write again");
+        assert_eq!(temporaries(&s.dir), Vec::<PathBuf>::new());
+        greycard_core::testing::remove_dir_retry(&s.dir);
+    }
+
+    /// A raw there when the look was made and gone by its write fails by
+    /// name: no sidecar laid beside where it was, and the frames around
+    /// it written.
+    #[test]
+    fn a_raw_gone_between_the_look_and_the_write_fails_by_name() {
+        let s = many_shoot("gone-since", 6);
+        let never = AtomicBool::new(false);
+        let (dry, look) = import_from(&s.catalog, &s.options, None, &mut |_| {}, &never).unwrap();
+        assert!(look.whole(), "{dry}");
+        let raw = s.here.join("f0002.dng");
+        std::fs::remove_file(&raw).unwrap();
+        let (report, _) =
+            import_from(&s.catalog, &writing(&s), Some(look), &mut |_| {}, &never).unwrap();
+        let w = report.written.as_ref().unwrap();
+        assert_eq!(
+            w.failed.iter().map(|(p, _)| p).collect::<Vec<_>>(),
+            [&raw],
+            "{report}"
+        );
+        assert!(
+            report.to_string().contains(&format!("{}:", raw.display())),
+            "{report}"
+        );
+        assert_eq!(Sidecar::find(&raw), None);
+        let stray: Vec<PathBuf> = tree(&s.dir)
+            .into_keys()
+            .filter(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().contains("f0002"))
+            })
+            .collect();
+        assert_eq!(stray, Vec::<PathBuf>::new(), "{report}");
+        assert!(w.sidecars > 0, "{report}");
         greycard_core::testing::remove_dir_retry(&s.dir);
     }
 

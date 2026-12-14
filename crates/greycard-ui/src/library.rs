@@ -3721,6 +3721,11 @@ pub(crate) struct Narrowed {
     /// Moved at every list the browser opens: counts of another list
     /// are never shown over this one.
     scope: u64,
+    /// Whether the keyword's or the kind's column has a row to offer,
+    /// as the columns were last shown for this list and filter: the
+    /// note a landing shows again weighs it rather than count the two
+    /// again on the window's thread. None once either may have moved.
+    in_hand_rows: Option<bool>,
 }
 
 impl Narrowed {
@@ -3733,6 +3738,25 @@ impl Narrowed {
     /// rows moving afterwards, as a pass indexes it, is not this.
     pub(crate) fn opened(&mut self) {
         self.scope += 1;
+        self.in_hand_rows = None;
+    }
+
+    /// The keyword's and the kind's rows as just shown (`rows`), or
+    /// none when they were not counted.
+    pub(crate) fn in_hand_shown(&mut self, rows: Option<&[FacetRow]>) {
+        self.in_hand_rows = rows.map(|rows| {
+            rows.iter().any(|r| {
+                !r.inert
+                    && Facet::ALL
+                        .iter()
+                        .any(|f| filter::in_hand(*f) && filter::facet_slot(*f) as i32 == r.code)
+            })
+        });
+    }
+
+    /// [`Narrowed::in_hand_shown`]'s answer, if it still stands.
+    pub(crate) fn in_hand_rows(&self) -> Option<bool> {
+        self.in_hand_rows
     }
 }
 
@@ -4188,6 +4212,14 @@ pub(crate) fn narrowed_waiting(st: &State) -> bool {
     held.asked.is_some() && held.held.as_ref().is_none_or(|k| k.scope != held.scope)
 }
 
+/// Whether the narrowed counts held were read for the list open: until
+/// they are, nothing is known of its EXIF, and the note does not say
+/// there is none. With no column of theirs shown they are not asked for.
+pub(crate) fn narrowed_known(st: &State) -> bool {
+    let held = st.views.narrowed.borrow();
+    held.held.as_ref().is_some_and(|k| k.scope == held.scope)
+}
+
 /// [`facet_rows`] from the counts in hand.
 fn chip_rows(st: &State, counts: Vec<(Facet, Vec<FacetCount>)>) -> Vec<FacetRow> {
     // A keyword on that no frame the others leave holds is named as
@@ -4225,7 +4257,8 @@ fn chip_rows(st: &State, counts: Vec<(Facet, Vec<FacetCount>)>) -> Vec<FacetRow>
 /// What the facets' row says before its chips: the index's error, its
 /// progress or its opening, whatever rows there are — a mixed folder
 /// has its kind's row before the index has a row of its own — and,
-/// with no rows at all, that the files have no EXIF to count.
+/// with no rows at all and the EXIF's counts read ([`narrowed_known`]),
+/// that the files have no EXIF to count.
 pub(crate) fn facet_note(st: &State, rows: bool) -> String {
     if let Some(e) = st
         .views
@@ -4249,7 +4282,7 @@ pub(crate) fn facet_note(st: &State, rows: bool) -> String {
                 total = total
             )
         }
-        (Some(_), None) if rows => String::new(),
+        (Some(_), None) if rows || !narrowed_known(st) => String::new(),
         (Some(_), None) => tr!("No camera, lens or date in these files' EXIF"),
         (None, None) if st.views.index.is_some() => tr!("Opening the library index"),
         (None, None) => String::new(),

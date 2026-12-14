@@ -3799,8 +3799,12 @@ pub(crate) fn show_filter(st: &State, app: &App) {
     let rows = crate::panel::filter_columns::shown(app).then(|| {
         let rows = crate::library::facet_rows(st);
         crate::panel::filter_columns::show(st, app, &rows, counts.total);
+        st.views.narrowed.borrow_mut().in_hand_shown(Some(&rows));
         rows.iter().any(|r| !r.inert) || crate::library::narrowed_waiting(st)
     });
+    if rows.is_none() {
+        st.views.narrowed.borrow_mut().in_hand_shown(None);
+    }
     crate::panel::filter_columns::show_in_force(st, app);
     let note = crate::library::facet_note(st, rows.unwrap_or(true));
     store.set_facet_note(note.into());

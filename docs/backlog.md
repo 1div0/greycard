@@ -1304,6 +1304,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Export and interop with other apps
 
+- [ ] A Lightroom import cannot be stopped once it writes: the stop
+      is read during the look and once before the write, and Cancel
+      does nothing after (PR 578's review)
 - [ ] An export's encode and write timed in the log beside the
       develop's stages: about a second a frame at 45 MP is unsaid
       (issue 425)
