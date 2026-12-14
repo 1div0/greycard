@@ -564,7 +564,6 @@ fn take_current_settled_with(st: &mut State, app: &App, worker: &Worker, save: b
         st.develop.target = None;
     }
     show_edit(st, &edit, app, st.develop.target);
-    show_history(st, app);
     // The panel's edit is the state's whether or not the engine has
     // to develop again: `read_edit` takes from it all the panel does
     // not show (the masks, the global look while a mask is chosen),
@@ -577,6 +576,10 @@ fn take_current_settled_with(st: &mut State, app: &App, worker: &Worker, save: b
     let develop = !same_develop(&edit, &st.develop.edit)
         || crate::panel::crop::fills_see_otherwise(st, &edit.geometry);
     st.develop.edit = edit;
+    // The history's read of the panel after the state is its edit,
+    // so the strip's dots and the headers' resets are the step's,
+    // not the masks and patches of the one moved from.
+    show_history(st, app);
     crate::panel::original::off(st, app, develop);
     if !develop || !crate::panel::edit::develops_here(st) {
         app.window().request_redraw();

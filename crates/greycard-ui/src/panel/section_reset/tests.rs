@@ -1299,3 +1299,76 @@ fn the_tool_strips_dots_follow_the_panel() {
     app.invoke_select(1);
     assert_eq!(dots(&app), [false; 5]);
 }
+
+/// An edit with a mask and a retouch patch, and nothing else.
+fn masked_and_retouched() -> Edit {
+    let mut edit = Edit::default();
+    edit.adjustments.push(Adjustment {
+        id: 1,
+        name: "Sky".into(),
+        ..Adjustment::default()
+    });
+    edit.retouch.patches.push(greycard_edit::retouch::Patch {
+        id: 1,
+        points: vec![[0.5, 0.5]],
+        radius: 0.05,
+        ..Default::default()
+    });
+    edit
+}
+
+/// A click on the Library grid's cell for `row`, the sheet laid out.
+fn click_cell(app: &App, row: usize) {
+    app.invoke_grid_range(0.0, 773.0, 8, 0.0);
+    crate::testing::settle(app);
+    slint::platform::update_timers_and_animations();
+    let cell = crate::testing::keyed(app, "GridSheet::cell", row)
+        .and_then(|c| c.query_descendants().match_id("GridSheet::ct").find_first())
+        .expect("the cell on the sheet");
+    let (at, size) = (cell.absolute_position(), cell.size());
+    click(app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+}
+
+/// Develop on a frame with masks and patches, to the grid, another
+/// frame opened in Cull, to the grid, back to the first and D: the
+/// strip's dots are the first frame's, not the one culled's.
+#[test]
+fn the_tool_strips_dots_are_the_frames_after_a_visit_to_cull() {
+    use crate::testing::press;
+    use slint::Model;
+    let dots = |app: &App| app.get_develop_tool_dots().iter().collect::<Vec<_>>();
+    let (app, state) = open_with(masked_and_retouched());
+    let lit = [false, false, true, true, false];
+    assert_eq!(dots(&app), lit);
+    press(&app, "g");
+    assert!(app.get_grid_open());
+    click_cell(&app, 1);
+    assert_eq!(state.borrow().current, Some(1));
+    // The Library's Loupe on it: Cull.
+    press(&app, "e");
+    assert!(state.borrow().culling.cull.is_some(), "opened in Cull");
+    press(&app, "g");
+    click_cell(&app, 0);
+    assert_eq!(state.borrow().current, Some(0));
+    press(&app, "d");
+    assert!(state.borrow().culling.cull.is_none(), "in Develop");
+    assert_eq!(dots(&app), lit);
+}
+
+/// An undo across a mask's and a patch's adding puts their dots out,
+/// and a redo lights them again.
+#[test]
+fn the_tool_strips_dots_follow_an_undo_and_a_redo() {
+    use slint::Model;
+    let dots = |app: &App| app.get_develop_tool_dots().iter().collect::<Vec<_>>();
+    let app = window(2);
+    let (state, _worker) = state_for(&app, folder(2));
+    state.borrow_mut().sidecars[0].record(masked_and_retouched());
+    app.invoke_select(0);
+    let lit = [false, false, true, true, false];
+    assert_eq!(dots(&app), lit);
+    app.invoke_undo();
+    assert_eq!(dots(&app), [false; 5]);
+    app.invoke_redo();
+    assert_eq!(dots(&app), lit);
+}

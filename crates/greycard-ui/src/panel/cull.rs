@@ -461,8 +461,11 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     if st.line(c).is_some_and(|l| edit != l.current().clone()) {
         schedule_save(st, app.as_weak());
     }
-    show_history(st, app);
+    // The state's edit before the history's read of the panel, which
+    // takes from it what the panel does not show (the masks, the
+    // patches): the frame's culled before were read in their place.
     st.develop.edit = edit.clone();
+    show_history(st, app);
     // The develop on the GPU is drawn under the edit it is a develop
     // of until this frame's lands: this frame's own, under the panel,
     // or the frame's open before the mode, under that frame's edit as
