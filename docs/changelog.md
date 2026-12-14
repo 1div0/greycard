@@ -69,6 +69,8 @@ design note behind it.
 
 ### Library
 
+- Stack bursts groups an Olympus or OM System focus bracket by the camera's shot number, whatever the time between its frames (issue 585)
+  ([§910](https://github.com/jessolmstead/greycard/blob/master/docs/notes/910-focus-brackets-in-stack-bursts.md)).
 - A photo whose sidecar holds only a rating, flag, label, or keywords is left alone while that sidecar is out of reach, and the status line says so in a few words.
 - An index pass that cannot look at a sidecar keeps the photo's edits, exports, versions, and marks on record, where it cleared them.
 - On a network share that answers very slowly, the grid shows the indexed photos, where it stayed empty and said the folder was not reachable (issue 615).

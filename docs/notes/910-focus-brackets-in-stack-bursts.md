@@ -1,4 +1,4 @@
-# Focus brackets in Stack bursts (2026-12-13)
+# §910. Focus brackets in Stack bursts
 
 Stack bursts (§473) groups frames that were taken within two seconds of
 each other and whose previews look alike. A handheld focus bracket
@@ -194,7 +194,7 @@ I/O waits and `style_failed`. "Read, and found nothing" is
 again and again, because a completed read sets `style_read`, as it
 already does.
 
-**Schema 32.** The schema adds two columns and nothing else, so the
+**Schema 34.** The schema adds two columns and nothing else, so the
 step goes in `MIGRATIONS` and the library is brought up to date in
 place:
 
@@ -527,7 +527,7 @@ DriveMode's value).
   raws make one stack, no look is made, and `beat` is called five
   times: the JPEGs' heads are not read for a sequence.
 
-- `a_schema_31_library_reads_the_sequence_of_its_olympus_rows`. The
+- `a_schema_33_library_reads_the_sequence_of_its_olympus_rows`. The
   setup indexes two bracket heads, a head with no DriveMode, and a TIFF
   of another make. It drops the two columns and sets `user_version` to
   31. Then:

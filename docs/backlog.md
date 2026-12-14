@@ -1146,6 +1146,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] A focus bracket's run (§910) is still split by a picture of
+      another name beside a shot, and by a camera HEIF or TIFF of
+      the same name: only the same-name JPEG is passed over
 - [ ] On a slow share the list's read still reads sidecars for
       files with no row, with no time limit, and waits on the disk
       before the index's rows show: rows first, the disk after
