@@ -5933,7 +5933,15 @@ fn the_grids_rejects_menu_grays_and_hides_as_the_section_does() {
     // A name with no frame to move back: the count alone decides.
     app.set_back_to("shoot".into());
     app.set_grid_open(true);
-    rejects_menu_pick(&app, &crate::tr!("No rejects to move"), 1);
+    // Keyboard navigation skips disabled items, so click the greyed item directly.
+    crate::testing::click_id(&app, "GridSheet::rejects-button");
+    let grayed = crate::tr!("No rejects to move");
+    crate::testing::menu_entries(&app)
+        .into_iter()
+        .find(|e| e.accessible_label().as_deref() == Some(grayed.as_str()))
+        .expect("the grayed item")
+        .mock_single_click(slint::platform::PointerEventButton::Left);
+    slint::platform::update_timers_and_animations();
     assert!(got.borrow().is_empty(), "a grayed item asks nothing");
     // Still open, a grayed pick closing nothing: what it holds.
     assert_eq!(crate::testing::count_id(&app, MOVE_BACK), 0);
@@ -5943,8 +5951,7 @@ fn the_grids_rejects_menu_grays_and_hides_as_the_section_does() {
     );
     press(&app, Key::Escape);
     slint::platform::update_timers_and_animations();
-    // Down past Move rejects and its separator: Delete is next,
-    // with nothing between them.
+    // Down skips the greyed Move rejects item, landing on Delete.
     rejects_menu_pick(&app, &crate::tr!("Delete rejects folder..."), 2);
     assert_eq!(
         got.borrow_mut().drain(..).collect::<Vec<_>>(),

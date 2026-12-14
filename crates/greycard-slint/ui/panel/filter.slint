@@ -1,6 +1,7 @@
 // The browser's filter bar and its chips: the grid's header holds one
 // and the CULLING section another.
 
+import { PopMenu, PopItem, PopLine } from "../kit/menu.slint";
 import { Theme } from "../theme.slint";
 import { FilterChip, FacetChip, FacetRow, SortMenu } from "../structs.slint";
 import { PanelButton, TipArea, Typing, TextField } from "../controls.slint";
@@ -25,7 +26,7 @@ export component SortButton inherits PanelButton {
     changed want => {
         if (self.want) {
             root.sort-shown = false;
-            sort-menu.show({ x: 0, y: self.height });
+            sort-menu.open(0, self.height);
         }
     }
     // A picture and no words, so the header's row keeps its chips at
@@ -40,26 +41,21 @@ export component SortButton inherits PanelButton {
     accessible-label: root.sort.tip;
     clicked => {
         root.released();
-        sort-menu.show({ x: 0, y: self.height });
+        sort-menu.open(0, self.height);
     }
-    sort-menu := ContextMenuArea {
-        width: 0px;
-        height: 0px;
-        enabled: false;
-        Menu {
-            for name[i] in root.sort.entries: MenuItem {
-                title: name;
-                checkable: true;
-                checked: i == root.sort.checked;
-                activated => { root.picked(i); }
-            }
-            if root.sort.ways.length > 0: MenuSeparator { }
-            for way[i] in root.sort.ways: MenuItem {
-                title: way;
-                checkable: true;
-                checked: (i == 1) == root.sort.descending;
-                activated => { root.turned(i == 1); }
-            }
+    sort-menu := PopMenu {
+        for name[i] in root.sort.entries: PopItem {
+            text: name;
+            checkable: true;
+            checked: i == root.sort.checked;
+            activated => { root.picked(i); }
+        }
+        if root.sort.ways.length > 0: PopLine { }
+        for way[i] in root.sort.ways: PopItem {
+            text: way;
+            checkable: true;
+            checked: (i == 1) == root.sort.descending;
+            activated => { root.turned(i == 1); }
         }
     }
 }
@@ -285,25 +281,20 @@ export component FilterColumn inherits Rectangle {
                     // A Metadata column's header: the menu of facets it can show
                     name: @tr("Column: {}", root.column.name);
                     strong: true;
-                    clicked => { column-menu.show({ x: 0, y: self.height }); }
-                    column-menu := ContextMenuArea {
-                        width: 0px;
-                        height: 0px;
-                        enabled: false;
-                        Menu {
-                            for k in root.kinds: MenuItem {
-                                title: k.name;
-                                checkable: true;
-                                checked: k.code == root.column.code;
-                                activated => { root.chosen(k.code); }
-                            }
-                            MenuSeparator { }
-                            MenuItem {
-                                // A Metadata column's menu
-                                title: @tr("Remove column");
-                                enabled: root.removable;
-                                activated => { root.removed(); }
-                            }
+                    clicked => { column-menu.open(0, self.height); }
+                    column-menu := PopMenu {
+                        for k in root.kinds: PopItem {
+                            text: k.name;
+                            checkable: true;
+                            checked: k.code == root.column.code;
+                            activated => { root.chosen(k.code); }
+                        }
+                        PopLine { }
+                        PopItem {
+                            // A Metadata column's menu
+                            text: @tr("Remove column");
+                            enabled: root.removable;
+                            activated => { root.removed(); }
                         }
                     }
                 }
@@ -423,7 +414,7 @@ component KindMenu inherits Rectangle {
     accessible-label: @tr("File type");
     accessible-role: button;
     accessible-value: root.words;
-    accessible-action-default => { kind-pop.show({ x: 0px, y: self.height + 2px }); }
+    accessible-action-default => { kind-pop.open(0px, self.height + 2px); }
     kind-row := HorizontalLayout {
         padding-left: Theme.space-2;
         padding-right: Theme.space-1 + 2px;
@@ -447,41 +438,36 @@ component KindMenu inherits Rectangle {
     }
     kind-ta := TouchArea {
         mouse-cursor: MouseCursor.pointer;
-        clicked => { kind-pop.show({ x: 0px, y: parent.height + 2px }); }
+        clicked => { kind-pop.open(0px, parent.height + 2px); }
     }
-    kind-pop := ContextMenuArea {
-        width: 0px;
-        height: 0px;
-        enabled: false;
-        Menu {
-            MenuItem {
-                // The Attribute section's Type menu: every file type
-                title: @tr("All");
-                checkable: true;
-                checked: FilterState.kind-current == "";
-                activated => { FilterState.kind-picked(""); }
-            }
-            MenuItem {
-                // The Attribute section's Type menu: raws, a raw paired with a JPEG among them
-                title: @tr("Raw");
-                checkable: true;
-                checked: FilterState.kind-current == "raw";
-                activated => { FilterState.kind-picked("raw"); }
-            }
-            MenuItem {
-                // The Attribute section's Type menu: every file but a raw
-                title: @tr("Not raw");
-                checkable: true;
-                checked: FilterState.kind-current == "!raw";
-                activated => { FilterState.kind-picked("!raw"); }
-            }
-            MenuSeparator { }
-            for f in FilterState.kind-formats: MenuItem {
-                title: f.label;
-                checkable: true;
-                checked: FilterState.kind-current == f.key;
-                activated => { FilterState.kind-picked(f.key); }
-            }
+    kind-pop := PopMenu {
+        PopItem {
+            // The Attribute section's Type menu: every file type
+            text: @tr("All");
+            checkable: true;
+            checked: FilterState.kind-current == "";
+            activated => { FilterState.kind-picked(""); }
+        }
+        PopItem {
+            // The Attribute section's Type menu: raws, a raw paired with a JPEG among them
+            text: @tr("Raw");
+            checkable: true;
+            checked: FilterState.kind-current == "raw";
+            activated => { FilterState.kind-picked("raw"); }
+        }
+        PopItem {
+            // The Attribute section's Type menu: every file but a raw
+            text: @tr("Not raw");
+            checkable: true;
+            checked: FilterState.kind-current == "!raw";
+            activated => { FilterState.kind-picked("!raw"); }
+        }
+        PopLine { }
+        for f in FilterState.kind-formats: PopItem {
+            text: f.label;
+            checkable: true;
+            checked: FilterState.kind-current == f.key;
+            activated => { FilterState.kind-picked(f.key); }
         }
     }
 }

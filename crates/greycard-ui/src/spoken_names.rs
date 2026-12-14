@@ -682,28 +682,15 @@ fn a_screen_reader_presses_a_mask_an_invert_and_the_proof_badge() {
 }
 
 /// The words of every item of the menu up now, and how many items have
-/// none: Slint draws a menu's items itself, each its words in a text.
+/// none: each row of a menu (`PopItem`, `PopSub`) says its words.
 fn menu_items(app: &App) -> (Vec<String>, usize) {
     settle(app);
     let mut words = Vec::new();
     let mut unnamed = 0;
-    for item in ElementHandle::find_by_element_type_name(app, "MenuItemBase") {
-        // A separator draws no press area and says nothing, rightly.
-        let pressable = item
-            .query_descendants()
-            .match_id("MenuItemBase::touch-area")
-            .find_first()
-            .is_some();
-        if !pressable {
-            continue;
-        }
-        let label = item
-            .query_descendants()
-            .match_id("MenuItemBase::label")
-            .find_first()
-            .and_then(|t| t.accessible_label())
-            .filter(|l| !l.trim().is_empty());
-        match label {
+    let rows = ElementHandle::find_by_element_type_name(app, "PopItem")
+        .chain(ElementHandle::find_by_element_type_name(app, "PopSub"));
+    for item in rows {
+        match item.accessible_label().filter(|l| !l.trim().is_empty()) {
             Some(l) => words.push(l.to_string()),
             None => unnamed += 1,
         }
@@ -720,10 +707,8 @@ fn center(e: &ElementHandle) -> (f32, f32) {
 /// words to say, and whatever else the open menu brings with a role
 /// has its name, as the walk asks of the window.
 ///
-/// Slint 1.19 gives a menu's items no role of their own (its
-/// `MenuItemBase` sets none, and `AccessibleRole` has no menu item),
-/// so a screen reader reads them as text; we cannot give them one
-/// from here.
+/// Slint 1.19's `AccessibleRole` has no menu item, so a menu's rows
+/// are list items in a list, a checked one said as checked.
 #[test]
 fn every_menu_item_has_a_name() {
     use slint::platform::{Key, PointerEventButton};

@@ -1,6 +1,7 @@
 // The color sections: white balance, color, the mixer, black and
 // white, the grading wheels and the tint.
 
+import { PopMenu, PopItem } from "../kit/menu.slint";
 import { Theme } from "../theme.slint";
 import { Section, EditSlider, Steps, Toggle, PanelButton, Segmented, CurveEditor, Swatches } from "../controls.slint";
 import { WheelPoint, WheelGuide } from "../structs.slint";
@@ -153,7 +154,7 @@ export component WhiteBalanceSection inherits Section {
             clicked => { root.wb-auto(); }
             menu(x, y) => {
                 root.menu-opening();
-                presets.show({ x: x, y: y });
+                presets.open(x, y);
             }
             // Raised from Rust, for a snapshot of the menu open.
             property <bool> want: root.presets-shown;
@@ -162,61 +163,53 @@ export component WhiteBalanceSection inherits Section {
                     root.presets-shown = false;
                     if (self.has-menu && self.enabled) {
                         root.menu-opening();
-                        presets.show({ x: self.width - self.chevron-w, y: self.height });
+                        presets.open(self.width - self.chevron-w, self.height);
                     }
                 }
             }
-            presets := ContextMenuArea {
-                width: 0px;
-                height: 0px;
-                enabled: false;
+            presets := PopMenu {
                 // The names are the Rust table's keys
                 // (`panel::color::WHITE_PRESETS`), in its order. Each
                 // has a Lucide icon beside it (the tube is ours, in
-                // Lucide's style), drawn in a fixed mid grey: Slint's
-                // menu does not tint an entry's icon, and on macOS and
-                // Windows the menu is the platform's own, light or dark
-                // as the system is rather than as our theme is, so one
-                // grey reads on both. The menu's icons are 12 px, so
-                // each is cut to its strokes' reach and drawn a quarter
-                // heavier, to stand as the panel's 16 px ones do.
-                Menu {
-                    MenuItem {
-                        // White balance preset: sunlight
-                        title: @tr("Daylight");
-                        icon: @image-url("../icons/menu/sun.svg");
-                        activated => { root.wb-preset("Daylight"); }
-                    }
-                    MenuItem {
-                        // White balance preset: an overcast sky
-                        title: @tr("Cloudy");
-                        icon: @image-url("../icons/menu/cloud.svg");
-                        activated => { root.wb-preset("Cloudy"); }
-                    }
-                    MenuItem {
-                        // White balance preset: in the shade on a sunny day
-                        title: @tr("Shade");
-                        icon: @image-url("../icons/menu/tree-deciduous.svg");
-                        activated => { root.wb-preset("Shade"); }
-                    }
-                    MenuItem {
-                        // White balance preset: incandescent light bulbs
-                        title: @tr("Tungsten");
-                        icon: @image-url("../icons/menu/lightbulb.svg");
-                        activated => { root.wb-preset("Tungsten"); }
-                    }
-                    MenuItem {
-                        // White balance preset: fluorescent tubes
-                        title: @tr("Fluorescent");
-                        icon: @image-url("../icons/menu/fluorescent-tube.svg");
-                        activated => { root.wb-preset("Fluorescent"); }
-                    }
-                    MenuItem {
-                        // White balance preset: a camera's flash
-                        title: @tr("Flash");
-                        icon: @image-url("../icons/menu/zap.svg");
-                        activated => { root.wb-preset("Flash"); }
-                    }
+                // Lucide's style), tinted as the row's words are. Each
+                // is cut to its strokes' reach and drawn a quarter
+                // heavier, to stand at the menu's 14 px as the panel's
+                // 16 px ones do.
+                PopItem {
+                    // White balance preset: sunlight
+                    text: @tr("Daylight");
+                    icon: @image-url("../icons/menu/sun.svg");
+                    activated => { root.wb-preset("Daylight"); }
+                }
+                PopItem {
+                    // White balance preset: an overcast sky
+                    text: @tr("Cloudy");
+                    icon: @image-url("../icons/menu/cloud.svg");
+                    activated => { root.wb-preset("Cloudy"); }
+                }
+                PopItem {
+                    // White balance preset: in the shade on a sunny day
+                    text: @tr("Shade");
+                    icon: @image-url("../icons/menu/tree-deciduous.svg");
+                    activated => { root.wb-preset("Shade"); }
+                }
+                PopItem {
+                    // White balance preset: incandescent light bulbs
+                    text: @tr("Tungsten");
+                    icon: @image-url("../icons/menu/lightbulb.svg");
+                    activated => { root.wb-preset("Tungsten"); }
+                }
+                PopItem {
+                    // White balance preset: fluorescent tubes
+                    text: @tr("Fluorescent");
+                    icon: @image-url("../icons/menu/fluorescent-tube.svg");
+                    activated => { root.wb-preset("Fluorescent"); }
+                }
+                PopItem {
+                    // White balance preset: a camera's flash
+                    text: @tr("Flash");
+                    icon: @image-url("../icons/menu/zap.svg");
+                    activated => { root.wb-preset("Flash"); }
                 }
             }
         }

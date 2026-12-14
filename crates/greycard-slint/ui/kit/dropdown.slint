@@ -1,5 +1,6 @@
 // A button naming a choice and the menu that changes it.
 
+import { PopMenu, PopItem, PopLine } from "menu.slint";
 import { Theme } from "../theme.slint";
 
 /// One line of a `DropdownButton`'s menu: its key and its words.
@@ -9,8 +10,8 @@ export struct MenuOption {
 }
 
 /// A button that says its choice (`text ▾`) and opens a menu of the
-/// choices, the one in force checked. The menu is a `ContextMenuArea`,
-/// so it is drawn as the platform's menus are.
+/// choices, the one in force checked. The menu is drawn in the window
+/// (`PopMenu`).
 export component DropdownButton inherits Rectangle {
     in property <string> text;
     in property <string> current: "";
@@ -39,7 +40,7 @@ export component DropdownButton inherits Rectangle {
     accessible-value: root.current != "" ? root.current : root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => {
-        if (root.enabled) { menu.show({ x: 0px, y: self.height + 2px }); }
+        if (root.enabled) { menu.open(0px, self.height + 2px); }
     }
 
     row := HorizontalLayout {
@@ -68,32 +69,27 @@ export component DropdownButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => {
-            if (root.enabled) { menu.show({ x: 0px, y: parent.height + 2px }); }
+            if (root.enabled) { menu.open(0px, parent.height + 2px); }
         }
     }
 
-    menu := ContextMenuArea {
-        width: 0px;
-        height: 0px;
-        enabled: false;
-        Menu {
-            for opt in root.options: MenuItem {
-                title: opt.label;
-                checkable: true;
-                checked: opt.key == root.current;
-                activated => { root.selected(opt.key); }
-            }
-            for name in root.items: MenuItem {
-                title: name;
-                checkable: true;
-                checked: name == root.current;
-                activated => { root.selected(name); }
-            }
-            if root.actions.length > 0 && (root.options.length > 0 || root.items.length > 0): MenuSeparator { }
-            for act in root.actions: MenuItem {
-                title: act.label;
-                activated => { root.action(act.key); }
-            }
+    menu := PopMenu {
+        for opt in root.options: PopItem {
+            text: opt.label;
+            checkable: true;
+            checked: opt.key == root.current;
+            activated => { root.selected(opt.key); }
+        }
+        for name in root.items: PopItem {
+            text: name;
+            checkable: true;
+            checked: name == root.current;
+            activated => { root.selected(name); }
+        }
+        if root.actions.length > 0 && (root.options.length > 0 || root.items.length > 0): PopLine { }
+        for act in root.actions: PopItem {
+            text: act.label;
+            activated => { root.action(act.key); }
         }
     }
 }

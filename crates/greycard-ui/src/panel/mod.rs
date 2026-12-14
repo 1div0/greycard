@@ -43,6 +43,7 @@ pub(crate) mod painted;
 pub(crate) mod parts;
 pub(crate) mod parts_all;
 pub(crate) mod plate;
+pub(crate) mod pop_menu;
 pub(crate) mod prefs;
 pub(crate) mod preset_list;
 pub(crate) mod queue_view;

@@ -2,6 +2,7 @@
 // with the filter, and the cells riding on one scrolled offset, under
 // a row of tiles for the folders in the folder open.
 
+import { PopMenu, PopItem, PopLine } from "../kit/menu.slint";
 import { Theme, MenuFit } from "../theme.slint";
 import { Thumb, ThumbCell, FolderTile, SortMenu, GridHead, GridPlace } from "../structs.slint";
 import { ButtonKeys, FrameDrag, NameTip, PanelButton, ScrollBand, SizeSlider, ThumbBadges, ThumbMarks, ThumbStack, ThumbTag, TipArea } from "../controls.slint";
@@ -280,7 +281,7 @@ export component GridSheet inherits Rectangle {
     function open-tile-menu(i: int, x: length, y: length) {
         root.focus-keys();
         root.menu-tile = i;
-        tile-menu.show({ x: x - tile-menu.absolute-position.x, y: y - tile-menu.absolute-position.y });
+        tile-menu.open(x - tile-menu.absolute-position.x, y - tile-menu.absolute-position.y);
     }
     callback grid-wheel(length, bool);
     callback grid-relay();
@@ -518,28 +519,23 @@ export component GridSheet inherits Rectangle {
                         clicked => {
                             root.focus-keys();
                             if (root.archive-choices.length > 1) {
-                                archive-menu.show({ x: 0, y: self.height });
+                                archive-menu.open(0, self.height);
                             } else {
                                 root.archive-pressed(0);
                             }
                         }
-                        archive-menu := ContextMenuArea {
-                            width: 0px;
-                            height: 0px;
-                            enabled: false;
-                            Menu {
-                                // Past what the window holds, as the
-                                // frame menu's archives are: the last
-                                // row is All archives..., the whole
-                                // list as a sheet.
-                                for i in root.archive-cut ? MenuFit.rows(1) : root.archive-choices.length: MenuItem {
-                                    title: root.archive-choices[i];
-                                    activated => { root.archive-pressed(i); }
-                                }
-                                if root.archive-cut: MenuItem {
-                                    title: @tr("All archives...");
-                                    activated => { root.archive-all(); }
-                                }
+                        archive-menu := PopMenu {
+                            // Past what the window holds, as the
+                            // frame menu's archives are: the last
+                            // row is All archives..., the whole
+                            // list as a sheet.
+                            for i in root.archive-cut ? MenuFit.rows(1) : root.archive-choices.length: PopItem {
+                                text: root.archive-choices[i];
+                                activated => { root.archive-pressed(i); }
+                            }
+                            if root.archive-cut: PopItem {
+                                text: @tr("All archives...");
+                                activated => { root.archive-all(); }
                             }
                         }
                     }
@@ -555,51 +551,46 @@ export component GridSheet inherits Rectangle {
                         icon: @image-url("../icons/folder-open.svg");
                         clicked => {
                             root.focus-keys();
-                            rejects-menu.show({ x: 0, y: self.height });
+                            rejects-menu.open(0, self.height);
                         }
-                        rejects-menu := ContextMenuArea {
-                            width: 0px;
-                            height: 0px;
-                            enabled: false;
-                            Menu {
-                                MenuItem {
-                                    title: root.reject-count == 0 ? @tr("No rejects to move")
-                                        : @tr("Move {n} reject..." | "Move {n} rejects..." % root.reject-count);
-                                    enabled: root.reject-count > 0;
-                                    activated => { root.rejects-asked(); }
-                                }
-                                if root.back-count > 0: MenuItem {
-                                    title: root.back-count > 1
-                                        ? @tr("Move {n} frame back to {}" | "Move {n} frames back to {}" % root.back-count, root.back-to)
-                                        : @tr("Move back to {}", root.back-to);
-                                    activated => { root.move-back(); root.menu-done(); }
-                                }
-                                MenuSeparator { }
-                                // These two, and Move rejects above,
-                                // open a sheet that takes the
-                                // focus itself, so no `menu-done`: its
-                                // timer would take the focus back to the
-                                // window's keys after the sheet had it,
-                                // and Return on the sheet would answer
-                                // nothing. The timer is for a pick from
-                                // a sub-menu, and this menu has none.
-                                MenuItem {
-                                    title: @tr("Delete rejects folder...");
-                                    enabled: !root.queue-view;
-                                    activated => { root.delete-asked("rejects"); }
-                                }
-                                if root.archive-rejects-choices.length > 0: MenuSeparator { }
-                                // Beside the menu's five rows above; past
-                                // them, as the archive button's are,
-                                // All archives... last.
-                                for i in root.rejects-cut ? MenuFit.rows(6) : root.archive-rejects-choices.length: MenuItem {
-                                    title: root.archive-rejects-choices[i];
-                                    activated => { root.archive-rejects-asked(i); }
-                                }
-                                if root.rejects-cut: MenuItem {
-                                    title: @tr("All archives...");
-                                    activated => { root.archive-rejects-all(rejects-button.text); }
-                                }
+                        rejects-menu := PopMenu {
+                            PopItem {
+                                text: root.reject-count == 0 ? @tr("No rejects to move")
+                                    : @tr("Move {n} reject..." | "Move {n} rejects..." % root.reject-count);
+                                enabled: root.reject-count > 0;
+                                activated => { root.rejects-asked(); }
+                            }
+                            if root.back-count > 0: PopItem {
+                                text: root.back-count > 1
+                                    ? @tr("Move {n} frame back to {}" | "Move {n} frames back to {}" % root.back-count, root.back-to)
+                                    : @tr("Move back to {}", root.back-to);
+                                activated => { root.move-back(); root.menu-done(); }
+                            }
+                            PopLine { }
+                            // These two, and Move rejects above,
+                            // open a sheet that takes the
+                            // focus itself, so no `menu-done`: its
+                            // timer would take the focus back to the
+                            // window's keys after the sheet had it,
+                            // and Return on the sheet would answer
+                            // nothing. The timer is for a pick from
+                            // a sub-menu, and this menu has none.
+                            PopItem {
+                                text: @tr("Delete rejects folder...");
+                                enabled: !root.queue-view;
+                                activated => { root.delete-asked("rejects"); }
+                            }
+                            if root.archive-rejects-choices.length > 0: PopLine { }
+                            // Beside the menu's five rows above; past
+                            // them, as the archive button's are,
+                            // All archives... last.
+                            for i in root.rejects-cut ? MenuFit.rows(6) : root.archive-rejects-choices.length: PopItem {
+                                text: root.archive-rejects-choices[i];
+                                activated => { root.archive-rejects-asked(i); }
+                            }
+                            if root.rejects-cut: PopItem {
+                                text: @tr("All archives...");
+                                activated => { root.archive-rejects-all(rejects-button.text); }
                             }
                         }
                     }
@@ -1383,17 +1374,12 @@ export component GridSheet inherits Rectangle {
                 focus-keys => { root.focus-keys(); }
             }
             // One menu for the tiles, placed where the right-click was,
-            // as the frame menu is one for the window. Zero-sized and
-            // never enabled itself, so it takes no click of its own.
-            tile-menu := ContextMenuArea {
-                width: 0px;
-                height: 0px;
-                enabled: false;
-                Menu {
-                    MenuItem {
-                        title: @tr("Reveal in file manager");
-                        activated => { root.tile-reveal(root.menu-tile); root.menu-done(); }
-                    }
+            // as the frame menu is one for the window. It draws nothing
+            // until it opens, so it takes no click of its own.
+            tile-menu := PopMenu {
+                PopItem {
+                    text: @tr("Reveal in file manager");
+                    activated => { root.tile-reveal(root.menu-tile); root.menu-done(); }
                 }
             }
             if root.loading-shown: LoadingCard {

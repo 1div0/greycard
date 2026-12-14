@@ -98,20 +98,21 @@ export global LabelColumn {
         clamp(least + panel-width - 320px, least, most));
 }
 
-// How many of a list's names a menu shows. Slint's menus (1.19)
-// neither scroll nor stop at the window's edge, and femtovg draws a
-// menu's shadow into a texture the whole menu's size: a menu of
+// How many of a list's names a menu shows. femtovg draws a menu's
+// (`PopMenu`) shadow into a texture the whole menu's size: a menu of
 // hundreds of names asked the device for a texture taller than its
 // limit, and the window ended. A menu fed from a list shows as many
 // as the window's height holds beside the menu's own rows, so its
 // shadow's texture is no taller than the window, whose own surface the
 // device already holds under that limit. The window sets
-// `window-height` as it changes.
+// `window-height` and `window-width` as they change.
 export global MenuFit {
     in-out property <length> window-height: 800px;
-    /// A row of the style's menus, fluent's; a separator (9 px) is
+    /// For a submenu to open to the left when it does not fit.
+    in-out property <length> window-width: 1280px;
+    /// A row of the window's menus (`PopItem`). A separator (9 px) is
     /// counted as one.
-    out property <length> row: 32px;
+    out property <length> row: 24px;
     /// The names a menu shows beside `others` rows of its own: two
     /// rows' room kept for the frame's margins and its shadow, and one
     /// name at the least.
@@ -311,6 +312,9 @@ export global Theme {
     out property <color> ok-green: now.ok-green;
     out property <color> label-blue: #5b9ce6;
     out property <color> label-purple: #a179dd;
+
+    // The shadow under a floating menu.
+    out property <color> shadow-md: #00000060;
 
     // How far a labeled grid cell's plate tints toward its color
     // label: a quarter of the way, so five labels are tellable apart

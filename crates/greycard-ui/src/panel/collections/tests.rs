@@ -1873,7 +1873,7 @@ fn the_settings_list_is_carried_to_the_library_once() {
 /// over the strip's first frame, `then` run once the menu is up (for
 /// what Rust sets as it opens): how many of its entries start with
 /// `prefix` (the list's), how many are each of `others` (catalog
-/// msgids), and the foot of the lowest of those in the popup; the
+/// msgids), and the foot of the lowest of those in its card; the
 /// menus closed again.
 fn submenu(
     app: &App,
@@ -1910,7 +1910,7 @@ fn submenu(
         .collect();
     let foot = mine
         .iter()
-        .map(|e| e.absolute_position().y + e.size().height)
+        .map(|e| crate::testing::menu_entry_foot(app, e))
         .fold(0.0, f32::max);
     crate::testing::press(app, Key::Escape);
     crate::testing::press(app, Key::Escape);
@@ -1921,7 +1921,7 @@ fn submenu(
     (named, counts, foot)
 }
 
-/// Below its lowest entry a fluent menu has its frame's margin (5 px)
+/// Below its lowest entry a menu has its card's inset (5 px)
 /// and its shadow's blur (16 px), all drawn into the shadow's texture:
 /// what must fit in the window for the texture to stay under the
 /// device's limit, which the window's own surface is held to.
@@ -2010,13 +2010,13 @@ fn all_collections_shows_when_the_window_cuts_ten_or_fewer() {
     let (named, counts, _) = submenu(&app, &title, "Shoot ", others, &|_| {});
     assert_eq!((named, counts), (10, vec![0, 1]));
     app.window()
-        .set_size(slint::LogicalSize::new(1500.0, 420.0));
+        .set_size(slint::LogicalSize::new(1500.0, 320.0));
     crate::testing::settle(&app);
-    // 13 rows of 32 px, two kept, three the submenu's own.
+    // 13 rows of 24 px, two kept, three the submenu's own.
     assert_eq!(app.global::<crate::MenuFit>().invoke_rows(3), 8);
     let (named, counts, foot) = submenu(&app, &title, "Shoot ", others, &|_| {});
     assert_eq!((named, counts), (8, vec![1, 1]));
-    assert!(foot + BELOW_THE_LOWEST <= 420.0, "{foot}");
+    assert!(foot + BELOW_THE_LOWEST <= 320.0, "{foot}");
 }
 
 /// Every menu fed from a list, over 400 and 5,000 names at three times
@@ -2202,12 +2202,8 @@ fn the_frame_menu_removes_from_each_collection_the_frame_is_in() {
     assert_eq!(names(&state.borrow()), ["shoot/x.tif"]);
     app.invoke_select(0);
     assert_eq!(removes(0), [from("Prints"), from("Cover")]);
-    // Cover's, by the keys: down past every entry above it.
-    let downs = menu_entries(app)
-        .iter()
-        .position(|e| e.accessible_label().as_deref() == Some(from("Cover").as_str()))
-        .unwrap()
-        + 1;
+    // Cover's, by the keys: down past every entry above it that is on.
+    let downs = crate::testing::downs_to(app, &from("Cover"), "the frame menu");
     for _ in 0..downs {
         press(app, Key::DownArrow);
     }

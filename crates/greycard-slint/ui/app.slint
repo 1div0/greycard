@@ -5,6 +5,7 @@
 // sections, bars and sheets are in panel/, one file a section, each
 // bound to the properties and callbacks below that it uses.
 
+import { PopMenu, PopItem, PopLine } from "kit/menu.slint";
 import { Palette } from "std-widgets.slint";
 import { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
 // The theme's name, the label column, and the menus' fit are read on
@@ -26,6 +27,8 @@ import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, Sharpe
 export { DetailWords, NoiseWords } from "panel/edit.slint";
 export { FilterPresetState, FilterState } from "stores/filters.slint";
 export { MenuOption } from "kit/dropdown.slint";
+export { MenuState } from "kit/menu.slint";
+import { MenuState } from "kit/menu.slint";
 import { LensSection } from "panel/lens.slint";
 import { ProofSection, MonitorSection } from "panel/display.slint";
 import { CropSection, RotateSection, PerspectiveSection } from "panel/crop.slint";
@@ -3546,15 +3549,12 @@ export component App inherits Window {
     /// parent, which lets that one go by; for the frame menu, a
     /// zero-sized corner, it reaches nothing. Its release goes to
     /// whatever is under the pointer, which ignores a release it had no
-    /// press for. Slint 1.19 does not say whether a ContextMenuArea's
-    /// menu is open, so it is read two ways. Off the keys: Slint's own
-    /// menu takes the focus from them while it is up and gives it back
+    /// press for. It is read two ways. Off the keys: a menu (`PopMenu`)
+    /// takes the focus from them while it is up and gives it back
     /// when it closes, however it closes. And from Slint's own list of
     /// the window's popups, set before each of the window's events is
     /// dispatched (`panel::side_buttons`), for a menu opened while a
     /// text box or a slider had the focus, which the keys never lost.
-    /// A native menu (macOS, Windows) takes neither the focus nor the
-    /// click, and holds the event loop while it is up.
     in-out property <bool> menu-up: false;
     pure function menu-shown() -> bool {
         return root.menu-up;
@@ -3566,16 +3566,21 @@ export component App inherits Window {
     /// every press go by as the closing click, and the keys had no
     /// focus to take, so the window looked frozen until Escape.
     function menu-done() {
+        menu-refocus.opened = MenuState.opened;
         menu-refocus.running = true;
     }
     // After the pick's own turn: the activation runs before the
     // popups close, and their closing moves the focus once more, so
     // a focus given back in the handler itself is taken again.
     menu-refocus := Timer {
+        // The menus opened as of the pick: one opened since keeps the
+        // keys it took.
+        property <int> opened;
         interval: 1ms;
         running: false;
         triggered => {
             self.running = false;
+            if (MenuState.opened != self.opened) { return; }
             if (root.menu-up || !keys.has-focus) { keys.focus(); }
         }
     }
@@ -3675,8 +3680,10 @@ export component App inherits Window {
         root.right-most = max(334px, root.width / 3);
         root.strip-photo-most = max(root.strip-photo-default,
             root.height / 3 - root.strip-pad - root.strip-cell-rest - root.strip-foot);
-        // And the rows a menu fed from a list shows.
+        // And the rows a menu fed from a list shows, and the room
+        // for a submenu.
         MenuFit.window-height = root.height;
+        MenuFit.window-width = root.width;
     }
     init => {
         root.ceilings();
@@ -6241,42 +6248,37 @@ export component App inherits Window {
                             // closes.
                             menu(x, y) => {
                                 keys.focus();
-                                zoom-menu.show({ x: x, y: y });
+                                zoom-menu.open(x, y);
                             }
                             property <bool> asked: root.zoom-menu-shown;
                             changed asked => {
                                 if (self.asked) {
                                     root.zoom-menu-shown = false;
                                     keys.focus();
-                                    zoom-menu.show({ x: self.width - self.chevron-w, y: self.height });
+                                    zoom-menu.open(self.width - self.chevron-w, self.height);
                                 }
                             }
-                            zoom-menu := ContextMenuArea {
-                                width: 0px;
-                                height: 0px;
-                                enabled: false;
-                                Menu {
-                                    MenuItem {
-                                        title: @tr("zoom" => "Fit");
-                                        activated => { root.reset-view(); root.menu-done(); }
+                            zoom-menu := PopMenu {
+                                PopItem {
+                                    text: @tr("zoom" => "Fit");
+                                    activated => { root.reset-view(); root.menu-done(); }
+                                }
+                                for z in [{ level: 0.25, title: "25%" }, { level: 1.0 / 3, title: "33%" },
+                                          { level: 0.5, title: "50%" }, { level: 1, title: "100%" },
+                                          { level: 2, title: "200%" }, { level: 4, title: "400%" }]: PopItem {
+                                    text: z.title;
+                                    activated => {
+                                        root.zoom-to(z.level, root.view-width * 1phx / 2, root.view-height * 1phx / 2);
+                                        root.menu-done();
                                     }
-                                    for z in [{ level: 0.25, title: "25%" }, { level: 1.0 / 3, title: "33%" },
-                                              { level: 0.5, title: "50%" }, { level: 1, title: "100%" },
-                                              { level: 2, title: "200%" }, { level: 4, title: "400%" }]: MenuItem {
-                                        title: z.title;
-                                        activated => {
-                                            root.zoom-to(z.level, root.view-width * 1phx / 2, root.view-height * 1phx / 2);
-                                            root.menu-done();
-                                        }
-                                    }
-                                    MenuSeparator { }
-                                    // The key beside it where there is one:
-                                    // a Mac's is the green button.
-                                    MenuItem {
-                                        // View menu
-                                        title: Platform.os == OperatingSystemType.macos ? @tr("Full screen") : @tr("Full screen (F11)");
-                                        activated => { root.full-screen-toggled(); root.menu-done(); }
-                                    }
+                                }
+                                PopLine { }
+                                // The key beside it where there is one:
+                                // a Mac's is the green button.
+                                PopItem {
+                                    // View menu
+                                    text: Platform.os == OperatingSystemType.macos ? @tr("Full screen") : @tr("Full screen (F11)");
+                                    activated => { root.full-screen-toggled(); root.menu-done(); }
                                 }
                             }
                         }
@@ -6813,27 +6815,22 @@ export component App inherits Window {
                             if (root.import-running) {
                                 root.import-stop();
                             } else {
-                                import-menu.show({ x: 0, y: self.height });
+                                import-menu.open(0, self.height);
                             }
                         }
-                        import-menu := ContextMenuArea {
-                            width: 0px;
-                            height: 0px;
-                            enabled: false;
-                            Menu {
-                                // The sheets take the focus themselves:
-                                // no `menu-done`, whose timer would take
-                                // it back.
-                                MenuItem {
-                                    // File menu, under Import
-                                    title: @tr("From a card or folder...");
-                                    activated => { root.import-asked(); }
-                                }
-                                MenuItem {
-                                    // File menu, under Import
-                                    title: @tr("A Lightroom catalog...");
-                                    activated => { root.lr-asked(); }
-                                }
+                        import-menu := PopMenu {
+                            // The sheets take the focus themselves:
+                            // no `menu-done`, whose timer would take
+                            // it back.
+                            PopItem {
+                                // File menu, under Import
+                                text: @tr("From a card or folder...");
+                                activated => { root.import-asked(); }
+                            }
+                            PopItem {
+                                // File menu, under Import
+                                text: @tr("A Lightroom catalog...");
+                                activated => { root.lr-asked(); }
                             }
                         }
                     }
