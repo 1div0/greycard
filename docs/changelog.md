@@ -41,6 +41,8 @@ design note behind it.
 
 ### Develop
 
+- In crop mode a drag outside the frame turns the picture, Shift for fine steps; the Draw tool or Alt still draws a new crop (issue 607)
+  ([§908](https://github.com/jessolmstead/greycard/blob/master/docs/notes/908-the-picture-turned-by-a-drag-outside-the-crop.md)).
 - On Windows the editor starts where Direct3D falls back to its older shader compiler, where it quit at launch (issue 600)
   ([§904](https://github.com/jessolmstead/greycard/blob/master/docs/notes/904-shaders-kept-to-what-fxc-compiles.md)).
 - Zoomed past 100%, the grain in the view is the export's own, where it was drawn finer than any exported pixel; it also draws quicker there (issue 597)

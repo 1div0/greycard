@@ -25,15 +25,16 @@ arrow in a section's header puts back that section alone.
 2. Adjust the crop:
    - Drag a corner or an edge to resize it.
    - Drag inside the rectangle to move it.
-   - Drag anywhere outside the rectangle to draw a new crop from that
-     point.
+   - Drag anywhere outside the rectangle to turn the picture about the
+     crop's center, as the **Angle** slider does; hold **Shift** to
+     turn it finer.
    - Click **Draw**, then drag anywhere on the picture, inside the
      crop too, to draw a new one from where you press. This is the way
      to start over when the crop already fills the frame. Draw lets go
      after the one drag, or when you press Esc.
-   - Hold **Alt** as you drag inside the rectangle to draw a new crop
-     the same way. Some desktops keep Alt and a drag for moving
-     windows; use **Draw** there.
+   - Hold **Alt** as you drag, inside the rectangle or outside it,
+     to draw a new crop the same way. Some desktops keep Alt and a
+     drag for moving windows; use **Draw** there.
 3. Click **Done**, press Esc, or switch to another tab. The picture
    shows cropped. With **Draw**, **Level**, or a guide in hand, the
    first Esc puts it down and the next leaves the crop.

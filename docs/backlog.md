@@ -193,8 +193,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Develop tools and film
 
-- [ ] The picture turned by a drag outside the crop frame, as
-      Lightroom does (issue 607)
 - [ ] The film's folded table for OkLCh into sRGB: ΔE up to 1.7
       between nodes at 33³ on the compression's creases, 0.27 at
       65³ (§886). Before that path is offered, a larger table for
@@ -285,8 +283,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A crop held to a longest side in pixels, to judge what
       resolution a tight crop leaves, as RawTherapee has (discussion
       194)
-- [ ] Turn the picture by dragging on it in the Crop tab, as Lightroom
-      does (discussion 59)
 - [ ] Saturation in the shadows or the highlights alone, with the
       hue held (pixls, 2026-10-24)
 - [ ] A default preset applied to every frame on its first open, so

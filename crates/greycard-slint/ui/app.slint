@@ -2284,6 +2284,11 @@ export component App inherits Window {
     callback crop-draw-pressed(length, length);
     callback crop-draw-dragged(length, length);
     callback crop-draw-released();
+    /// A drag outside the crop turning the picture
+    /// (`Viewport.crop-turn-pressed`).
+    callback crop-turn-pressed(length, length);
+    callback crop-turn-dragged(length, length, bool);
+    callback crop-turn-released();
     callback geometry-changed();
     /// A change of the geometry over (`CropSection::geometry-settled`).
     callback geometry-settled();
@@ -4848,6 +4853,9 @@ export component App inherits Window {
                 crop-draw-pressed(a, b) => { root.hold-crop(); root.crop-draw-pressed(a, b); }
                 crop-draw-dragged(a, b) => { root.crop-draw-dragged(a, b); }
                 crop-draw-released => { root.crop-held = false; root.crop-draw-released(); root.aspect-settle(); }
+                crop-turn-pressed(a, b) => { root.crop-turn-pressed(a, b); }
+                crop-turn-dragged(a, b, c) => { root.crop-turn-dragged(a, b, c); }
+                crop-turn-released => { root.crop-turn-released(); }
                 crop-done => { if (root.crop-mode) { root.crop-in-or-out(); } }
                 crop-draw-armed <=> root.crop-draw-armed;
                 level-end(a, b, c, d) => { root.level-end(a, b, c, d); }

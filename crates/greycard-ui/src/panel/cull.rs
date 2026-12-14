@@ -531,6 +531,7 @@ fn put_tools_down(st: &mut State, app: &App) {
     app.set_crop_mode(false);
     st.develop.crop_drag = None;
     st.develop.crop_draw = None;
+    crate::panel::crop::turn_dropped(st, app);
     st.develop.mask_drag = None;
     st.develop.patch_drag = None;
 }
