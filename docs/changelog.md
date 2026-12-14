@@ -67,6 +67,7 @@ design note behind it.
 
 ### Library
 
+- On a network share that answers very slowly, the grid shows the indexed photos, where it stayed empty and said the folder was not reachable (issue 615).
 - A change of the Library filter with Metadata open no longer waits on the Camera, Lens, and Style counts, about a quarter second at 100,000 frames
   ([§906](https://github.com/jessolmstead/greycard/blob/master/docs/notes/906-the-filter-columns-counted-off-the-windows-thread.md)).
 - A Lightroom catalog import over a network share is quicker: each photo is looked at once, where it was read several times.

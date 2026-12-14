@@ -1143,11 +1143,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
-- [ ] On a share that answers slowly the list's read never lands
-      and the grid stays empty: `Look::run` lists every folder of
-      a root that answered its look, reads sidecars for files with
-      no row, and stats the open frame, none with a time limit;
-      index rows should land first and the disk after (issue 615)
+- [ ] On a slow share the list's read still reads sidecars for
+      files with no row, with no time limit, and waits on the disk
+      before the index's rows show: rows first, the disk after
+      (issue 615; the folders' and the open frame's looks are bound)
+- [ ] A list read resolves each new folder's mount by reading the
+      mount table again, a few hundred ms at launch on a big library
 - [ ] A pass set aside for saying nothing keeps reading while new
       passes start on the same mount, several walks on one slow
       share at once (issue 615)
