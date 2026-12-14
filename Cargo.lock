@@ -2148,6 +2148,7 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "greycard-core",
+ "greycard-film",
  "half",
  "log",
  "naga",

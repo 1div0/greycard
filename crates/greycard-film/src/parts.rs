@@ -399,7 +399,9 @@ pub(crate) struct FoldedScanner {
 }
 
 /// The curve a linear output is kept through in a folded table, and
-/// its inverse.
+/// its inverse. greycard-gpu's film.wgsl hard-codes the inverse
+/// (`bt2020_decode`); `baked::tests` and greycard-gpu's film test fail
+/// if the two drift apart.
 pub(crate) fn fold_shape(v: f64) -> f64 {
     RgbSpace::Rec2020.encode(v)
 }

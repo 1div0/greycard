@@ -11,6 +11,10 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# `testing`, a pack made in code, for other crates' tests.
+testing = []
+
 [dependencies]
 dirs.workspace = true
 half.workspace = true

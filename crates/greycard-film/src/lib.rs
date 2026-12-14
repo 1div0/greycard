@@ -70,6 +70,7 @@
 
 use std::path::PathBuf;
 
+pub mod baked;
 pub mod cie;
 pub mod color;
 pub mod curves;
@@ -85,6 +86,8 @@ pub mod pixel;
 pub mod spatial;
 pub mod spectra;
 pub mod store;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod upsample;
 
 pub use frame::{Film, Image, SpatialParams};

@@ -1107,6 +1107,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Develop tools and film
 
+- [ ] The film on the GPU, what §909 left: the spatial passes
+      (halation, diffusion, grain, glare, unsharp mask), the unfolded
+      path for an encoded output with glare, and the tables held by
+      the model's parts in the engine
+- [ ] The film shader reads cell 0 for a NaN coordinate where the
+      reference returns NaN; unreachable while the scene's entry
+      turns a NaN pixel black (§909)
 - [ ] The film's grey match builds a whole model each call, and
       the render builds it again: a match inside `Film`, or one that
       takes the model's cache, before a slider calls it (§905)

@@ -920,3 +920,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§906. The filter's columns counted off the window's thread](notes/906-the-filter-columns-counted-off-the-windows-thread.md) (2026-12-14)
 - [§907. Menus drawn in the window](notes/907-menus-drawn-in-the-window.md) (2026-12-14)
 - [§908. The picture turned by a drag outside the crop](notes/908-the-picture-turned-by-a-drag-outside-the-crop.md) (2026-12-14)
+- [§909. The film's per-pixel model on the GPU](notes/909-the-films-per-pixel-model-on-the-gpu.md) (2026-12-14)

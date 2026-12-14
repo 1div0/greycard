@@ -370,6 +370,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let mut out: Vec<(Vec<&'static str>, String)> = [
             ("ca_xtrans.wgsl", include_str!("ca_xtrans.wgsl")),
             ("defringe.wgsl", include_str!("defringe.wgsl")),
+            ("film.wgsl", include_str!("film.wgsl")),
             ("denoise.wgsl", include_str!("denoise.wgsl")),
             ("lens.wgsl", include_str!("lens.wgsl")),
             ("xtrans.wgsl", include_str!("xtrans.wgsl")),
