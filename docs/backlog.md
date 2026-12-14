@@ -72,10 +72,17 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Raw development: cameras, lenses, and image quality
 
-- [ ] A mosaic that is neither 2x2 Bayer nor X-Trans (a Fuji S1000FS
-      DNG's 4x2 RGBGBGRG) developed with the bilinear demosaic, the
-      Bayer-only steps skipped: it is read and then refused today
-      (issue 556)
+- [ ] A staggered mosaic (a Fuji S100FS's 4x2 RGBGBGRG, as a RAF
+      or a converted DNG) developed: a demosaic for the staggered
+      grid, and the file's `DefaultScale` read. It is refused today
+      (§912, issue 556)
+- [ ] A DNG's or a camera's `DefaultScale` applied: a picture size
+      apart from the mosaic's through the engine, and a resample
+      after the warp. A Nikon D1X and a Kodak DC120 develop stretched
+      without it (§912)
+- [ ] "the learned denoiser needs a Bayer or X-Trans mosaic" reaches
+      the status line untranslated, and the Noise section says
+      "learned: failed to run" where nothing failed (§912)
 - [ ] A JPEG's lens found from its own tags and shown with its
       corrections off, so an old camera's uncorrected JPEG is two
       clicks from corrected, not a search (issue 343)
