@@ -7,6 +7,8 @@ design note behind it.
 
 ### Interface
 
+- Dropdowns and right-click menus are drawn inside the window in greycard's own style, the same on Linux, macOS, and Windows
+  ([§907](https://github.com/jessolmstead/greycard/blob/master/docs/notes/907-menus-drawn-in-the-window.md)).
 - Develop has an Effects tab (Shift+E) holding the Vignette, Grain, Bloom, Halation, Diffusion, and Lens blur, each with its own switch
   ([§894](https://github.com/jessolmstead/greycard/blob/master/docs/notes/894-the-effects-tab.md)).
 - After a lost graphics card puts a run on the processor, a banner in the top bar says so and offers one restart on the GPU

@@ -1,4 +1,4 @@
-# Menus drawn in the window
+# §907. Menus drawn in the window
 
 Every dropdown and right-click menu is drawn by greycard in its own
 window, in the style of its panels and popovers. Slint's

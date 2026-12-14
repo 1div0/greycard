@@ -1479,6 +1479,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### The interface
 
+- [ ] In-window menus (§907): the test of a pick under an open submenu
+      checks only that the menus shut, not the flag
+- [ ] In-window menus (§907): a parent menu's row lights only after the
+      250 ms rest while a submenu is open, and the wheel does not scroll it
+- [ ] In-window menus (§907): no test of a dropdown at the window's bottom
+      edge, of a resize, or of a scale change with a menu open
+- [ ] In-window menus (§907): a menu opened from inside another popover
+      would draw offset by that popover's place; none is today
+- [ ] In-window menus (§907): Esc closes every level where the system's
+      menus close one; `MenuState.cards` is not cleared when menus shut
 - [ ] Find a lens's matches brought into the panel's view when they
       open: with the field near the panel's foot they are cut off
       until the panel is scrolled (found by pull request 529's tests)

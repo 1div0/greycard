@@ -1,5 +1,5 @@
 //! The menus drawn in the window
-//! (`docs/notes/menus-drawn-in-the-window.md`): `kit/menu.slint` holds
+//! (§907): `kit/menu.slint` holds
 //! them, the keys included. Here is the one thing Slint leaves to Rust:
 //! a pick shuts the menus before it does what it does, so a sheet it
 //! opens keeps the keys (Slint gives a closing popup's keys back to
