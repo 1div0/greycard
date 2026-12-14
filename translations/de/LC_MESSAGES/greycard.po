@@ -9831,6 +9831,17 @@ msgid "Reading sidecars... {read} of {total}"
 msgstr "Filialdateien werden gelesen... {read} von {total}"
 
 #: crates/greycard-ui/src/rows.rs
+#, fuzzy
+msgid "{name}: sidecar missing, left alone"
+msgstr "die Filialdatei von {name} wird noch gelesen: {what}"
+
+#: crates/greycard-ui/src/rows.rs
+msgid "{n} photo: sidecar missing, left alone"
+msgid_plural "{n} photos: sidecars missing, left alone"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/rows.rs
 msgid "{}'s sidecar could not be read ({e}); nothing is written over it"
 msgstr ""
 "die Filialdatei von {} war nicht lesbar ({e}); nichts wird darüber "
@@ -10148,18 +10159,6 @@ msgstr "{} verworfen: die Filialdateien kamen nicht an"
 #: crates/greycard-ui/src/rows.rs
 msgid ": left out"
 msgstr ": ausgelassen"
-
-#. A version, edited or not, is data the default must not go
-#. over: its cell would go at the next turn, and the next save
-#. would write a sidecar without it over the real one.
-#: crates/greycard-ui/src/rows.rs
-msgid ""
-"{}'s sidecar was not found, though the library has an edit, an export or a "
-"version of it on record; nothing is written over it"
-msgstr ""
-"die Filialdatei von {} wurde nicht gefunden, obwohl die Bibliothek eine "
-"Bearbeitung, einen Export oder eine Version davon verzeichnet; nichts wird "
-"darüber geschrieben"
 
 #. Tool strip: Develop adjustment sections
 #: crates/greycard-ui/src/sidebars.rs
@@ -10497,6 +10496,14 @@ msgstr "Wird geprüft..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "die Release-Seite ist im Browser geöffnet: {url}"
+
+#~ msgid ""
+#~ "{}'s sidecar was not found, though the library has an edit, an export or "
+#~ "a version of it on record; nothing is written over it"
+#~ msgstr ""
+#~ "die Filialdatei von {} wurde nicht gefunden, obwohl die Bibliothek eine "
+#~ "Bearbeitung, einen Export oder eine Version davon verzeichnet; nichts "
+#~ "wird darüber geschrieben"
 
 #~ msgid "Stars"
 #~ msgstr "Sterne"

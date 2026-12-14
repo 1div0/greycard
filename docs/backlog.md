@@ -1157,12 +1157,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       share at once (issue 615)
 - [ ] "isn't reachable" is said of a root whose pass was only set
       aside as slow; it wants words of its own (issue 615)
-- [ ] A row holding only marks (rating, flag, label, keywords) is
-      not "on record" (`rows::on_record`), so with its sidecar out
-      of reach on a share a preset, paste, or rating key writes a
-      fresh sidecar over the real one; counting marks would refuse
-      frames rated from an XMP or the camera with no sidecar, so
-      it wants a design (issue 603's review)
+- [ ] A sidecar deleted by hand on a share, of a frame the index
+      has one on record for, is refused until a pass clears the
+      row, a marks-only frame now among them; a pass takes a
+      share's stale "not found" for gone, with no listing check
+- [ ] The sidecar joins in `archive.rs` and `sync.rs`
+      (`save_unchecked`) read and merge on their own, past
+      `rows::take`'s guard: to be read against a sidecar out of reach
 - [ ] A rename over a sidecar another program briefly holds is
       retried on Windows only; a Mac on a share may want the same
       for EBUSY, EACCES, and EPERM, once a log shows it (issue 605)

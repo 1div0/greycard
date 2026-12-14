@@ -9545,6 +9545,16 @@ msgid "Reading sidecars... {read} of {total}"
 msgstr "사이드카 읽는 중... {total}개 중 {read}개"
 
 #: crates/greycard-ui/src/rows.rs
+#, fuzzy
+msgid "{name}: sidecar missing, left alone"
+msgstr "{name}의 사이드카를 아직 읽는 중입니다: {what}"
+
+#: crates/greycard-ui/src/rows.rs
+msgid "{n} photo: sidecar missing, left alone"
+msgid_plural "{n} photos: sidecars missing, left alone"
+msgstr[0] ""
+
+#: crates/greycard-ui/src/rows.rs
 msgid "{}'s sidecar could not be read ({e}); nothing is written over it"
 msgstr "{}의 사이드카를 읽을 수 없습니다({e}). 덮어쓰지 않습니다"
 
@@ -9830,17 +9840,6 @@ msgstr "{}을(를) 취소했습니다: 사이드카를 가져오지 못했습니
 #: crates/greycard-ui/src/rows.rs
 msgid ": left out"
 msgstr ": 제외됨"
-
-#. A version, edited or not, is data the default must not go
-#. over: its cell would go at the next turn, and the next save
-#. would write a sidecar without it over the real one.
-#: crates/greycard-ui/src/rows.rs
-msgid ""
-"{}'s sidecar was not found, though the library has an edit, an export or a "
-"version of it on record; nothing is written over it"
-msgstr ""
-"{}의 사이드카를 찾을 수 없지만 라이브러리에 편집, 내보내기 또는 버전 기록이 "
-"있습니다. 덮어쓰지 않습니다"
 
 #. Tool strip: Develop adjustment sections
 #: crates/greycard-ui/src/sidebars.rs
@@ -10166,6 +10165,13 @@ msgstr "확인 중..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "브라우저에서 릴리스 페이지를 열었습니다: {url}"
+
+#~ msgid ""
+#~ "{}'s sidecar was not found, though the library has an edit, an export or "
+#~ "a version of it on record; nothing is written over it"
+#~ msgstr ""
+#~ "{}의 사이드카를 찾을 수 없지만 라이브러리에 편집, 내보내기 또는 버전 기록"
+#~ "이 있습니다. 덮어쓰지 않습니다"
 
 #~ msgid "Stars"
 #~ msgstr "별"

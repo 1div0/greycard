@@ -69,6 +69,8 @@ design note behind it.
 
 ### Library
 
+- A photo whose sidecar holds only a rating, flag, label, or keywords is left alone while that sidecar is out of reach, and the status line says so in a few words.
+- An index pass that cannot look at a sidecar keeps the photo's edits, exports, versions, and marks on record, where it cleared them.
 - On a network share that answers very slowly, the grid shows the indexed photos, where it stayed empty and said the folder was not reachable (issue 615).
 - A change of the Library filter with Metadata open no longer waits on the Camera, Lens, and Style counts, about a quarter second at 100,000 frames
   ([§906](https://github.com/jessolmstead/greycard/blob/master/docs/notes/906-the-filter-columns-counted-off-the-windows-thread.md)).

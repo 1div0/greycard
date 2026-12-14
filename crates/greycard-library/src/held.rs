@@ -52,6 +52,10 @@ pub struct FromRow {
     /// The row says the sidecar records an export, for the mark on the
     /// frame's cell while the sidecar stands in.
     pub exported: bool,
+    /// The row says the frame has a `.gcd` ([`RowMeta::gcd`]), marks
+    /// alone or more: a read that finds none then is not believed over
+    /// it either.
+    pub gcd: bool,
     /// The frame's ISO as the row had it (`Some(None)`: the camera
     /// gave none), kept past the read; `None` for a frame never
     /// stood in for. What a learned blend is judged against.
@@ -65,6 +69,10 @@ pub struct FromRow {
     /// develop. The frame stands in still, and nothing is written over
     /// the file; the next request for it reads it again.
     pub unread: Option<String>,
+    /// The read that did not take ([`Self::unread`]) found no `.gcd`
+    /// where the row says the frame has one: out of reach, maybe for a
+    /// moment. False for one that would not read.
+    pub missing: bool,
     /// The develop key of the frame's edit as the row has it, so its
     /// edit's pictures are found without the sidecar being read, its
     /// root offline included; `None` for a row not yet read for one, or
@@ -95,9 +103,11 @@ impl FromRow {
             key: None,
             edited: false,
             exported: false,
+            gcd: false,
             iso: None,
             sidecar: None,
             unread: None,
+            missing: false,
             develop_key: None,
             versions: Vec::new(),
             start: None,
@@ -134,9 +144,11 @@ impl FromRow {
             key: Some((row.hash.clone(), row.mtime.max(0) as u64)),
             edited: row.edited,
             exported: row.exported,
+            gcd: row.gcd,
             iso: Some(row.iso),
             sidecar: row.sidecar_hash.clone(),
             unread: None,
+            missing: false,
             develop_key: row.develop_key.filter(|&k| k != 0),
             versions: row.versions.clone(),
             start: row.start,

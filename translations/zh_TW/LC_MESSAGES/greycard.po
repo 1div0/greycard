@@ -9403,6 +9403,16 @@ msgid "Reading sidecars... {read} of {total}"
 msgstr "正在讀取附屬檔案... {read}/{total}"
 
 #: crates/greycard-ui/src/rows.rs
+#, fuzzy
+msgid "{name}: sidecar missing, left alone"
+msgstr "仍在讀取 {name} 的附屬檔案：{what}"
+
+#: crates/greycard-ui/src/rows.rs
+msgid "{n} photo: sidecar missing, left alone"
+msgid_plural "{n} photos: sidecars missing, left alone"
+msgstr[0] ""
+
+#: crates/greycard-ui/src/rows.rs
 msgid "{}'s sidecar could not be read ({e}); nothing is written over it"
 msgstr "無法讀取 {} 的附屬檔案（{e}）；不會覆寫它"
 
@@ -9688,15 +9698,6 @@ msgstr "{} 已丟棄：附屬檔案未載入"
 #: crates/greycard-ui/src/rows.rs
 msgid ": left out"
 msgstr "：未計入"
-
-#. A version, edited or not, is data the default must not go
-#. over: its cell would go at the next turn, and the next save
-#. would write a sidecar without it over the real one.
-#: crates/greycard-ui/src/rows.rs
-msgid ""
-"{}'s sidecar was not found, though the library has an edit, an export or a "
-"version of it on record; nothing is written over it"
-msgstr "找不到 {} 的附屬檔案，但圖庫中記錄了它的編輯、匯出或版本；不會覆寫它"
 
 #. Tool strip: Develop adjustment sections
 #: crates/greycard-ui/src/sidebars.rs
@@ -10015,6 +10016,12 @@ msgstr "正在檢查..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "已在瀏覽器中開啟發佈頁面：{url}"
+
+#~ msgid ""
+#~ "{}'s sidecar was not found, though the library has an edit, an export or "
+#~ "a version of it on record; nothing is written over it"
+#~ msgstr ""
+#~ "找不到 {} 的附屬檔案，但圖庫中記錄了它的編輯、匯出或版本；不會覆寫它"
 
 #~ msgid "Stars"
 #~ msgstr "星等"

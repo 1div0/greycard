@@ -98,7 +98,7 @@ pub use sections::{
 pub use sidecar::{
     Asides, Bytes, Checked, CopyIs, FileStat, Floors, Listing, NotSaved, OnDisk, Placement,
     SIDECAR_FOLDER, STAGED, Saved, Settled, Sidecar, Staged, aside_at, asides_among, asides_of,
-    replace_synced, write_synced,
+    looked_not_there, replace_synced, write_synced,
 };
 #[cfg(feature = "testing")]
 pub use sidecar::{changed_reads, synced_writes};

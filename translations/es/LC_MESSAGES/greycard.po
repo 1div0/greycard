@@ -9853,6 +9853,17 @@ msgid "Reading sidecars... {read} of {total}"
 msgstr "Leyendo archivos auxiliares... {read} de {total}"
 
 #: crates/greycard-ui/src/rows.rs
+#, fuzzy
+msgid "{name}: sidecar missing, left alone"
+msgstr "aún se está leyendo el archivo auxiliar de {name}: {what}"
+
+#: crates/greycard-ui/src/rows.rs
+msgid "{n} photo: sidecar missing, left alone"
+msgid_plural "{n} photos: sidecars missing, left alone"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/rows.rs
 msgid "{}'s sidecar could not be read ({e}); nothing is written over it"
 msgstr ""
 "no se pudo leer el archivo auxiliar de {} ({e}); no se escribe nada encima"
@@ -10172,18 +10183,6 @@ msgstr "{} sin aplicar: los archivos auxiliares no llegaron"
 #: crates/greycard-ui/src/rows.rs
 msgid ": left out"
 msgstr ": se omite"
-
-#. A version, edited or not, is data the default must not go
-#. over: its cell would go at the next turn, and the next save
-#. would write a sidecar without it over the real one.
-#: crates/greycard-ui/src/rows.rs
-msgid ""
-"{}'s sidecar was not found, though the library has an edit, an export or a "
-"version of it on record; nothing is written over it"
-msgstr ""
-"no se encontró el archivo auxiliar de {}, aunque la biblioteca tiene "
-"registrada una edición, una exportación o una versión; no se escribe nada "
-"encima"
 
 #. Tool strip: Develop adjustment sections
 #: crates/greycard-ui/src/sidebars.rs
@@ -10523,6 +10522,14 @@ msgstr "Comprobando..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "la página de la versión está abierta en el navegador: {url}"
+
+#~ msgid ""
+#~ "{}'s sidecar was not found, though the library has an edit, an export or "
+#~ "a version of it on record; nothing is written over it"
+#~ msgstr ""
+#~ "no se encontró el archivo auxiliar de {}, aunque la biblioteca tiene "
+#~ "registrada una edición, una exportación o una versión; no se escribe nada "
+#~ "encima"
 
 #~ msgid "Stars"
 #~ msgstr "Estrellas"

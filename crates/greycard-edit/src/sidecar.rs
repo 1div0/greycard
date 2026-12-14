@@ -702,6 +702,18 @@ fn saved_count(path: &Path) -> u64 {
 /// The hidden folder's name under a shoot's folder.
 pub const SIDECAR_FOLDER: &str = ".greycard";
 
+/// Whether a look's error says the file is not there: not found, a
+/// folder on its way that is a file, or a name too long for any file
+/// to have.
+pub fn looked_not_there(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::NotFound
+            | std::io::ErrorKind::NotADirectory
+            | std::io::ErrorKind::InvalidFilename
+    )
+}
+
 impl Sidecar {
     /// The sidecar's path for a RAW: the file's name with `.gcd` on the end,
     /// so `IMG_0001.CR3` keeps its edit in `IMG_0001.CR3.gcd` (JSON inside).
@@ -742,22 +754,37 @@ impl Sidecar {
     /// file, so the common one-copy case costs nothing beyond the
     /// metadata call it already made.
     pub fn find(raw: &Path) -> Option<PathBuf> {
-        let modified = |p: &Path| p.metadata().and_then(|m| m.modified()).ok();
+        Self::look(raw).ok().flatten()
+    }
+
+    /// [`Self::find`], saying when it could not tell: a place whose look
+    /// failed otherwise than "not there" ([`looked_not_there`]) while the other
+    /// holds no sidecar is the error. One place that holds a sidecar is
+    /// found whatever the other's look said: an unreadable hidden folder
+    /// does not hold up the `.gcd` beside the frame. The same two looks
+    /// as [`Self::find`]'s, no more.
+    pub fn look(raw: &Path) -> std::io::Result<Option<PathBuf>> {
+        let modified = |p: &Path| match p.metadata() {
+            Ok(m) => Ok(Some(m.modified().unwrap_or(std::time::UNIX_EPOCH))),
+            Err(e) if looked_not_there(&e) => Ok(None),
+            Err(e) => Err(e),
+        };
         let (beside, under) = (
             Self::path_in(raw, Placement::Beside),
             Self::path_in(raw, Placement::Folder),
         );
-        match (modified(&beside), modified(&under)) {
-            (None, None) => None,
-            (Some(_), None) => Some(beside),
-            (None, Some(_)) => Some(under),
-            (Some(b), Some(u)) => {
+        Ok(match (modified(&beside), modified(&under)) {
+            (Err(e), Ok(None) | Err(_)) | (Ok(None), Err(e)) => return Err(e),
+            (Ok(None), Ok(None)) => None,
+            (Ok(Some(_)), Ok(None) | Err(_)) => Some(beside),
+            (Ok(None) | Err(_), Ok(Some(_))) => Some(under),
+            (Ok(Some(b)), Ok(Some(u))) => {
                 // A newer build's copy is the frame's while this build's
                 // is not (§724): it opens read-only, and nothing this
                 // build saves goes over it.
                 match (by_newer_build(&beside), by_newer_build(&under)) {
-                    (true, false) => return Some(beside),
-                    (false, true) => return Some(under),
+                    (true, false) => return Ok(Some(beside)),
+                    (false, true) => return Ok(Some(under)),
                     _ => {}
                 }
                 let (bc, uc) = (saved_count(&beside), saved_count(&under));
@@ -769,7 +796,7 @@ impl Sidecar {
                     Some(beside)
                 }
             }
-        }
+        })
     }
 
     /// Whether `raw` surely has no sidecar now, as against one out of

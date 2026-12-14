@@ -2034,19 +2034,51 @@ impl Stars {
 /// tick, its mtime. The XMP beside the frame is read the same way
 /// and folded into the hash, so a rating given in another tool is
 /// seen by the next pass as a save here is.
-fn sidecar_of(raw: &Path, looks: bool) -> Option<SidecarNow> {
+///
+/// What could not be looked at is said beside it (`unlooked`): the
+/// `.gcd`'s places, whose look failed otherwise than "not there"
+/// (`Sidecar::look`), or a `.gcd` found that would not read. The rest
+/// (the XMP beside the frame) is read as for a frame with no `.gcd`; the
+/// pass then keeps the meta of a row that has a `.gcd` on record as it
+/// was (`write_looked`), and writes a row with none from what it found.
+/// Written with no `.gcd`, a row that has one would lose the column that
+/// says so, and the editor's guard against a sidecar out of reach with
+/// it. The same looks at the `.gcd`'s places as `Sidecar::find`'s.
+fn sidecar_of(raw: &Path, looks: bool) -> SidecarRead {
     disk_call();
-    let path = Sidecar::find(raw);
+    let mut unlooked = None;
+    let mut path = Sidecar::look(raw).unwrap_or_else(|e| {
+        unlooked = Some(format!("{}: {e}", raw.display()));
+        None
+    });
     let greycard_edit_io::xmp::Beside { own: xmp, shared } = greycard_edit_io::xmp::beside(raw);
     if path.is_none() && xmp.is_none() && shared.is_none() {
-        return None;
+        return SidecarRead {
+            now: None,
+            unlooked,
+        };
     }
-    let json = path.as_deref().and_then(|p| std::fs::read(p).ok());
+    let json = match path.as_deref() {
+        Some(p) => match std::fs::read(p) {
+            Ok(bytes) => Some(bytes),
+            Err(e) => {
+                if !greycard_edit::looked_not_there(&e) {
+                    unlooked = Some(format!("{}: {e}", p.display()));
+                }
+                path = None;
+                None
+            }
+        },
+        None => None,
+    };
     let xmp_bytes = xmp
         .as_deref()
         .and_then(|p| greycard_edit_io::xmp::bytes_of(p).ok());
     if json.is_none() && xmp_bytes.is_none() && shared.is_none() {
-        return None;
+        return SidecarRead {
+            now: None,
+            unlooked,
+        };
     }
     let mtime = path
         .as_deref()
@@ -2075,14 +2107,36 @@ fn sidecar_of(raw: &Path, looks: bool) -> Option<SidecarNow> {
         hasher.update(&(s.bytes.len() as u64).to_le_bytes());
         hasher.update(&s.bytes);
     }
-    Some(SidecarNow {
-        path,
-        hash: hasher.finalize().to_hex().to_string(),
-        mtime,
-        json,
-        xmp,
-        shared,
-    })
+    SidecarRead {
+        now: Some(SidecarNow {
+            path,
+            hash: hasher.finalize().to_hex().to_string(),
+            mtime,
+            json,
+            xmp,
+            shared,
+        }),
+        unlooked,
+    }
+}
+
+/// The frames of `folder` whose `.gcd` a pass could not look at, said
+/// once in the log: their number and the first's error.
+fn say_unlooked(folder: &Path, (n, first): &(usize, Option<String>)) {
+    if let Some(first) = first {
+        log::warn!(
+            "{}: {n} sidecar(s) could not be looked at (the first: {first}); rows with one on \
+             record keep their marks",
+            folder.display()
+        );
+    }
+}
+
+/// What [`sidecar_of`] read, and what it could not look at.
+struct SidecarRead {
+    now: Option<SidecarNow>,
+    /// Why the `.gcd` could not be looked at, when it could not.
+    unlooked: Option<String>,
 }
 
 impl Row {
@@ -2164,6 +2218,9 @@ struct Looked<'a> {
     /// A row with this file's hash whose file is gone from a folder
     /// still in use: the move's other end, as the first phase found it.
     moved: Option<(i64, Vec<u8>)>,
+    /// The `.gcd` could not be looked at ([`sidecar_of`]): a row with
+    /// one on record keeps its meta as it was.
+    unlooked: bool,
 }
 
 #[cfg(test)]
@@ -2235,7 +2292,9 @@ struct Ahead {
     mosaic: Option<Read<FileMosaic>>,
     /// The frame's start read ahead, for a row that had not had it read.
     lift: Option<FrameStart>,
-    sidecar: Option<SidecarNow>,
+    /// The sidecar read ahead, and what of it could not be looked at
+    /// ([`sidecar_of`]).
+    sidecar: SidecarRead,
     summary: Summary,
     /// What the reads ahead read of a raw with an XMP beside it, for
     /// a Lightroom take to read again from rather than the share
@@ -2250,7 +2309,7 @@ fn read_ahead(path: &Path, hint: Option<Row>, looks: bool) -> Ahead {
     crate::fixture::held_read(path);
     let mut kept = greycard_core::kept::Kept::default();
     let mut ahead = kept.keep(|| read_ahead_kept(path, hint, looks));
-    if looks && ahead.sidecar.as_ref().is_some_and(|s| s.xmp.is_some()) {
+    if looks && ahead.sidecar.now.as_ref().is_some_and(|s| s.xmp.is_some()) {
         // Held until the pass takes this file, behind the reads before
         // it: not counted at the gate on the buffers a raw's length, or
         // the read the pass waits on could wait behind it.
@@ -2272,7 +2331,10 @@ fn read_ahead_kept(path: &Path, hint: Option<Row>, looks: bool) -> Ahead {
         style: None,
         mosaic: None,
         lift: None,
-        sidecar: None,
+        sidecar: SidecarRead {
+            now: None,
+            unlooked: None,
+        },
         summary: Summary::default(),
         kept: None,
     };
@@ -2310,8 +2372,7 @@ fn read_ahead_kept(path: &Path, hint: Option<Row>, looks: bool) -> Ahead {
         // Not hashed: the pass goes no further with it.
         (None, None) => Stars::Probed(Some(Default::default())),
     };
-    let sidecar = ahead.sidecar.as_ref();
-    ahead.summary = summary_with(sidecar, path, &stars);
+    ahead.summary = summary_with(ahead.sidecar.now.as_ref(), path, &stars);
     ahead
 }
 
@@ -2387,6 +2448,9 @@ fn index_paths(
     // takes, not their reads one after another. Takes and reads ahead
     // share the share's few reads at once.
     let mut takes_out = far.map(TakesOut::new);
+    // The frames whose `.gcd` could not be looked at, and the first's
+    // error: said once for the folder ([`say_unlooked`]).
+    let mut unlooked_seen: (usize, Option<String>) = (0, None);
     for (done, path) in files.iter().enumerate() {
         said_buffers();
         let before = Before {
@@ -2618,7 +2682,7 @@ fn index_paths(
                 let stars = stars.clone();
                 let read = move |p: &Path| {
                     let sidecar = sidecar_of(p, looks);
-                    let summary = summary_with(sidecar.as_ref(), p, &stars);
+                    let summary = summary_with(sidecar.now.as_ref(), p, &stars);
                     (sidecar, summary)
                 };
                 let (sidecar, summary) = match far {
@@ -2641,6 +2705,17 @@ fn index_paths(
                 (sidecar, summary, None)
             }
         };
+        // A `.gcd` that could not be looked at: counted, said once for
+        // the folder at the end, and the row written with its meta kept
+        // where it has a `.gcd` on record (`write_looked`).
+        let SidecarRead {
+            now: sidecar,
+            unlooked,
+        } = sidecar;
+        if let Some(why) = &unlooked {
+            unlooked_seen.0 += 1;
+            unlooked_seen.1.get_or_insert_with(|| why.clone());
+        }
         // A raw with no edit of ours (no `.gcd`, or one with meta alone)
         // and a Lightroom develop beside it: taken as an open takes it,
         // and written, after any carry above, so the row says what an
@@ -2652,7 +2727,10 @@ fn index_paths(
             Plan::Same(row, ..) => row.same_sidecar(sidecar.as_ref()),
             _ => false,
         };
+        // No take over a `.gcd` that could not be looked at: it would
+        // write over what may be there.
         let (sidecar, summary) = if let Some(placement) = takes
+            && unlooked.is_none()
             && !looked_at
             && !summary.edited
             && summary.versions.is_empty()
@@ -2675,7 +2753,15 @@ fn index_paths(
                     greycard_edit_io::on_disk::frame_shape,
                     greycard_edit_io::on_disk::Lift::Left,
                 );
-                let sidecar = sidecar_of(p, true);
+                // A `.gcd` that could not be looked at after the take:
+                // the row as the pass read it before.
+                let SidecarRead {
+                    now: sidecar,
+                    unlooked: None,
+                } = sidecar_of(p, true)
+                else {
+                    return None;
+                };
                 // A take that wrote no `.gcd` leaves the camera's stars
                 // where they were.
                 let summary = summary_with(sidecar.as_ref(), p, &stars);
@@ -2710,6 +2796,7 @@ fn index_paths(
             sidecar,
             summary,
             moved,
+            unlooked: unlooked.is_some(),
         });
         // The takes out and the reads ahead the pass waits on next, a
         // read at the least while files are left, no more than the reads
@@ -2747,10 +2834,12 @@ fn index_paths(
             listings = Listings::default();
             if stop() {
                 report.stopped = true;
+                say_unlooked(folder, &unlooked_seen);
                 return Ok(report);
             }
         }
     }
+    say_unlooked(folder, &unlooked_seen);
     if let Some(out) = takes_out.as_mut()
         && let Err(stop) = out.all_answered(&mut looked)
     {
@@ -3002,6 +3091,7 @@ fn write_looked(
         sidecar,
         summary,
         moved,
+        unlooked,
     } in looked.drain(..)
     {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -3013,6 +3103,9 @@ fn write_looked(
             Plan::Same(row, style, mosaic, lift, exif) => {
                 let snapshot = row.clone();
                 let row = current(tx, &key, row)?;
+                // Its `.gcd` on record and not to be looked at: the meta
+                // as it was.
+                let keep = unlooked && row.sidecar.is_some();
                 let mut reframed = false;
                 // EXIF read again: every column the probe fills, and
                 // nothing of the hash, the focus, or the whole file's
@@ -3062,7 +3155,7 @@ fn write_looked(
                 }
                 // A camera's frame read anew changes the key of an edit
                 // with no crop: the row's keys are written again.
-                if reframed && seen.sidecar.is_some() && !wrote_since(&snapshot, &row) {
+                if reframed && !keep && seen.sidecar.is_some() && !wrote_since(&snapshot, &row) {
                     write_meta(tx, row.id, seen)?;
                 }
                 // A row from before the camera's stars, or before the
@@ -3072,16 +3165,20 @@ fn write_looked(
                 // read for them stays unread.
                 let stars_read = row.camera_stars.is_none() && seen.summary.camera_stars.is_some();
                 let words_read = row.camera_words.is_none() && seen.summary.camera_words.is_some();
-                if (stars_read || words_read) && !wrote_since(&snapshot, &row) {
+                if (stars_read || words_read) && !keep && !wrote_since(&snapshot, &row) {
                     write_meta(tx, row.id, seen)?;
                 }
-                settle_same(tx, &snapshot, row, seen, report)?;
+                settle_same(tx, &snapshot, row, seen, keep, report)?;
             }
             Plan::Changed { row, hash, exif } => {
                 let snapshot = row.clone();
                 let row = current(tx, &key, row)?;
                 let reframed = camera_frame_now(tx, row.id)? != exif.style.camera_frame_text();
+                // The file's own hash and EXIF whatever its `.gcd` says,
+                // so it is not hashed again at every pass; its meta as it
+                // was when the `.gcd` on record could not be looked at.
                 update_file(tx, row.id, size, mtime, &hash, &exif)?;
+                let keep = unlooked && row.sidecar.is_some();
                 // With no `.gcd`, the meta is partly the file's own (its
                 // camera's stars, the words in its packet another
                 // program rewrote), so it is written again with it.
@@ -3091,11 +3188,12 @@ fn write_looked(
                 // and a later pass reads them and writes it then.
                 let no_gcd = seen.sidecar.is_none_or(|s| s.path.is_none());
                 let inside_read = seen.summary.camera_words.is_some();
-                if no_gcd && !inside_read {
+                if no_gcd && !inside_read && !keep {
                     tx.prepare_cached("UPDATE files SET camera_words = NULL WHERE id = ?")?
                         .execute(params![row.id])?;
                 }
-                if !wrote_since(&snapshot, &row)
+                if !keep
+                    && !wrote_since(&snapshot, &row)
                     && (reframed || (no_gcd && inside_read) || !row.same_sidecar(seen.sidecar))
                 {
                     write_meta(tx, row.id, seen)?;
@@ -3145,7 +3243,16 @@ fn write_looked(
                         mtime,
                         id
                     ])?;
-                    write_meta(tx, id, seen)?;
+                    // The moved row's meta kept when its `.gcd` on record
+                    // could not be looked at in the new place.
+                    let had_gcd = || -> Result<bool> {
+                        Ok(tx
+                            .prepare_cached("SELECT sidecar IS NOT NULL FROM files WHERE id = ?")?
+                            .query_row(params![id], |r| r.get(0))?)
+                    };
+                    if !(unlooked && had_gcd()?) {
+                        write_meta(tx, id, seen)?;
+                    }
                     // A rename within the folder: the old row is this
                     // one, and is not to be marked missing.
                     existing.remove(&old_path);
@@ -3257,6 +3364,7 @@ fn settle_same(
     snapshot: &Row,
     row: Row,
     seen: Seen<'_>,
+    keep: bool,
     report: &mut Report,
 ) -> Result<()> {
     if row.missing {
@@ -3264,7 +3372,7 @@ fn settle_same(
             .execute(params![row.id])?;
         report.returned += 1;
     }
-    if wrote_since(snapshot, &row) || row.same_sidecar(seen.sidecar) {
+    if keep || wrote_since(snapshot, &row) || row.same_sidecar(seen.sidecar) {
         report.unchanged += 1;
     } else {
         write_meta(tx, row.id, seen)?;
@@ -13871,7 +13979,7 @@ pub(crate) mod tests {
                 let raw = path_from_bytes(&path);
                 assert_eq!(
                     hash,
-                    sidecar_of(&raw, true).map(|s| s.hash),
+                    sidecar_of(&raw, true).now.map(|s| s.hash),
                     "{}",
                     raw.display()
                 );
@@ -14282,8 +14390,8 @@ pub(crate) mod tests {
         let mut s = Sidecar::default();
         s.meta.rating = 2;
         s.save(&rated).unwrap();
-        assert!(sidecar_of(&alone, true).is_none());
-        let now = sidecar_of(&rated, true).expect("the .gcd");
+        assert!(sidecar_of(&alone, true).now.is_none());
+        let now = sidecar_of(&rated, true).now.expect("the .gcd");
         assert!(now.json.is_some());
 
         let mut lib = Library::open_in_memory().unwrap();
@@ -15167,5 +15275,215 @@ pub(crate) mod tests {
         assert!(raw.sidecar.meta.keywords.is_empty());
         assert_eq!(made.sidecar.meta.keywords, ["sea", "rocks"]);
         assert_eq!(made.sidecar.meta.rating, 4, "the .gcd's rating");
+    }
+
+    /// A row says whether the last pass found a `.gcd` for its frame
+    /// (`RowMeta::gcd`): a `.gcd` with marks alone does, an XMP alone
+    /// and nothing at all do not.
+    #[test]
+    fn a_row_says_whether_its_frame_has_a_gcd() {
+        let dir = scratch("row-gcd");
+        let (marked, xmp_only, bare) = (dir.join("a.tif"), dir.join("b.tif"), dir.join("c.tif"));
+        for (i, p) in [&marked, &xmp_only, &bare].iter().enumerate() {
+            write_frame(p, &R6, i as u16 + 1);
+        }
+        let mut s = Sidecar::default();
+        s.meta.rating = 3;
+        s.save(&marked).unwrap();
+        std::fs::write(
+            greycard_edit_io::xmp::short_path(&xmp_only),
+            br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"/></rdf:RDF></x:xmpmeta>"#,
+        )
+        .unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        let (m, x, b) = (
+            row_of(&lib, &marked),
+            row_of(&lib, &xmp_only),
+            row_of(&lib, &bare),
+        );
+        greycard_core::testing::remove_dir_retry(&dir);
+        assert!(!m.edited && m.meta.rating == 3 && m.gcd, "{m:?}");
+        assert_eq!((x.meta.rating, x.gcd), (2, false), "{x:?}");
+        assert!(!b.gcd, "{b:?}");
+    }
+
+    /// Paths given a mode for a test, each put back to its own when the
+    /// guard goes, a failed assert included, so the scratch folder can
+    /// always be removed.
+    #[cfg(unix)]
+    struct Modes(Vec<(PathBuf, u32)>);
+
+    #[cfg(unix)]
+    impl Modes {
+        fn set(paths: &[&Path], mode: u32) -> Modes {
+            use std::os::unix::fs::PermissionsExt;
+            let mut kept = Vec::new();
+            for p in paths {
+                let was = std::fs::metadata(p).unwrap().permissions().mode();
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+                kept.push((p.to_path_buf(), was));
+            }
+            Modes(kept)
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for Modes {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            for (p, mode) in &self.0 {
+                let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(*mode));
+            }
+        }
+    }
+
+    /// Whether this run reads what a mode of 000 shuts (as root).
+    #[cfg(unix)]
+    fn reads_shut(p: &Path) -> bool {
+        std::fs::read_dir(p).is_ok() || std::fs::read(p).is_ok()
+    }
+
+    /// A pass that cannot look at a frame's `.gcd` (its hidden folder
+    /// locked, or a `.gcd` that will not read) keeps the meta of a row
+    /// with one on record: the column that says the frame has one, and
+    /// its marks, stand, and nothing is an error. A `.gcd` surely
+    /// deleted clears it.
+    #[cfg(unix)]
+    #[test]
+    fn a_pass_that_cannot_look_at_a_gcd_keeps_the_row() {
+        let dir = scratch("gcd-out-of-reach");
+        let (hidden, beside) = (dir.join("a.tif"), dir.join("b.tif"));
+        write_frame(&hidden, &R6, 1);
+        write_frame(&beside, &R5, 2);
+        let mut s = Sidecar::default();
+        s.meta.rating = 4;
+        s.save_unchecked(&hidden, Placement::Folder).unwrap();
+        s.save_unchecked(&beside, Placement::Beside).unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        assert!(row_of(&lib, &hidden).gcd && row_of(&lib, &beside).gcd);
+        let folder = dir.join(greycard_edit::SIDECAR_FOLDER);
+        let gcd = Sidecar::path_in(&beside, Placement::Beside);
+        let report = {
+            let modes = Modes::set(&[&folder, &gcd], 0o000);
+            if reads_shut(&gcd) {
+                drop(modes);
+                greycard_core::testing::remove_dir_retry(&dir);
+                return;
+            }
+            lib.index_folder(&dir, &mut quiet()).unwrap()
+        };
+        let (h, b) = (row_of(&lib, &hidden), row_of(&lib, &beside));
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert_eq!(report.missing, 0, "{report:?}");
+        assert_eq!((h.gcd, h.meta.rating), (true, 4), "{h:?}");
+        assert_eq!((b.gcd, b.meta.rating), (true, 4), "{b:?}");
+        // Back, and one deleted: that one's row says so.
+        std::fs::remove_file(Sidecar::path_in(&hidden, Placement::Folder)).unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        let (h, b) = (row_of(&lib, &hidden), row_of(&lib, &beside));
+        greycard_core::testing::remove_dir_retry(&dir);
+        assert_eq!((h.gcd, h.meta.rating), (false, 0), "{h:?}");
+        assert!(b.gcd);
+    }
+
+    /// A frame new to the index whose `.gcd` cannot be looked at (its
+    /// hidden folder another account's) gets its row all the same, its
+    /// marks from what could be read (the XMP beside it), and no error:
+    /// a fresh row has nothing to keep. A `.gcd` beside the frame that
+    /// reads is found whatever the hidden folder says.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_frame_whose_gcd_cannot_be_looked_at_gets_its_row() {
+        let dir = scratch("gcd-fresh-out-of-reach");
+        let folder = dir.join(greycard_edit::SIDECAR_FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        let (bare, xmp, ours) = (dir.join("a.tif"), dir.join("b.tif"), dir.join("c.tif"));
+        for (i, p) in [&bare, &xmp, &ours].iter().enumerate() {
+            write_frame(p, &R6, i as u16 + 1);
+        }
+        std::fs::write(
+            greycard_edit_io::xmp::short_path(&xmp),
+            br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"/></rdf:RDF></x:xmpmeta>"#,
+        )
+        .unwrap();
+        let mut s = Sidecar::default();
+        s.meta.rating = 5;
+        s.save_unchecked(&ours, Placement::Beside).unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        let report = {
+            let modes = Modes::set(&[&folder], 0o000);
+            if reads_shut(&folder) {
+                drop(modes);
+                greycard_core::testing::remove_dir_retry(&dir);
+                return;
+            }
+            lib.index_folder(&dir, &mut quiet()).unwrap()
+        };
+        let rows: Vec<_> = [&bare, &xmp, &ours]
+            .iter()
+            .map(|p| row_of(&lib, p))
+            .collect();
+        greycard_core::testing::remove_dir_retry(&dir);
+        assert_eq!(report.added, 3, "{report:?}");
+        assert!(report.errors.is_empty(), "{report:?}");
+        let got: Vec<(bool, u8)> = rows.iter().map(|r| (r.gcd, r.meta.rating)).collect();
+        assert_eq!(got, [(false, 0), (false, 2), (true, 5)]);
+    }
+
+    /// A raw whose `.gcd`'s name would be too long for any file (the
+    /// raw's own name at the limit) has no `.gcd`: its row is written, and
+    /// its look is no error.
+    #[cfg(unix)]
+    #[test]
+    fn a_raw_whose_gcd_name_is_too_long_has_none() {
+        let dir = scratch("gcd-name-too-long");
+        let raw = dir.join(format!("{}.tif", "a".repeat(248)));
+        write_frame(&raw, &R6, 1);
+        assert!(Sidecar::look(&raw).unwrap().is_none());
+        let read = sidecar_of(&raw, false);
+        assert!(read.now.is_none() && read.unlooked.is_none());
+        let mut lib = Library::open_in_memory().unwrap();
+        let report = lib.index_folder(&dir, &mut quiet()).unwrap();
+        greycard_core::testing::remove_dir_retry(&dir);
+        assert_eq!(report.added, 1, "{report:?}");
+        assert!(report.errors.is_empty(), "{report:?}");
+    }
+
+    /// A raw that changed while its `.gcd` on record cannot be looked at
+    /// has its own hash and EXIF written, so the next pass does not hash
+    /// it again; its marks are kept as they were.
+    #[cfg(unix)]
+    #[test]
+    fn a_changed_raw_whose_gcd_cannot_be_looked_at_is_hashed_once() {
+        let dir = scratch("gcd-changed-out-of-reach");
+        let raw = dir.join("a.tif");
+        write_frame(&raw, &R6, 1);
+        let mut s = Sidecar::default();
+        s.meta.rating = 3;
+        s.save_unchecked(&raw, Placement::Folder).unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        let before = row_of(&lib, &raw).hash;
+        let folder = dir.join(greycard_edit::SIDECAR_FOLDER);
+        let (first, second) = {
+            let modes = Modes::set(&[&folder], 0o000);
+            if reads_shut(&folder) {
+                drop(modes);
+                greycard_core::testing::remove_dir_retry(&dir);
+                return;
+            }
+            write_frame(&raw, &R5, 7);
+            let first = lib.index_folder(&dir, &mut quiet()).unwrap();
+            let second = lib.index_folder(&dir, &mut quiet()).unwrap();
+            (first, second)
+        };
+        let row = row_of(&lib, &raw);
+        greycard_core::testing::remove_dir_retry(&dir);
+        assert_eq!(first.changed, 1, "{first:?}");
+        assert_eq!(second.changed, 0, "not hashed again: {second:?}");
+        assert_ne!(row.hash, before, "the raw's own hash");
+        assert_eq!((row.gcd, row.meta.rating), (true, 3), "{row:?}");
     }
 }

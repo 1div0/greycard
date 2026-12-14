@@ -130,8 +130,8 @@ pub(crate) struct Ask {
     /// What the row knows of the frame's lift and its camera's stars
     /// ([`FromRow::knows`]).
     pub(crate) knows: Knows,
-    /// The row stands in with an edit, an export, or a version on record
-    /// ([`on_record`]): a `.gcd` not found is looked at again
+    /// The row stands in with a `.gcd`, an edit, an export, or a version
+    /// on record ([`on_record`]): a `.gcd` not found is looked at again
     /// ([`look_again`]).
     pub(crate) looks: bool,
 }
@@ -152,17 +152,65 @@ impl Ask {
     }
 }
 
-/// Whether `row` stands in with an edit, an export, or a version on
-/// record: a read that finds no `.gcd` then is not believed over it,
-/// unless it was surely deleted ([`take`]).
+/// Whether `row` stands in with a `.gcd` (marks alone in it are the
+/// frame's), an edit, an export, or a version on record: a read that
+/// finds no `.gcd` then is not believed over it, unless it was surely
+/// deleted ([`take`]).
 fn on_record(row: &FromRow) -> bool {
-    !row.read && (row.edited || row.exported || !row.versions.is_empty())
+    !row.read && (row.gcd || row.edited || row.exported || !row.versions.is_empty())
+}
+
+/// The status line's words for a frame left alone, its `.gcd` not found
+/// where its row has one ([`take`]).
+pub(crate) fn missing_words(path: &Path) -> String {
+    tr!(
+        "{name}: sidecar missing, left alone",
+        name = file_name(path)
+    )
+}
+
+/// [`missing_words`] for `n` frames: one by its name, more by their
+/// count.
+fn missing_words_for(st: &State, files: &[usize]) -> Option<String> {
+    match files {
+        [] => None,
+        [one] => st.files.get(*one).map(|p| missing_words(p)),
+        many => Some(tr!("{n} photo: sidecar missing, left alone"
+            | "{n} photos: sidecars missing, left alone" % many.len())),
+    }
+}
+
+/// The status line's words for those of `cells` whose files were left
+/// alone, their `.gcd` not found ([`missing_words`]); none when none
+/// were. What an action over a set says over its own report, the
+/// refusal being the word that matters.
+pub(crate) fn missing_said(st: &State, cells: &[usize]) -> Option<String> {
+    let mut files: Vec<usize> = Vec::new();
+    for &c in cells {
+        if let Some(f) = st.file_at(c)
+            && left_missing(st, f)
+            && !files.contains(&f)
+        {
+            files.push(f);
+        }
+    }
+    missing_words_for(st, &files)
+}
+
+/// Whether file `file`'s last read did not take for its `.gcd` not
+/// found ([`FromRow::missing`]).
+fn left_missing(st: &State, file: usize) -> bool {
+    st.from_row
+        .get(file)
+        .is_some_and(|r| r.unread.is_some() && r.missing)
 }
 
 /// Each of `held` (`paths`' reads) that found no `.gcd` where `looks`
 /// says its row has one on record, looked at again
 /// ([`Sidecar::surely_none_in`]) and marked `gone` when it was surely
-/// deleted. Only on a local volume ([`local_volume`]): on a share the
+/// deleted; one whose places would not be looked at (`Sidecar::look`,
+/// a hidden folder locked) is a sidecar that could not be read, not one
+/// missing. Only on a local volume ([`local_volume`]): on a share the
 /// stat's "not found" and the save's own check read the same cached
 /// view, and the row's refusal stands. Each folder is listed once,
 /// whatever number of its frames are looked at, and the folders on the
@@ -181,9 +229,26 @@ fn look_again(paths: &[PathBuf], held: &mut [Held], looks: &[bool]) {
     if folders.is_empty() {
         return;
     }
-    let gone: Vec<usize> = folders
+    // Each frame: surely deleted (`Ok(true)`), or not (`Ok(false)`), or
+    // its sidecar's places would not be looked at (the error).
+    let found: Vec<(usize, Result<bool, String>)> = folders
         .into_par_iter()
         .flat_map_iter(|(folder, frames)| {
+            // A look that failed otherwise than "not there": a sidecar
+            // that could not be read, not one missing.
+            let (unlooked, frames): (Vec<_>, Vec<_>) = frames
+                .into_iter()
+                .map(|i| (i, Sidecar::look(&paths[i])))
+                .partition(|(_, look)| look.is_err());
+            let mut out: Vec<(usize, Result<bool, String>)> = unlooked
+                .into_iter()
+                .map(|(i, look)| {
+                    (
+                        i,
+                        Err(look.err().map(|e| e.to_string()).unwrap_or_default()),
+                    )
+                })
+                .collect();
             if !local_volume(folder) {
                 tracing::info!(
                     "{}: not on a local volume; {} sidecar(s) not found there are not taken \
@@ -191,18 +256,23 @@ fn look_again(paths: &[PathBuf], held: &mut [Held], looks: &[bool]) {
                     folder.display(),
                     frames.len()
                 );
-                return Vec::new();
+                return out;
             }
             let beside = greycard_edit::Listing::of(folder);
             let hidden = greycard_edit::Listing::of(&folder.join(greycard_edit::SIDECAR_FOLDER));
-            frames
-                .into_iter()
-                .filter(|&i| Sidecar::surely_none_in(&paths[i], &beside, &hidden))
-                .collect()
+            out.extend(
+                frames
+                    .into_iter()
+                    .map(|(i, _)| (i, Ok(Sidecar::surely_none_in(&paths[i], &beside, &hidden)))),
+            );
+            out
         })
         .collect();
-    for i in gone {
-        held[i].gone = true;
+    for (i, found) in found {
+        match found {
+            Ok(gone) => held[i].gone = gone,
+            Err(e) => held[i].trouble = Some(Trouble::Unreadable(e)),
+        }
     }
 }
 
@@ -543,27 +613,27 @@ pub(crate) fn refused(st: &State, c: usize, what: &str) -> Option<String> {
     }
     let name = file_name(st.path_at(c)?);
     let file = st.file_at(c)?;
-    Some(
-        if st.from_row.get(file).is_some_and(|r| r.unread.is_some()) {
-            tr!(
-                "{name}'s sidecar could not be read: {what}",
-                name = name,
-                what = what
-            )
-        } else if st.views.pick_pending.as_deref() == st.path_at(c).map(PathBuf::as_path) {
-            tr!(
-                "{name}'s sidecar is still being read: {what}",
-                name = name,
-                what = what
-            )
-        } else {
-            tr!(
-                "{name}'s sidecar did not come in: {what}",
-                name = name,
-                what = what
-            )
-        },
-    )
+    Some(if left_missing(st, file) {
+        missing_words(&st.files[file])
+    } else if st.from_row.get(file).is_some_and(|r| r.unread.is_some()) {
+        tr!(
+            "{name}'s sidecar could not be read: {what}",
+            name = name,
+            what = what
+        )
+    } else if st.views.pick_pending.as_deref() == st.path_at(c).map(PathBuf::as_path) {
+        tr!(
+            "{name}'s sidecar is still being read: {what}",
+            name = name,
+            what = what
+        )
+    } else {
+        tr!(
+            "{name}'s sidecar did not come in: {what}",
+            name = name,
+            what = what
+        )
+    })
 }
 
 /// What runs on the window's thread once a request's sidecars are in:
@@ -1793,6 +1863,9 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
     let mut to_read: Vec<usize> = Vec::new();
     let mut offline: Option<PathBuf> = None;
     let mut unread: Option<String> = None;
+    // Files left alone, their `.gcd` not found: said once, by their
+    // number when more than one, after the reads.
+    let mut missing: Vec<usize> = Vec::new();
     for &c in cells {
         let Some(file) = st.file_at(c) else {
             continue;
@@ -1801,6 +1874,10 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
             kept.push(c);
         } else if let Some(root) = offline_root(st, c) {
             offline.get_or_insert(root);
+        } else if left_missing(st, file) {
+            if !missing.contains(&file) {
+                missing.push(file);
+            }
         } else if let Some(why) = &st.from_row[file].unread {
             // A request's read just failed on it: left out, not read
             // again on the window's thread.
@@ -1865,6 +1942,14 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
             );
         }
     }
+    for &file in &failed {
+        if left_missing(st, file) && !missing.contains(&file) {
+            missing.push(file);
+        }
+    }
+    if let Some(said) = missing_words_for(st, &missing) {
+        app.set_status(said.into());
+    }
     // A sidecar that could not be read is left out: whatever the
     // caller would write, it would write over the frame's own. A
     // version's cell whose line the read found gone stays: a file action
@@ -1910,24 +1995,27 @@ fn take(st: &mut State, app: &App, file: usize, held: Held) -> bool {
     // is stale, and the frame opens as new (issue 603). Nothing here asks
     // the disk.
     let deleted = recorded && trouble == Some(Trouble::Missing) && gone;
+    let missing = trouble == Some(Trouble::Missing) && recorded && !deleted;
     let why = match &trouble {
         Some(Trouble::Unreadable(e)) => Some(unreadable_words(&st.files[file], e)),
-        Some(Trouble::Missing) if recorded && !deleted => {
+        Some(Trouble::Missing) if missing => {
             // A version, edited or not, is data the default must not go
             // over: its cell would go at the next turn, and the next save
-            // would write a sidecar without it over the real one.
-            Some(tr!(
-                "{}'s sidecar was not found, though the library has an edit, an \
-                 export or a version of it on record; nothing is written over it",
-                file_name(&st.files[file])
-            ))
+            // would write a sidecar without it over the real one. Marks
+            // alone in a `.gcd` are the frame's too.
+            tracing::warn!(
+                "{}: its sidecar was not found, though the library has a sidecar, an edit, \
+                 an export or a version of it on record; nothing is written over it",
+                st.files[file].display()
+            );
+            Some(missing_words(&st.files[file]))
         }
         _ => None,
     };
     if deleted {
         tracing::info!(
-            "{}: its sidecar is gone, though the library had an edit, an export or a \
-             version of it on record; opened as a new frame",
+            "{}: its sidecar is gone, though the library had a sidecar, an edit, an export \
+             or a version of it on record; opened as a new frame",
             file_name(&st.files[file])
         );
         // The row brought up to date, its marks and versions with it.
@@ -1936,12 +2024,16 @@ fn take(st: &mut State, app: &App, file: usize, held: Held) -> bool {
         }
     }
     if let Some(why) = why {
-        tracing::warn!("{why}");
+        // The missing case said its detail above.
+        if !missing {
+            tracing::warn!("{why}");
+        }
         app.set_status(why.clone().into());
         // A loaded frame read again (another writer's file) is held
         // too, keeping what it held.
         st.from_row[file].read = false;
         st.from_row[file].unread = Some(why);
+        st.from_row[file].missing = missing;
         return false;
     }
     st.sidecars[file] = sidecar;
@@ -3200,6 +3292,7 @@ mod camera_frames {
             start: None,
             camera_stars: None,
             camera_words: None,
+            gcd: false,
         }
     }
 

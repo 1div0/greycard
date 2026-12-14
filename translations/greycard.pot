@@ -9369,6 +9369,16 @@ msgid "Reading sidecars... {read} of {total}"
 msgstr ""
 
 #: crates/greycard-ui/src/rows.rs
+msgid "{name}: sidecar missing, left alone"
+msgstr ""
+
+#: crates/greycard-ui/src/rows.rs
+msgid "{n} photo: sidecar missing, left alone"
+msgid_plural "{n} photos: sidecars missing, left alone"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/rows.rs
 msgid "{}'s sidecar could not be read ({e}); nothing is written over it"
 msgstr ""
 
@@ -9683,15 +9693,6 @@ msgstr ""
 
 #: crates/greycard-ui/src/rows.rs
 msgid ": left out"
-msgstr ""
-
-#. A version, edited or not, is data the default must not go
-#. over: its cell would go at the next turn, and the next save
-#. would write a sidecar without it over the real one.
-#: crates/greycard-ui/src/rows.rs
-msgid ""
-"{}'s sidecar was not found, though the library has an edit, an export or a "
-"version of it on record; nothing is written over it"
 msgstr ""
 
 #. Tool strip: Develop adjustment sections
