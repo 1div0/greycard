@@ -153,6 +153,11 @@ pub enum Mosaic {
     Bayer,
     /// Fujifilm's 6x6 X-Trans at any phase.
     XTrans,
+    /// Any other pattern of red, green, and blue filters alone, with all
+    /// three in it: the 4x2 RGBGBGRG a converter writes for a Super CCD
+    /// body. Bilinear is the one demosaic that takes it, and the steps
+    /// that read a Bayer or X-Trans layout stand down.
+    OtherRgb,
     /// Any other pattern: no demosaic of the engine's takes it.
     Other,
 }
@@ -164,9 +169,18 @@ impl CfaPattern {
             Mosaic::XTrans
         } else if crate::develop::rcd::is_bayer(self) {
             Mosaic::Bayer
+        } else if self.has_every_rgb() {
+            Mosaic::OtherRgb
         } else {
             Mosaic::Other
         }
+    }
+
+    /// True when every filter is red, green, or blue and each of the
+    /// three is there.
+    fn has_every_rgb(&self) -> bool {
+        self.is_rgb()
+            && (0..3).all(|c| self.colors.iter().any(|color| color.rgb_index() == Some(c)))
     }
 }
 

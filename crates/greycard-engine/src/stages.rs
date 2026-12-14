@@ -1364,6 +1364,19 @@ pub fn stages(
                     );
                     None
                 }
+                // Its networks are a Bayer one and an X-Trans one; any
+                // other RGB mosaic develops with the bilinear demosaic.
+                Some(_)
+                    if pattern
+                        .as_ref()
+                        .is_some_and(|p| p.mosaic() == greycard_core::raw::Mosaic::OtherRgb) =>
+                {
+                    s.skip(
+                        LEARNED_DENOISER,
+                        Skip::Unavailable("the learned denoiser needs a Bayer or X-Trans mosaic"),
+                    );
+                    None
+                }
                 // On record as off this card: it lost the card while it
                 // ran.
                 Some(_) if crate::ai::learned_off_card() => {
@@ -3662,6 +3675,35 @@ mod tests {
         };
         assert!(denoises(&linear(false)));
         assert!(!denoises(&linear(true)));
+    }
+
+    /// Another RGB mosaic, the 4x2 RGBGBGRG of a converted Super CCD
+    /// frame: bilinear whatever the edit names, no learned denoiser
+    /// (it has a Bayer network and an X-Trans one), and a reduced bin
+    /// of two, whose every cell holds each color.
+    #[test]
+    fn another_rgb_mosaic_takes_bilinear_and_no_learned_denoiser() {
+        use greycard_core::raw::CfaColor::{Blue as B, Green as G, Red as R};
+        let mut facts = raw(0);
+        if let InputKind::Raw { pattern, .. } = &mut facts.input {
+            *pattern = Some(CfaPattern::new(4, 2, vec![R, G, B, G, B, G, R, G]).unwrap());
+        }
+        let mut learned = everything();
+        learned.noise.learned = greycard_edit::Learned::Best;
+        let s = stages(&learned, &Purpose::Viewport, &facts, None);
+        assert!(!s.ops().any(|o| matches!(o, Stage::Learned(_))));
+        assert!(s.skipped.contains(&(
+            LEARNED_DENOISER,
+            Skip::Unavailable("the learned denoiser needs a Bayer or X-Trans mosaic")
+        )));
+        assert!(
+            s.ops()
+                .any(|o| matches!(o, Stage::Demosaic(DemosaicMethod::Bilinear, _))),
+            "{:?}",
+            s.steps
+        );
+        let reduced = stages(&Edit::default(), &Purpose::Reduced, &facts, None);
+        assert!(reduced.ops().any(|o| *o == Stage::Bin(2)));
     }
 
     #[test]
