@@ -5533,7 +5533,7 @@ mod tests {
             };
             // The index's read: the probe and the mosaic as the whole
             // file gives them, and the style as the file read whole.
-            let ((probe, mosaic, style, frame, _), index_read) = index_read_counted(path).unwrap();
+            let ((probe, mosaic, style, frame, ..), index_read) = index_read_counted(path).unwrap();
             let (whole_probe, whole_mosaic) = probe_and_mosaic_source(&whole(), path).unwrap();
             assert_eq!(probe, whole_probe, "{}", path.display());
             assert_eq!(
@@ -6250,14 +6250,17 @@ fn probe_and_mosaic_with(path: &Path, ends: Ends) -> Result<(Probe, MosaicRead, 
 /// What the library's index reads of a raw: its probe, its kind of
 /// mosaic, the maker's style ([`CameraStyle::read`]), the style's failure
 /// apart, since the probe beside it stands, the camera's frame
-/// (`decode::camera_frame_path`), none where it will not read, and the
-/// rating the camera wrote ([`super::CameraRating`]).
+/// (`decode::camera_frame_path`), none where it will not read, the
+/// rating the camera wrote ([`super::CameraRating`]), and the frame's
+/// place in a sequence the camera shot (`decode::sequence_path`), its
+/// failure apart, as the style's is.
 pub type IndexRead = (
     Probe,
     MosaicRead,
     Result<Option<super::style::CameraStyle>>,
     Option<crate::raw::CameraFrame>,
     super::CameraRating,
+    Result<Option<super::Sequence>>,
 );
 
 /// [`IndexRead`] from the pieces of the file its metadata is in (see
@@ -6292,8 +6295,16 @@ fn index_read_with(path: &Path, fetch: Pieces) -> Result<(IndexRead, u64)> {
         let (probe, mosaic, read) = probe_and_mosaic_with(path, cr3_ends)?;
         let frame = super::camera_frame_path(path).ok().flatten();
         let style = super::style::CameraStyle::read(path);
+        let sequence = super::sequence_path(path);
         return Ok((
-            (probe, mosaic, style, frame, super::CameraRating::default()),
+            (
+                probe,
+                mosaic,
+                style,
+                frame,
+                super::CameraRating::default(),
+                sequence,
+            ),
             read,
         ));
     };
@@ -6312,6 +6323,12 @@ fn index_read_with(path: &Path, fetch: Pieces) -> Result<(IndexRead, u64)> {
         log::debug!("{}: the camera's frame: {e}", path.display());
         None
     });
+    // The frame's place in a sequence, from Camera Settings in the note
+    // the frame's read has just walked.
+    let sequence = guarded(
+        || half_copy_at(path),
+        || super::sequence::sequence_stream(&mut sparse),
+    );
     // rawler's box parser, which the CR3's walk runs, panics on some
     // damaged heads; that is a file read whole, as an error is.
     let pieces = match guarded(|| None, || Ok(fetch(&mut sparse)?)) {
@@ -6345,7 +6362,7 @@ fn index_read_with(path: &Path, fetch: Pieces) -> Result<(IndexRead, u64)> {
                 // Kept for a probe or a stance of the file after this
                 // read, which need no more of it than this one did.
                 crate::kept::keep_raw(path, &buf);
-                return Ok(((probe, m, style, frame, rating), tried));
+                return Ok(((probe, m, style, frame, rating, sequence), tried));
             }
             // Told by the compression tag, or by a make and model the
             // decoder's table lacks, which the pieces hold: the whole
@@ -6355,7 +6372,10 @@ fn index_read_with(path: &Path, fetch: Pieces) -> Result<(IndexRead, u64)> {
                 // The probe read from them; a stance that wants more
                 // reads the file again.
                 crate::kept::keep_raw(path, &buf);
-                return Ok(((probe, MosaicRead::Unknown, style, frame, rating), tried));
+                return Ok((
+                    (probe, MosaicRead::Unknown, style, frame, rating, sequence),
+                    tried,
+                ));
             }
             Ok((_, Err(e))) => {
                 log::debug!(
@@ -6390,7 +6410,10 @@ fn index_read_with(path: &Path, fetch: Pieces) -> Result<(IndexRead, u64)> {
                 log::warn!("{}: its mosaic: {e}", path.display());
                 MosaicRead::Unknown
             });
-            Ok(((probe, mosaic, style, frame, rating), tried + read))
+            Ok((
+                (probe, mosaic, style, frame, rating, sequence),
+                tried + read,
+            ))
         },
     )
 }

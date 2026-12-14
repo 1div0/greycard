@@ -3163,12 +3163,13 @@ fn write_looked(
                         Some(exif) => (exif, unread),
                         None => probed_here(path, report),
                     };
+                    let (bracket, shot) = exif.style.sequence_columns();
                     tx.prepare_cached(
                         "INSERT INTO files (path, folder, folder_text, name, size, mtime, hash, \
                          make, model, camera, lens, iso, focal, aperture, shutter, taken, \
                          maker, style, style_fixed, peripheral, style_read, mosaic, \
-                         camera_frame, lift, own_render, exif_unread, style_recipe) \
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
+                         camera_frame, lift, own_render, exif_unread, style_recipe, bracket, shot) \
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)",
                     )?
                     .execute(params![
                         key,
@@ -3197,6 +3198,8 @@ fn write_looked(
                         exif.start.own_render,
                         unread.then_some(1),
                         exif.style.recipe,
+                        bracket,
+                        shot,
                     ])?;
                     let id = tx.last_insert_rowid();
                     write_meta(tx, id, seen)?;
@@ -3285,7 +3288,7 @@ fn update_file(
          camera = ?, lens = ?, iso = ?, focal = ?, aperture = ?, shutter = ?, \
          taken = ?, maker = ?, style = ?, style_fixed = ?, peripheral = ?, style_read = 1, \
          style_failed = NULL, camera_frame = ?, style_recipe = ?, mosaic = ?, lift = ?, \
-         own_render = ?, focus = NULL, missing_since = NULL, \
+         own_render = ?, focus = NULL, missing_since = NULL, bracket = ?, shot = ?, \
          whole_hash = NULL, exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
@@ -3310,6 +3313,8 @@ fn update_file(
         FileMosaic::text(exif.mosaic),
         lift_column(exif.start),
         exif.start.own_render,
+        exif.style.sequence_columns().0,
+        exif.style.sequence_columns().1,
         id
     ])?;
     Ok(())
@@ -3342,7 +3347,8 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
         "UPDATE files SET make = ?, model = ?, camera = ?, lens = ?, iso = ?, focal = ?, \
          aperture = ?, shutter = ?, taken = ?, maker = ?, style = ?, style_fixed = ?, \
          peripheral = ?, style_read = 1, style_failed = NULL, camera_frame = ?, \
-         style_recipe = ?, mosaic = ?, lift = ?, own_render = ?, exif_unread = NULL WHERE id = ?",
+         style_recipe = ?, mosaic = ?, lift = ?, own_render = ?, bracket = ?, shot = ?, \
+         exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
         exif.make,
@@ -3363,6 +3369,8 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
         FileMosaic::text(exif.mosaic),
         lift_column(exif.start),
         exif.start.own_render,
+        exif.style.sequence_columns().0,
+        exif.style.sequence_columns().1,
         id
     ])?;
     Ok(())
@@ -3381,7 +3389,8 @@ fn write_style(tx: &Transaction<'_>, id: i64, style: &StyleTags) -> Result<bool>
     let reframed = camera_frame_now(tx, id)? != style.camera_frame_text();
     tx.prepare_cached(
         "UPDATE files SET maker = ?, style = ?, style_fixed = ?, peripheral = ?, \
-         camera_frame = ?, style_recipe = ?, style_read = 1, style_failed = NULL WHERE id = ?",
+         camera_frame = ?, style_recipe = ?, bracket = ?, shot = ?, style_read = 1, \
+         style_failed = NULL WHERE id = ?",
     )?
     .execute(params![
         style.maker,
@@ -3390,6 +3399,8 @@ fn write_style(tx: &Transaction<'_>, id: i64, style: &StyleTags) -> Result<bool>
         style.peripheral,
         style.camera_frame_text(),
         style.recipe,
+        style.sequence_columns().0,
+        style.sequence_columns().1,
         id
     ])?;
     Ok(reframed)
@@ -3835,7 +3846,7 @@ fn probe_now(path: &Path, report: &mut Report) -> Probed {
             // maker's tags that will not read the style alone; the
             // EXIF stands. All three from the pieces of the file they
             // are in.
-            greycard_core::decode::index_read_path(path).map(|(p, m, style, frame, rating)| {
+            greycard_core::decode::index_read_path(path).map(|(p, m, style, frame, rating, seq)| {
                 use greycard_core::decode::MosaicRead;
                 let mosaic = match m {
                     MosaicRead::Mosaic(m) => Some(FileMosaic::Mosaic(m)),
@@ -3843,11 +3854,15 @@ fn probe_now(path: &Path, report: &mut Report) -> Probed {
                     MosaicRead::Unknown => None,
                 };
                 // A new row with tags that will not read has none, and
-                // the frame if that read.
-                let style = style_tags(path, style, frame).got().unwrap_or(StyleTags {
-                    camera_frame: frame,
-                    ..StyleTags::default()
-                });
+                // the frame and the sequence if those read.
+                let sequence = seq.as_ref().ok().copied().flatten();
+                let style = style_tags(path, style, frame, seq)
+                    .got()
+                    .unwrap_or(StyleTags {
+                        camera_frame: frame,
+                        sequence,
+                        ..StyleTags::default()
+                    });
                 (p, mosaic, style, Some(rating))
             })
         }
@@ -3920,7 +3935,13 @@ fn read_style(path: &Path) -> Read<StyleTags> {
             return Read::failed(path, &e);
         }
     };
-    style_tags(path, greycard_core::decode::CameraStyle::read(path), frame)
+    let sequence = greycard_core::decode::sequence_path(path);
+    style_tags(
+        path,
+        greycard_core::decode::CameraStyle::read(path),
+        frame,
+        sequence,
+    )
 }
 
 /// A file's maker's tags would not read: a warning the first time this
@@ -3941,17 +3962,33 @@ fn tags_unread(path: &Path, why: &str) {
 }
 
 /// A raw's maker's tags as the index keeps them, the camera's frame
-/// with them; `None` for a reader's failure, a line in the log: a row
-/// read again keeps what it held, unread.
+/// and the sequence with them; `None` for a reader's failure, a line in
+/// the log: a row read again keeps what it held, unread. A sequence
+/// that will not read for the file's I/O fails the whole read, as the
+/// frame's does; one the note will not give is none, at debug, and the
+/// style is kept all the same.
 fn style_tags(
     path: &Path,
     read: greycard_core::Result<Option<greycard_core::decode::CameraStyle>>,
     frame: Option<greycard_core::raw::CameraFrame>,
+    sequence: greycard_core::Result<Option<greycard_core::decode::Sequence>>,
 ) -> Read<StyleTags> {
+    let sequence = match sequence {
+        Ok(sequence) => sequence,
+        Err(e) if matches!(e, greycard_core::Error::Io(_)) => {
+            tags_unread(path, &format!("its sequence: {e}"));
+            return Read::failed(path, &e);
+        }
+        Err(e) => {
+            log::debug!("{}: its sequence: {e}", path.display());
+            None
+        }
+    };
     match read {
-        Ok(Some(style)) => Read::Got(StyleTags::from_style(&style, frame)),
+        Ok(Some(style)) => Read::Got(StyleTags::from_style(&style, frame, sequence)),
         Ok(None) => Read::Got(StyleTags {
             camera_frame: frame,
+            sequence,
             ..StyleTags::default()
         }),
         Err(e) => {
@@ -8092,6 +8129,7 @@ pub(crate) mod tests {
                      ALTER TABLE files DROP COLUMN own_render; \
                      ALTER TABLE files DROP COLUMN camera_words; \
                      ALTER TABLE files DROP COLUMN style_recipe; \
+                     ALTER TABLE files DROP COLUMN bracket; ALTER TABLE files DROP COLUMN shot; \
                      PRAGMA user_version = 21;",
                 )
                 .unwrap();
@@ -9316,6 +9354,109 @@ pub(crate) mod tests {
         drop(lib);
         let lib = Library::open(&db).unwrap();
         assert_eq!(row(&lib, &framed).0, text);
+        drop(lib);
+        drop(held);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A schema 33 library gains `bracket` and `shot`: every Olympus
+    /// and OM System row is marked unread, and the next pass reads its
+    /// maker note once and fills them for a focus bracket's shots and
+    /// for nothing else. The step met again on a library that has the
+    /// columns adds nothing twice.
+    #[test]
+    fn a_schema_33_library_reads_the_sequence_of_its_olympus_rows() {
+        use crate::fixture::{R5, write_frame};
+        use greycard_core::testing::olympus_head_with;
+        let held = lens_name_held();
+        let dir = scratch("migrate-33");
+        let db = dir.join("library.sqlite");
+        let shoot = dir.join("shoot");
+        std::fs::create_dir_all(&shoot).unwrap();
+        let (area, whole) = ([8, 8, 5184, 3888], [0, 0, 5183, 3887]);
+        let bracket = |shot: u16| olympus_head_with(1, area, whole, Some(&[5, shot, 64, 0, 4, 39]));
+        let (p1, p2, single, tif) = (
+            shoot.join("P1.ORF"),
+            shoot.join("P2.ORF"),
+            shoot.join("P3.ORF"),
+            shoot.join("a.tif"),
+        );
+        std::fs::write(&p1, bracket(1)).unwrap();
+        std::fs::write(&p2, bracket(2)).unwrap();
+        std::fs::write(&single, olympus_head_with(1, area, whole, Some(&[]))).unwrap();
+        write_frame(&tif, &R5, 1);
+        type Columns = (String, Option<String>, Option<i64>, i64);
+        let rows = |lib: &Library| -> Vec<Columns> {
+            lib.conn
+                .prepare("SELECT name, bracket, shot, style_read FROM files ORDER BY name")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        {
+            let mut lib = Library::open(&db).unwrap();
+            lib.index_folder(&shoot, &mut quiet()).unwrap();
+            // As a schema 33 build left them: read, a maker of theirs
+            // (the heads are no raws the decoder opens, so the make is
+            // set here), and no columns.
+            lib.conn
+                .execute_batch(
+                    "UPDATE files SET style_read = 1;
+                     UPDATE files SET make = 'OM Digital Solutions' WHERE name LIKE '%.ORF';
+                     ALTER TABLE files DROP COLUMN bracket;
+                     ALTER TABLE files DROP COLUMN shot;
+                     PRAGMA user_version = 33;",
+                )
+                .unwrap();
+        }
+        let mut lib = Library::open(&db).unwrap();
+        let version: i32 = lib
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, crate::SCHEMA_VERSION);
+        let none = |name: &str, read| (name.to_string(), None, None, read);
+        assert_eq!(
+            rows(&lib),
+            [
+                none("P1.ORF", 0),
+                none("P2.ORF", 0),
+                none("P3.ORF", 0),
+                none("a.tif", 1)
+            ],
+            "the rows kept, the Olympus ones alone unread"
+        );
+        lib.index_folder(&shoot, &mut quiet()).unwrap();
+        let focus = |name: &str, shot| (name.to_string(), Some("focus".to_string()), Some(shot), 1);
+        let read = [
+            focus("P1.ORF", 1),
+            focus("P2.ORF", 2),
+            none("P3.ORF", 1),
+            none("a.tif", 1),
+        ];
+        assert_eq!(rows(&lib), read);
+        // Once: a second pass reads none.
+        let reads = || {
+            let reads = STYLE_READS.lock().unwrap();
+            [&p1, &p2, &single, &tif].map(|p| reads.get(p).copied().unwrap_or(0))
+        };
+        let before = reads();
+        assert_eq!(before[..3], [1, 1, 1]);
+        lib.index_folder(&shoot, &mut quiet()).unwrap();
+        assert_eq!(reads(), before);
+        // A library of this schema marked back to 33 comes up again,
+        // the columns kept, and its Olympus rows read once more.
+        lib.conn.execute_batch("PRAGMA user_version = 33;").unwrap();
+        drop(lib);
+        let mut lib = Library::open(&db).unwrap();
+        assert_eq!(
+            rows(&lib)[0],
+            (read[0].0.clone(), read[0].1.clone(), read[0].2, 0)
+        );
+        lib.index_folder(&shoot, &mut quiet()).unwrap();
+        assert_eq!(rows(&lib), read);
         drop(lib);
         drop(held);
         greycard_core::testing::remove_dir_retry(&dir);

@@ -125,7 +125,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// [`MIGRATIONS`] holds those, and a library they reach is brought up
 /// in place, its rows marked for the next pass to fill. A newer one
 /// is refused.
-pub const SCHEMA_VERSION: i32 = 33;
+pub const SCHEMA_VERSION: i32 = 34;
 
 /// `taken_at`'s expression, one text for [`SCHEMA`] and the step from
 /// schema 11 both: `taken` moved by `shift` seconds, worked out by
@@ -290,6 +290,16 @@ macro_rules! taken_at {
 /// neutral frames, DR > 100%, D-Range Priority, and other makers), so
 /// every `.raf` row with `style_fixed = 0` has `style_read` zeroed and
 /// the next pass over its folder re-reads its maker note.
+///
+/// Schema 34 adds `bracket` and `shot`: the frame's place in a
+/// sequence the camera shot (`greycard_core::decode::Sequence`), read
+/// from the maker note with the maker's tags; `bracket` is the kind
+/// (`focus`), and both are NULL for a frame that is not a shot of one,
+/// which Stack bursts groups by its time and look. Only an Olympus or
+/// OM System focus bracket is read. As schema 17's step did, every
+/// Olympus and OM System row is marked unread, and the next pass over
+/// its folder reads its maker note once and nothing else of the file;
+/// until then Stack bursts reads the sequence of an unread row itself.
 const MIGRATIONS: &[(i32, &str)] = &[
     (
         2,
@@ -472,6 +482,13 @@ const MIGRATIONS: &[(i32, &str)] = &[
         32,
         "UPDATE files SET style_read = 0 WHERE lower(name) LIKE '%.raf' AND style_fixed = 0;",
     ),
+    // An Olympus or OM System focus bracket's shots: the maker note
+    // read again for the frame's place in the bracket.
+    (
+        33,
+        "UPDATE files SET style_read = 0
+             WHERE make LIKE 'OLYMPUS%' OR make LIKE 'OM Digital%';",
+    ),
 ];
 
 /// The columns a step adds, by the version it steps from: added before
@@ -488,6 +505,8 @@ const COLUMNS_ADDED: &[(i32, &str, &str)] = &[
     (24, "own_render", "INTEGER NOT NULL DEFAULT 0"),
     (28, "camera_words", "TEXT"),
     (32, "style_recipe", "TEXT"),
+    (33, "bracket", "TEXT"),
+    (33, "shot", "INTEGER"),
 ];
 
 /// [`COLUMNS_ADDED`]'s for the step from `from`, each where `files`
@@ -655,7 +674,9 @@ CREATE TABLE IF NOT EXISTS files (
     exif_unread   INTEGER,
     own_render    INTEGER NOT NULL DEFAULT 0,
     camera_words  TEXT,
-    style_recipe  TEXT
+    style_recipe  TEXT,
+    bracket       TEXT,
+    shot          INTEGER
 );
 CREATE INDEX IF NOT EXISTS files_folder ON files(folder);
 CREATE INDEX IF NOT EXISTS files_hash ON files(hash);
@@ -750,7 +771,8 @@ const COLUMNS: &str = "files.id, files.path, files.size, files.mtime, files.hash
     files.rating, files.flag, files.label, files.keywords, files.missing_since, \
     files.maker, files.style, files.style_fixed, files.peripheral, files.edited, \
     files.turns, files.exported, files.mosaic, files.taken_at, files.shift, files.focus, \
-    files.camera_frame, files.lift, files.own_render, files.style_recipe";
+    files.camera_frame, files.lift, files.own_render, files.style_recipe, files.bracket, \
+    files.shot";
 
 /// The columns [`RowMeta`] is read from, in the order `row_meta`
 /// reads them, after the path.
@@ -984,13 +1006,17 @@ pub struct StyleTags {
     /// DR100 (`CameraStyle::recipe`), `None` for neutral frames,
     /// DR > 100%, D-Range Priority, and other makers.
     pub recipe: Option<String>,
+    /// The frame's place in a sequence the camera shot, a bracket's
+    /// shot: read from the maker note with the style.
+    pub sequence: Option<greycard_core::decode::Sequence>,
 }
 
 impl StyleTags {
-    /// The tags of a style, and `camera_frame` beside it.
+    /// The tags of a style, and `camera_frame` and `sequence` beside it.
     pub fn from_style(
         style: &greycard_core::decode::CameraStyle,
         camera_frame: Option<greycard_core::raw::CameraFrame>,
+        sequence: Option<greycard_core::decode::Sequence>,
     ) -> StyleTags {
         StyleTags {
             maker: Some(style.maker.name().to_string()),
@@ -999,6 +1025,7 @@ impl StyleTags {
             peripheral: style.peripheral_correction,
             camera_frame,
             recipe: style.recipe.clone(),
+            sequence,
         }
     }
 
@@ -1006,6 +1033,42 @@ impl StyleTags {
     pub fn camera_frame_text(&self) -> Option<String> {
         self.camera_frame.map(|c| c.to_text())
     }
+
+    /// The sequence as its columns hold it: `bracket` and `shot`, both
+    /// NULL for none, or a kind this build has no word for.
+    pub fn sequence_columns(&self) -> (Option<&'static str>, Option<i64>) {
+        let Some(s) = self.sequence else {
+            return (None, None);
+        };
+        match bracket_text(s.bracket) {
+            Some(kind) => (Some(kind), Some(i64::from(s.shot))),
+            None => (None, None),
+        }
+    }
+}
+
+/// A kind of bracket's word in the `bracket` column.
+fn bracket_text(bracket: greycard_core::decode::Bracket) -> Option<&'static str> {
+    use greycard_core::decode::Bracket;
+    match bracket {
+        Bracket::Focus => Some("focus"),
+        _ => None,
+    }
+}
+
+/// The `bracket` and `shot` columns read back: none for NULL, a word
+/// this build does not know, or a shot out of range.
+pub(crate) fn sequence_of_columns(
+    bracket: Option<String>,
+    shot: Option<i64>,
+) -> Option<greycard_core::decode::Sequence> {
+    use greycard_core::decode::{Bracket, Sequence};
+    let bracket = match bracket.as_deref()? {
+        "focus" => Bracket::Focus,
+        _ => return None,
+    };
+    let shot = u16::try_from(shot?).ok()?;
+    Some(Sequence { bracket, shot })
 }
 
 /// The `camera_frame` column read back: none for NULL or text this
@@ -3316,6 +3379,7 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
                 peripheral: row.get::<_, Option<i64>>(24)?.map(|v| v != 0),
                 camera_frame: camera_frame_of_column(row.get(32)?),
                 recipe: row.get(35)?,
+                sequence: sequence_of_columns(row.get(36)?, row.get(37)?),
             },
             mosaic: row
                 .get::<_, Option<String>>(28)?

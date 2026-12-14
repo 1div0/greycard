@@ -358,6 +358,10 @@ top, until you open it.
   you are looking at, frames taken up to two seconds apart that look
   alike, and stacks each one, closed, with its sharpest frame on top,
   by the same focus score the Sort menu's **Focus** sorts by.
+  A focus bracket from an Olympus or OM System camera is stacked by
+  the shot numbers the camera wrote, however far apart its frames
+  were taken and however much they differ, in shot order with the
+  first shot on top.
   Frames already in a stack are left as they are. The first time it
   reads each frame's embedded preview, which takes about a minute for
   a card of raws, longer for Fuji's large previews; the index keeps
