@@ -104,15 +104,11 @@ msgstr "全部下载"
 msgid "Queued for export, shown as it will export. Edit it from its folder."
 msgstr "已排入导出队列，按导出的样子显示。请到它所在的文件夹中编辑。"
 
-#. View menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Full screen"
-msgstr "全屏"
+#~ msgid "Full screen"
+#~ msgstr "全屏"
 
-#. View menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Full screen (F11)"
-msgstr "全屏 (F11)"
+#~ msgid "Full screen (F11)"
+#~ msgstr "全屏 (F11)"
 
 #. File menu
 #: crates/greycard-slint/ui/app.slint
@@ -2670,6 +2666,21 @@ msgstr "移动"
 #: crates/greycard-slint/ui/panel/navigator.slint
 msgid "NAVIGATOR"
 msgstr "导航器"
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "FILL"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "FIT"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "Fill"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/overwrite-sheet.slint
 msgid "Overwrite writes over this file:"

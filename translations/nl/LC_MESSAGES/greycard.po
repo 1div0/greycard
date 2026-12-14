@@ -110,15 +110,11 @@ msgstr ""
 "In de wachtrij voor export. De weergave toont het exportresultaat. Bewerk de "
 "foto vanuit de oorspronkelijke map."
 
-#. View menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Full screen"
-msgstr "Volledig scherm"
+#~ msgid "Full screen"
+#~ msgstr "Volledig scherm"
 
-#. View menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Full screen (F11)"
-msgstr "Volledig scherm (F11)"
+#~ msgid "Full screen (F11)"
+#~ msgstr "Volledig scherm (F11)"
 
 #. File menu
 #: crates/greycard-slint/ui/app.slint
@@ -2714,6 +2710,21 @@ msgstr "Verplaatsen"
 #: crates/greycard-slint/ui/panel/navigator.slint
 msgid "NAVIGATOR"
 msgstr "NAVIGATOR"
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "FILL"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "FIT"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/navigator.slint
+msgctxt "zoom"
+msgid "Fill"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/overwrite-sheet.slint
 msgid "Overwrite writes over this file:"

@@ -1104,6 +1104,11 @@ pub(crate) fn show_crop_on_view(st: &State, app: &App, geometry: &Geometry) {
     app.set_crop_top(t);
     app.set_crop_width(r - l);
     app.set_crop_height(b - t);
+    let (fw, fh) = (frame.size.0.max(1.0), frame.size.1.max(1.0));
+    app.set_nav_crop_x((c.x * pw - frame.origin.0) / fw);
+    app.set_nav_crop_y((c.y * ph - frame.origin.1) / fh);
+    app.set_nav_crop_w(c.w * pw / fw);
+    app.set_nav_crop_h(c.h * ph / fh);
     // Which handles and what of each side stand off the picture is a
     // matter of the crop on its picture alone, the same at any zoom and
     // wherever the view is panned: worked out when one of those has
@@ -1865,6 +1870,37 @@ fn pick_through(
     )
 }
 
+/// Reports the glide destination during an active glide so intermediate frames
+/// do not overwrite the saved custom zoom.
+pub(crate) fn zoom_mode(st: &State, vw: u32, vh: u32) -> (&'static str, f32) {
+    let (asked, zoom) = match st.develop.zoom_glide {
+        Some(g) => (g.asked, g.to.0),
+        None => (st.develop.zoom, effective_zoom(st, vw, vh)),
+    };
+    if asked <= 0.0 {
+        return ("fit", zoom);
+    }
+    let fill = zoom::fill(zoom_cell(st, vw, vh), st.develop.image_size).clamp(0.02, 16.0);
+    let mode = if (asked - fill).abs() < 1e-4 {
+        "fill"
+    } else if (asked - 1.0).abs() < 1e-4 {
+        "100"
+    } else {
+        "custom"
+    };
+    (mode, zoom)
+}
+
+pub(crate) fn show_zoom_mode(st: &State, app: &App, vw: u32, vh: u32) {
+    let (mode, level) = zoom_mode(st, vw, vh);
+    if app.get_zoom_mode() != mode {
+        app.set_zoom_mode(mode.into());
+    }
+    if (app.get_zoom_level() - level).abs() > 1e-5 {
+        app.set_zoom_level(level);
+    }
+}
+
 /// The zoom in words for the panel: fitted, or a percentage of 1:1.
 pub(crate) fn zoom_label(zoom: f32) -> slint::SharedString {
     if zoom > 0.0 {
@@ -1883,6 +1919,65 @@ pub(crate) fn zoom_label(zoom: f32) -> slint::SharedString {
 /// the picture) is of what is on screen.
 pub(crate) fn effective_zoom(st: &State, vw: u32, vh: u32) -> f32 {
     drawn_zoom(st, chosen_zoom(st, vw, vh), vw, vh)
+}
+
+thread_local! {
+    pub(crate) static GLIDES: std::cell::Cell<bool> = const { std::cell::Cell::new(!cfg!(test)) };
+}
+
+pub(crate) fn view_now(st: &State, app: &App) -> (f32, (f32, f32)) {
+    let (vw, vh) = (
+        app.get_view_width().max(1) as u32,
+        app.get_view_height().max(1) as u32,
+    );
+    (effective_zoom(st, vw, vh), st.develop.center)
+}
+
+pub(crate) fn glide_from(st: &mut State, app: &App, from: (f32, (f32, f32))) {
+    st.develop.zoom_glide = None;
+    let to = view_now(st, app);
+    if !GLIDES.with(std::cell::Cell::get) || from == to || from.0 <= 0.0 || to.0 <= 0.0 {
+        return;
+    }
+    st.develop.zoom_glide = Some(crate::owners::ZoomGlide {
+        from,
+        to,
+        asked: st.develop.zoom,
+        started: std::time::Instant::now(),
+        last: from,
+    });
+    st.develop.zoom = from.0;
+    st.develop.center = from.1;
+    app.window().request_redraw();
+}
+
+pub(crate) fn glide_step(st: &mut State, app: &App) {
+    glide_step_at(st, app, std::time::Instant::now());
+}
+
+pub(crate) fn glide_step_at(st: &mut State, app: &App, now: std::time::Instant) {
+    let Some(mut glide) = st.develop.zoom_glide else {
+        return;
+    };
+    if (st.develop.zoom, st.develop.center) != glide.last {
+        st.develop.zoom_glide = None;
+        return;
+    }
+    let t = now.saturating_duration_since(glide.started).as_secs_f32() / zoom::GLIDE.as_secs_f32();
+    if t >= 1.0 {
+        st.develop.zoom = glide.asked;
+        st.develop.center = glide.to.1;
+        st.develop.zoom_glide = None;
+        crop_follows_view(st, app);
+        return;
+    }
+    let (z, c) = zoom::between(glide.from, glide.to, t);
+    st.develop.zoom = z;
+    st.develop.center = c;
+    glide.last = (z, c);
+    st.develop.zoom_glide = Some(glide);
+    crop_follows_view(st, app);
+    app.window().request_redraw();
 }
 
 /// The zoom chosen, as `effective_zoom` but never held: what the
@@ -2750,6 +2845,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 return;
             };
             let mut st = state.borrow_mut();
+            let from = view_now(&st, &app);
             st.develop.zoom_back = None;
             let mut moved = Moved::From(st.develop.center);
             if level <= 0.0 {
@@ -2772,6 +2868,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 st.develop.zoom_free = false;
             }
             view_taken(&mut st, &app, moved);
+            glide_from(&mut st, &app, from);
             crop_follows_view(&st, &app);
             app.window().request_redraw();
         };
@@ -2984,7 +3081,8 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     }
     // The navigator: a press or drag puts that point of the frame at
     // the view's center, kept within the frame while it is larger
-    // than the view.
+    // than the view. Retarget an active glide rather than interrupting it
+    // on a quick second click.
     {
         let (state, app_weak) = (state.clone(), app.as_weak());
         app.on_navigate(move |fx, fy| {
@@ -2996,11 +3094,13 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 app.get_view_width().max(1) as u32,
                 app.get_view_height().max(1) as u32,
             );
-            let zoom = effective_zoom(&st, vw, vh);
+            let glide = st.develop.zoom_glide;
+            let zoom = glide.map_or_else(|| effective_zoom(&st, vw, vh), |g| g.to.0);
+            let (cw, ch) = view_cell(&st, vw, vh);
             let Some((fw, fh)) = view_size(&st) else {
                 return;
             };
-            let (shown_w, shown_h) = (vw as f32 / zoom, vh as f32 / zoom);
+            let (shown_w, shown_h) = (cw as f32 / zoom, ch as f32 / zoom);
             let place = |f: f32, frame: f32, shown: f32| {
                 if shown >= frame {
                     frame / 2.0
@@ -3008,8 +3108,21 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                     (f * frame).clamp(shown / 2.0, frame - shown / 2.0)
                 }
             };
-            st.develop.center = (place(fx, fw, shown_w), place(fy, fh, shown_h));
-            view_taken(&mut st, &app, Moved::To);
+            let center = (place(fx, fw, shown_w), place(fy, fh, shown_h));
+            match glide {
+                Some(g) => {
+                    st.develop.zoom_glide = Some(crate::owners::ZoomGlide {
+                        from: g.last,
+                        to: (g.to.0, center),
+                        started: std::time::Instant::now(),
+                        ..g
+                    });
+                }
+                None => {
+                    st.develop.center = center;
+                    view_taken(&mut st, &app, Moved::To);
+                }
+            }
             crop_follows_view(&st, &app);
             app.window().request_redraw();
         });
@@ -3096,10 +3209,60 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 return;
             };
             let mut st = state.borrow_mut();
+            let from = view_now(&st, &app);
             st.develop.zoom = 0.0;
             let (iw, ih) = st.develop.image_size;
             st.develop.center = (iw as f32 / 2.0, ih as f32 / 2.0);
             view_taken(&mut st, &app, Moved::Fit);
+            glide_from(&mut st, &app, from);
+            crop_follows_view(&st, &app);
+            app.window().request_redraw();
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_zoom_at(move |fx, fy, level| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let from = {
+                let mut st = state.borrow_mut();
+                let from = view_now(&st, &app);
+                st.develop.zoom_glide = None;
+                st.develop.zoom = level.clamp(0.02, 16.0);
+                st.develop.zoom_free = false;
+                st.develop.zoom_back = None;
+                from
+            };
+            app.invoke_navigate(fx, fy);
+            let mut st = state.borrow_mut();
+            glide_from(&mut st, &app, from);
+            crop_follows_view(&st, &app);
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_zoom_fill(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            let (iw, ih) = st.develop.image_size;
+            if iw == 0 || ih == 0 {
+                return;
+            }
+            let (vw, vh) = (
+                app.get_view_width().max(1) as u32,
+                app.get_view_height().max(1) as u32,
+            );
+            let from = view_now(&st, &app);
+            let level = zoom::fill(zoom_cell(&st, vw, vh), st.develop.image_size);
+            st.develop.center = (iw as f32 / 2.0, ih as f32 / 2.0);
+            st.develop.zoom = level.clamp(0.02, 16.0);
+            st.develop.zoom_free = false;
+            st.develop.zoom_back = None;
+            view_taken(&mut st, &app, Moved::To);
+            glide_from(&mut st, &app, from);
             crop_follows_view(&st, &app);
             app.window().request_redraw();
         });

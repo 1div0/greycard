@@ -112,6 +112,7 @@ pub(crate) struct Cull {
     /// one the panel shows (`ask_scope`).
     pub(crate) scope_asked: Option<cull::scope::Key>,
     pub(crate) scope_shown: Option<cull::scope::Key>,
+    pub(crate) nav_shown: Option<(usize, u64, u8, bool)>,
 }
 
 /// Two frames compared with one of them kept: by cell, not by row, so a
@@ -284,6 +285,7 @@ impl Cull {
             pair: None,
             scope_asked: None,
             scope_shown: None,
+            nav_shown: None,
         }
     }
 }
@@ -2085,14 +2087,18 @@ pub(crate) fn say_placeholder(
 /// The rule for what the panel draws over the picture and beside it
 /// while the camera's JPEG stands in for a develop, put on the
 /// window. What it takes away comes back with the develop: the
-/// viewport's own frame fills the navigator and the scopes again,
-/// and the shapes are drawn from the picture they are in.
+/// scopes read the developed picture again, and overlays are drawn in
+/// developed coordinates. While the placeholder is active, the Navigator shows
+/// the camera preview (`cull_frame`) without a viewport box.
 fn show_overlays(st: &mut State, app: &App, up: bool) {
     let over = placeholder::overlays(up);
     app.set_placeholder(!over.shapes);
-    if !over.navigator {
-        app.set_navigator(slint::Image::default());
+    if up {
         app.set_nav_partial(false);
+        // Clear cache key so returning to a placeholder redraws after Develop.
+        if let Some(hold) = st.culling.hold.as_mut() {
+            hold.nav_shown = None;
+        }
     }
     if !over.scopes {
         // Every reading of the developed picture, and not the scope
@@ -2460,11 +2466,49 @@ pub(crate) fn loupe_focus_owed(st: &State) -> Option<PathBuf> {
     crate::focus_points::wanted(path).then(|| path.clone())
 }
 
+fn cull_navigator_image(preview: &cull::Preview, turns: u8, flip: bool) -> slint::Image {
+    type View<'a> = image::ImageBuffer<image::Rgba<u8>, &'a [u8]>;
+    let Some(whole) = View::from_raw(preview.width, preview.height, preview.rgba.as_slice()) else {
+        return slint::Image::default();
+    };
+    const MOST: u32 = 512;
+    let (w, h) = whole.dimensions();
+    let mut img = if w > MOST || h > MOST {
+        let (nw, nh) = if w >= h {
+            (
+                MOST,
+                (h as f32 * MOST as f32 / w as f32).round().max(1.0) as u32,
+            )
+        } else {
+            (
+                (w as f32 * MOST as f32 / h as f32).round().max(1.0) as u32,
+                MOST,
+            )
+        };
+        image::imageops::thumbnail(&whole, nw, nh)
+    } else {
+        image::RgbaImage::from_raw(w, h, preview.rgba.clone()).unwrap_or_default()
+    };
+    if flip {
+        img = image::imageops::flip_horizontal(&img);
+    }
+    img = match turns % 4 {
+        1 => image::imageops::rotate270(&img),
+        2 => image::imageops::rotate180(&img),
+        3 => image::imageops::rotate90(&img),
+        _ => img,
+    };
+    let (w, h) = img.dimensions();
+    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+    slint::Image::from_rgba8(buf)
+}
+
 fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
     let (vw, vh) = (
         app.get_view_width().max(1) as u32,
         app.get_view_height().max(1) as u32,
     );
+    crate::panel::viewport::show_zoom_mode(st, app, vw, vh);
     let scale_factor = app.window().scale_factor();
     let canvas = crate::panel::startup::canvas_of(app);
     let Some(selected) = st.current else {
@@ -2509,6 +2553,25 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
         return;
     }
     let planned = plan_tiles(st, app, c, current, &rows, &rects, canvas);
+    let nav_rect = (!holding && st.develop.image_size.0 > 0).then(|| {
+        let (cw, ch) = crate::panel::viewport::view_cell(st, vw, vh);
+        let zoom = crate::panel::viewport::effective_zoom(st, vw, vh);
+        let (fw, fh) = (
+            (st.develop.image_size.0 as f32).max(1.0),
+            (st.develop.image_size.1 as f32).max(1.0),
+        );
+        let (shown_w, shown_h) = (cw as f32 / zoom, ch as f32 / zoom);
+        let partial = shown_w < fw - 0.5 || shown_h < fh - 0.5;
+        let left = ((st.develop.center.0 - shown_w / 2.0) / fw).clamp(0.0, 1.0);
+        let top = ((st.develop.center.1 - shown_h / 2.0) / fh).clamp(0.0, 1.0);
+        let right = ((st.develop.center.0 + shown_w / 2.0) / fw).clamp(0.0, 1.0);
+        let bottom = ((st.develop.center.1 + shown_h / 2.0) / fh).clamp(0.0, 1.0);
+        (partial, left, top, right - left, bottom - top)
+    });
+    let nav_orient = (!holding || standing_in(st).is_some()).then(|| {
+        let from_panel = holding && Some(c) == st.current;
+        thumb_turns_of(&st.sidecars, &st.from_row, &st.cells, c, app, from_panel)
+    });
     let Some(cull) = st.culling.cull.as_mut().or(st.culling.hold.as_mut()) else {
         return;
     };
@@ -2612,11 +2675,35 @@ fn draw_cull(st: &mut State, app: &App, state: &Rc<Shared>) {
     } else {
         sync_rows(&st.culling.compare_tiles, overlay);
     }
-    let label = zoom_label(st.develop.zoom);
+    let label = zoom_label(st.develop.zoom_glide.map_or(st.develop.zoom, |g| g.asked));
     if app.get_zoom_text() != label {
         app.set_zoom_text(label);
     }
-    app.set_nav_partial(false);
+    if let Some((turns, flip)) = nav_orient {
+        // Prefer screen-size preview so full-res decodes do not rebuild the thumbnail.
+        if let Some(preview) = cull.cache.get(c).or_else(|| cull.cache.full(c)) {
+            let key = (c, preview.id, turns, flip);
+            if cull.nav_shown != Some(key) {
+                app.set_navigator(cull_navigator_image(preview, turns, flip));
+                cull.nav_shown = Some(key);
+            }
+        } else if cull.nav_shown.take().is_some() {
+            app.set_navigator(slint::Image::default());
+        }
+        if let Some((partial, left, top, width, height)) = nav_rect {
+            app.set_nav_partial(partial);
+            if partial {
+                app.set_nav_left(left);
+                app.set_nav_top(top);
+                app.set_nav_width(width);
+                app.set_nav_height(height);
+            }
+        } else {
+            app.set_nav_partial(false);
+        }
+    } else {
+        app.set_nav_partial(false);
+    }
     let shown_now = tiles.iter().any(|(f, _, _, _)| *f == c);
     // The camera's picture standing in for a develop says what it is
     // here as well as when it came in hand: the frame may have been

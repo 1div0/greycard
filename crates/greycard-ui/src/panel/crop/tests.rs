@@ -982,6 +982,19 @@ fn a_tall_develop_shows_a_tall_crop_outline_on_screen() {
         h > 0.0 && (w / h - 1.5).abs() < 1e-2,
         "{w} by {h} on screen"
     );
+    // The Navigator previews the crop: the same 3:2 box, in fractions
+    // of the 4000 by 6000 picture, inside it.
+    let (x, y, nw, nh) = (
+        app.get_nav_crop_x(),
+        app.get_nav_crop_y(),
+        app.get_nav_crop_w(),
+        app.get_nav_crop_h(),
+    );
+    assert!(
+        ((nw * 4000.0) / (nh * 6000.0) - 1.5).abs() < 1e-2,
+        "{x} {y} {nw} {nh}"
+    );
+    assert!(x >= -1e-4 && y >= -1e-4 && x + nw <= 1.0001 && y + nh <= 1.0001);
 }
 
 /// The Portrait switch says whether the crop is tall, under

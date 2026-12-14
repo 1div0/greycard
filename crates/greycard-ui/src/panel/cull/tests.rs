@@ -8696,3 +8696,160 @@ fn leaving_cull_with_no_frame_takes_the_scope_down() {
     drop(st);
     assert!(!kept.scope_drawn());
 }
+
+#[test]
+fn the_navigator_shows_the_camera_picture_standing_in() {
+    let Some((device, queue)) = greycard_viewport::testing::device("the stand-in's navigator")
+    else {
+        return;
+    };
+    let app = window(4);
+    app.window()
+        .set_size(slint::LogicalSize::new(1200.0, 800.0));
+    let (state, _worker) = state_for(&app, folder(4));
+    struct Unload(Rc<Shared>);
+    impl Drop for Unload {
+        fn drop(&mut self) {
+            if let Ok(mut st) = self.0.try_borrow_mut() {
+                st.develop.renderer = None;
+            }
+        }
+    }
+    let _unload = Unload(state.clone());
+    state.borrow_mut().develop.renderer = Some(crate::render::Renderer::new(&device, &queue));
+    let frame = || {
+        let mut st = state.borrow_mut();
+        cull_frame(&mut st, &app, &state);
+    };
+    // Each frame's picture its own shape, to tell them apart.
+    let deliver = |file: usize, (w, h): (u32, u32)| {
+        let loaded = cull::Loaded::Ok {
+            file,
+            frame: state.borrow().key_of(file).unwrap(),
+            size: 1024,
+            preview: Arc::new(cull::Preview::new(
+                w,
+                h,
+                vec![0; (w * h * 4) as usize],
+                (w * 100, h * 100),
+                false,
+            )),
+        };
+        deliver_preview(&app, loaded);
+    };
+    let nav = |app: &App| {
+        let s = app.get_navigator().size();
+        (s.width, s.height)
+    };
+    app.set_nav_partial(true);
+    app.invoke_select(1);
+    deliver(1, (8, 6));
+    assert_eq!(standing_in(&state.borrow()), Some(1));
+    frame();
+    assert_eq!(nav(&app), (8, 6), "the camera's picture");
+    assert!(!app.get_nav_partial(), "no box on it");
+    // After Develop replaces the Navigator image, switching away and back
+    // must redraw the cached camera preview even though it matches the last
+    // placeholder frame.
+    let generation = state.borrow().develop.generation;
+    assert!(develop_landed(&mut state.borrow_mut(), &app, generation));
+    app.set_navigator(slint::Image::default());
+    frame();
+    app.invoke_select(2);
+    frame();
+    app.invoke_select(1);
+    assert_eq!(standing_in(&state.borrow()), Some(1));
+    frame();
+    assert_eq!(nav(&app), (8, 6), "drawn again");
+}
+
+#[test]
+fn cull_navigator_image_scales_and_orients_to_match_geometry() {
+    // 1024 x 512 image with distinct colors in each quadrant:
+    // top-left = red, top-right = green, bottom-left = blue, bottom-right = white.
+    let (w, h) = (1024u32, 512u32);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let p = ((y * w + x) * 4) as usize;
+            let color = match (x >= w / 2, y >= h / 2) {
+                (false, false) => [255, 0, 0, 255],
+                (true, false) => [0, 255, 0, 255],
+                (false, true) => [0, 0, 255, 255],
+                (true, true) => [255, 255, 255, 255],
+            };
+            rgba[p..p + 4].copy_from_slice(&color);
+        }
+    }
+    let preview = cull::Preview::new(w, h, rgba, (w, h), false);
+    // Unrotated: 512 x 256, top-left stays red.
+    let plain = super::cull_navigator_image(&preview, 0, false);
+    assert_eq!((plain.size().width, plain.size().height), (512, 256));
+    let buf = plain.to_rgba8().unwrap();
+    let px = buf.as_slice()[0];
+    assert_eq!((px.r, px.g, px.b), (255, 0, 0));
+
+    // 1 quarter turn CCW (rotate270): 256 x 512, old top-right (green)
+    // lands at top-left.
+    let turned = super::cull_navigator_image(&preview, 1, false);
+    assert_eq!((turned.size().width, turned.size().height), (256, 512));
+    let buf = turned.to_rgba8().unwrap();
+    let px = buf.as_slice()[0];
+    assert_eq!((px.r, px.g, px.b), (0, 255, 0));
+
+    // Horizontal flip + 1 quarter turn CCW: flip puts red at top-right,
+    // then CCW puts it back at top-left.
+    let flipped = super::cull_navigator_image(&preview, 1, true);
+    assert_eq!((flipped.size().width, flipped.size().height), (256, 512));
+    let buf = flipped.to_rgba8().unwrap();
+    let px = buf.as_slice()[0];
+    assert_eq!((px.r, px.g, px.b), (255, 0, 0));
+}
+
+#[test]
+fn culls_navigator_shows_the_frame_and_the_part_in_view() {
+    let Some((device, queue)) = greycard_viewport::testing::device("Cull's navigator") else {
+        return;
+    };
+    let app = window(4);
+    app.window()
+        .set_size(slint::LogicalSize::new(1200.0, 800.0));
+    let (state, _worker) = state_for(&app, folder(4));
+    struct Unload(Rc<Shared>);
+    impl Drop for Unload {
+        fn drop(&mut self) {
+            if let Ok(mut st) = self.0.try_borrow_mut() {
+                st.develop.renderer = None;
+            }
+        }
+    }
+    let _unload = Unload(state.clone());
+    {
+        let mut st = state.borrow_mut();
+        st.develop.renderer = Some(crate::render::Renderer::new(&device, &queue));
+        st.current = Some(1);
+        enter_cull(&mut st, &app, 1);
+    }
+    let frame = || {
+        let mut st = state.borrow_mut();
+        cull_frame(&mut st, &app, &state);
+    };
+    app.set_nav_partial(true);
+    // A small copy of an 8192 by 5464 JPEG.
+    let picture = camera_picture(&state.borrow(), 1, (8192, 5464));
+    deliver_preview(&app, picture);
+    frame();
+    let nav = app.get_navigator().size();
+    assert_eq!((nav.width, nav.height), (8, 6), "the camera's picture");
+    assert!(!app.get_nav_partial(), "the whole frame in view");
+    // Zoomed in about the middle: the box is the part in view.
+    let (x, y) = (
+        app.get_view_width() as f32 / 2.0 / app.window().scale_factor(),
+        app.get_view_height() as f32 / 2.0 / app.window().scale_factor(),
+    );
+    app.invoke_zoom_to(4.0, x, y);
+    frame();
+    assert!(app.get_nav_partial(), "a part in view");
+    assert!(app.get_nav_width() < 1.0 && app.get_nav_height() < 1.0);
+    assert_eq!(app.get_zoom_mode(), "custom");
+}

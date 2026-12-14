@@ -3209,7 +3209,7 @@ fn each_white_balance_preset_has_its_icon_beside_it() {
     }
 }
 
-/// The presets' menu keeps the keys as Fit's does: the click that
+/// The presets' menu keeps the keys as the zooms' does: the click that
 /// closes it, on the strip or on the picture with the dropper in
 /// hand, is no click; and after a pick Return and Space are the
 /// window's, not Auto's.
@@ -4906,97 +4906,318 @@ fn help_has_the_keys_and_the_guide_and_a_test_opens_no_browser() {
     assert!(!app.get_help_menu_shown());
 }
 
-/// The Fit button's menu, opened by a right-click on it: 200%
-/// zooms to 2:1 about the view's center, Fit fits again, and a
-/// plain click on the button still fits.
 #[test]
-fn the_fit_buttons_menu_chooses_a_zoom_and_a_click_still_fits() {
+fn the_navigators_zooms_fit_fill_and_choose_a_level() {
     use slint::platform::{PointerEventButton, WindowEvent};
     let app = window(1);
     app.window()
         .set_size(slint::LogicalSize::new(1500.0, 950.0));
     let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.set_left_hidden(false);
+    app.invoke_select(0);
     {
         let mut st = state.borrow_mut();
         st.develop.image_size = (6000, 4000);
         st.develop.center = (3000.0, 2000.0);
     }
+    crate::testing::settle(&app);
     let zoom = || {
         let (vw, vh) = (app.get_view_width() as u32, app.get_view_height() as u32);
         effective_zoom(&state.borrow(), vw, vh)
     };
+    let mode = || {
+        let (vw, vh) = (app.get_view_width() as u32, app.get_view_height() as u32);
+        zoom_mode(&state.borrow(), vw, vh).0
+    };
     let fitted = zoom();
     assert!(fitted < 1.0, "{fitted}");
-    // The open menu's entries titled `title`, data here.
-    let found = |title: &str| -> Vec<(f32, f32)> {
+    assert_eq!(mode(), "fit");
+    crate::testing::click_id(&app, "NavigatorSection::one-button");
+    assert_eq!(zoom(), 1.0);
+    assert_eq!(mode(), "100");
+    // Clicking the chevron beside FIT opens its menu, and the first entry
+    // is Fit, the second Fill.
+    app.set_zoom_menu_shown(false);
+    let chevrons = || {
+        let mut all: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_element_id(
+            &app,
+            "NavChoice::chevron-box",
+        )
+        .collect();
+        all.sort_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x));
+        all
+    };
+    let click_chevron = |i: usize| {
+        let c = &chevrons()[i];
+        let (at, size) = (c.absolute_position(), c.size());
+        crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    };
+    click_chevron(0);
+    crate::testing::press(&app, slint::platform::Key::DownArrow);
+    crate::testing::press(&app, slint::platform::Key::DownArrow);
+    crate::testing::press(&app, slint::platform::Key::Return);
+    slint::platform::update_timers_and_animations();
+    let filled = zoom();
+    let (vw, vh) = (app.get_view_width() as f32, app.get_view_height() as f32);
+    assert!(filled > fitted, "{filled} over {fitted}");
+    assert!(6000.0 * filled >= vw - 1.0 && 4000.0 * filled >= vh - 1.0);
+    assert_eq!(mode(), "fill");
+    // Clicking the chevron beside the user zoom opens its menu: 50% is
+    // the fifth entry, 6% being the first.
+    click_chevron(1);
+    for _ in 0..5 {
+        crate::testing::press(&app, slint::platform::Key::DownArrow);
+    }
+    crate::testing::press(&app, slint::platform::Key::Return);
+    slint::platform::update_timers_and_animations();
+    assert_eq!(zoom(), 0.5);
+    assert_eq!(mode(), "custom");
+    // Update the Navigator's custom zoom manually since no render frame runs in this test.
+    app.invoke_zoom_to(2.0, 100.0, 100.0);
+    let shown_mode = || {
+        let (vw, vh) = (app.get_view_width() as u32, app.get_view_height() as u32);
+        show_zoom_mode(&state.borrow(), &app, vw, vh);
+        crate::testing::settle(&app);
+    };
+    shown_mode();
+    assert_eq!(app.get_zoom_mode(), "custom");
+    assert_eq!(
+        crate::testing::label_of(&app, "NavigatorSection::levels-button"),
+        "200%"
+    );
+    // Clicking the text of FILL goes directly to FILL, and clicking the text
+    // of the user zoom (200%) goes directly back to 200%.
+    let click_word = |id: &str| {
+        let e = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+            .next()
+            .unwrap_or_else(|| panic!("{id}"));
+        let (at, size) = (e.absolute_position(), e.size());
+        crate::testing::click(&app, at.x + 8.0, at.y + size.height / 2.0);
+    };
+    click_word("NavigatorSection::fit-button");
+    crate::testing::settle(&app);
+    assert_eq!(mode(), "fill");
+    click_word("NavigatorSection::levels-button");
+    crate::testing::settle(&app);
+    assert_eq!(zoom(), 2.0);
+    assert_eq!(mode(), "custom");
+    // Back to FILL by its text, then a click on the frame zooms to
+    // the user's zoom (200%) there, and a double-click goes back.
+    click_word("NavigatorSection::fit-button");
+    crate::testing::settle(&app);
+    assert_eq!(mode(), "fill");
+    shown_mode();
+    // The Navigator's picture, as a develop would send it.
+    app.set_navigator(slint::Image::from_rgba8(slint::SharedPixelBuffer::<
+        slint::Rgba8Pixel,
+    >::new(60, 40)));
+    crate::testing::settle(&app);
+    let shown = crate::testing::all_by_id(&app, "NavigatorSection::shown")
+        .into_iter()
+        .next()
+        .expect("the Navigator's frame");
+    let (p, z) = (shown.absolute_position(), shown.size());
+    let position = slint::LogicalPosition::new(p.x + z.width / 4.0, p.y + z.height / 4.0);
+    let button = PointerEventButton::Left;
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    app.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    app.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert_eq!(zoom(), 2.0, "the user's zoom");
+    let c = state.borrow().develop.center;
+    assert!(c.0 < 3000.0 && c.1 < 2000.0, "toward the click: {c:?}");
+    // Check the reported mode without advancing time so the next press
+    // acts as a double-click that pans rather than resetting to fit.
+    let shown = || {
+        let (vw, vh) = (app.get_view_width() as u32, app.get_view_height() as u32);
+        show_zoom_mode(&state.borrow(), &app, vw, vh);
+    };
+    shown();
+    let press = |position| {
+        app.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        app.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let further = slint::LogicalPosition::new(p.x + z.width * 0.75, p.y + z.height * 0.75);
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: further });
+    press(further);
+    assert_eq!(zoom(), 2.0, "still zoomed");
+    let moved = state.borrow().develop.center;
+    assert!(moved.0 > c.0 && moved.1 > c.1, "moved there: {moved:?}");
+    // A double-click made while zoomed goes back.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
+    shown();
+    press(further);
+    press(further);
+    crate::testing::settle(&app);
+    assert_eq!(mode(), "fill", "the double-click back");
+    // Verify the snapshot flag opens the levels menu, Escape dismisses it,
+    // and Space still triggers 1:1 zoom on the main window.
+    let found = |title: &str| {
         crate::testing::menu_entries(&app)
             .into_iter()
             .filter(|e| e.accessible_label().as_deref() == Some(title))
-            .map(|e| {
-                let (at, size) = (e.absolute_position(), e.size());
-                (at.x + size.width / 2.0, at.y + size.height / 2.0)
-            })
-            .collect()
+            .count()
     };
-    // The footer's Fit.
-    let button = {
-        let (at, size) = crate::testing::by_id(&app, "App::fit-button");
-        (at.x + size.width / 2.0, at.y + size.height / 2.0)
-    };
-    // An entry of the open menu by its place, from the keys: the
-    // menu is a popup of its own, with places of its own. Its
-    // last entry's words are nowhere else.
-    let pick = |nth: usize| {
-        assert_eq!(found("400%").len(), 1, "the menu is up");
-        for _ in 0..nth {
-            crate::testing::press(&app, slint::platform::Key::DownArrow);
-        }
-        crate::testing::press(&app, slint::platform::Key::Return);
-        slint::platform::update_timers_and_animations();
-    };
-    assert!(found("400%").is_empty(), "no menu yet");
-    let right_click = || {
-        let position = slint::LogicalPosition::new(button.0, button.1);
-        let right = PointerEventButton::Right;
-        for event in [
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed {
-                position,
-                button: right,
-            },
-            WindowEvent::PointerReleased {
-                position,
-                button: right,
-            },
-        ] {
-            app.window().dispatch_event(event);
-        }
-    };
-    right_click();
-    pick(6);
-    assert_eq!(zoom(), 2.0);
-    assert_eq!(state.borrow().develop.center, (3000.0, 2000.0));
-    // The ask from Rust opens the same menu, and Fit in it fits.
+    assert_eq!(found("1600%"), 0, "no menu yet");
     app.set_zoom_menu_shown(true);
-    pick(1);
-    assert!((zoom() - fitted).abs() < 1e-6);
-    // Back at 2:1, a plain click on the button fits as before.
-    app.set_zoom_menu_shown(true);
-    pick(6);
-    assert_eq!(zoom(), 2.0);
-    crate::testing::click(&app, button.0, button.1);
-    assert!((zoom() - fitted).abs() < 1e-6);
-    // Escape puts the menu away and leaves the window's keys with
-    // the focus, not the button: Space zooms to 1:1 rather than
-    // pressing Fit.
-    right_click();
-    assert_eq!(found("400%").len(), 1, "the menu is up");
+    assert_eq!(found("1600%"), 1, "the menu is up");
     crate::testing::press(&app, slint::platform::Key::Escape);
     slint::platform::update_timers_and_animations();
-    assert!(found("400%").is_empty(), "the menu is away");
+    assert_eq!(found("1600%"), 0, "the menu is away");
     crate::testing::press(&app, " ");
     assert_eq!(zoom(), 1.0);
     assert_eq!(Shown::sheet("zoom"), Ok(Shown::Zoom));
+}
+
+#[test]
+fn a_zoom_glides_to_its_level_and_a_wheel_takes_over() {
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.image_size = (6000, 4000);
+        st.develop.center = (3000.0, 2000.0);
+    }
+    crate::testing::settle(&app);
+    GLIDES.with(|g| g.set(true));
+    let fitted = view_now(&state.borrow(), &app);
+    let (mx, my) = (
+        app.get_view_width() as f32 / 2.0 / app.window().scale_factor() + 100.0,
+        app.get_view_height() as f32 / 2.0 / app.window().scale_factor(),
+    );
+    app.invoke_zoom_to(1.0, mx, my);
+    let started = {
+        let st = state.borrow();
+        let glide = st.develop.zoom_glide.expect("gliding");
+        assert_eq!((glide.from, glide.asked), (fitted, 1.0));
+        assert_eq!(view_now(&st, &app), fitted, "it starts where the view was");
+        glide.started
+    };
+    // A step part way: between the two, the clicked point held.
+    glide_step_at(
+        &mut state.borrow_mut(),
+        &app,
+        started + std::time::Duration::from_millis(60),
+    );
+    let (z, c) = view_now(&state.borrow(), &app);
+    assert!(z > fitted.0 && z < 1.0, "{z}");
+    let scale = app.window().scale_factor();
+    let off = 100.0 * scale;
+    let clicked = fitted.1.0 + off / fitted.0;
+    assert!(((clicked - c.0) * z - off).abs() < 0.5, "the point held");
+    // Done: the level asked for.
+    glide_step_at(&mut state.borrow_mut(), &app, started + zoom::GLIDE);
+    {
+        let st = state.borrow();
+        assert!(st.develop.zoom_glide.is_none());
+        assert_eq!(st.develop.zoom, 1.0);
+    }
+    // Back to fit, and a wheel part way: the glide ends where the wheel
+    // left it, fit not forced after.
+    app.invoke_reset_view();
+    let started = state.borrow().develop.zoom_glide.expect("gliding").started;
+    state.borrow_mut().develop.zoom *= 1.1;
+    let wheeled = state.borrow().develop.zoom;
+    glide_step_at(&mut state.borrow_mut(), &app, started + zoom::GLIDE);
+    assert!(state.borrow().develop.zoom_glide.is_none());
+    assert_eq!(state.borrow().develop.zoom, wheeled);
+    GLIDES.with(|g| g.set(false));
+}
+
+#[test]
+fn a_navigator_press_during_a_glide_aims_it_and_does_not_end_it() {
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.image_size = (6000, 4000);
+        st.develop.center = (3000.0, 2000.0);
+    }
+    crate::testing::settle(&app);
+    // Where the click lands without a glide.
+    app.invoke_zoom_at(0.25, 0.25, 1.0);
+    let landed = state.borrow().develop.center;
+    app.invoke_reset_view();
+    state.borrow_mut().develop.center = (3000.0, 2000.0);
+    crate::testing::settle(&app);
+    GLIDES.with(|g| g.set(true));
+    app.invoke_zoom_at(0.25, 0.25, 1.0);
+    let started = state.borrow().develop.zoom_glide.expect("gliding").started;
+    glide_step_at(
+        &mut state.borrow_mut(),
+        &app,
+        started + std::time::Duration::from_millis(30),
+    );
+    assert!(state.borrow().develop.zoom < 1.0, "part way");
+    app.invoke_navigate(0.25, 0.25);
+    let retargeted = state
+        .borrow()
+        .develop
+        .zoom_glide
+        .expect("still gliding")
+        .started;
+    glide_step_at(&mut state.borrow_mut(), &app, retargeted + zoom::GLIDE);
+    GLIDES.with(|g| g.set(false));
+    let st = state.borrow();
+    assert!(st.develop.zoom_glide.is_none());
+    assert_eq!(st.develop.zoom, 1.0);
+    let c = st.develop.center;
+    assert!(
+        (c.0 - landed.0).abs() < 0.5 && (c.1 - landed.1).abs() < 0.5,
+        "{c:?} against {landed:?}"
+    );
+}
+
+#[test]
+fn a_glide_to_fit_reads_as_fit_all_the_way() {
+    let app = window(1);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    {
+        let mut st = state.borrow_mut();
+        st.develop.image_size = (6000, 4000);
+        st.develop.center = (3000.0, 2000.0);
+    }
+    crate::testing::settle(&app);
+    app.invoke_zoom_at(0.5, 0.5, 0.5);
+    let (vw, vh) = (
+        app.get_view_width().max(1) as u32,
+        app.get_view_height().max(1) as u32,
+    );
+    assert_eq!(zoom_mode(&state.borrow(), vw, vh), ("custom", 0.5));
+    GLIDES.with(|g| g.set(true));
+    app.invoke_reset_view();
+    let started = state.borrow().develop.zoom_glide.expect("gliding").started;
+    glide_step_at(
+        &mut state.borrow_mut(),
+        &app,
+        started + std::time::Duration::from_millis(30),
+    );
+    let (gliding, part_way, read) = {
+        let st = state.borrow();
+        (
+            st.develop.zoom_glide,
+            st.develop.zoom,
+            zoom_mode(&st, vw, vh),
+        )
+    };
+    GLIDES.with(|g| g.set(false));
+    let glide = gliding.expect("still gliding");
+    assert!(part_way > glide.to.0 && part_way < 0.5, "part way");
+    assert_eq!(read, ("fit", glide.to.0));
 }
 
 /// The edge arrows and the undo and redo buttons show a picture
@@ -5068,8 +5289,9 @@ fn the_edge_arrows_and_undo_say_their_words_after_a_rest() {
 /// chosen frame whose picture is on its way: nothing below it
 /// moves. The frame sits centered in the box at its own shape,
 /// and a press on it navigates by where it fell on the frame, not
-/// on the box; on the empty box a press navigates nowhere. With
-/// nothing chosen, the header alone.
+/// on the box, or on the crop's part of it while cropping. On the
+/// empty box a press navigates nowhere. With nothing chosen, the
+/// header and its zooms alone.
 #[test]
 fn the_navigator_keeps_one_height_whatever_the_frame() {
     use crate::testing::{click, settle};
@@ -5097,6 +5319,8 @@ fn the_navigator_keeps_one_height_whatever_the_frame() {
     };
     app.set_selected(0);
     let mut heights = Vec::new();
+    // Zoomed, so a press moves the view (at fit it zooms there).
+    app.set_zoom_mode("custom".into());
     for (w, h) in [(300, 200), (320, 180), (200, 300)] {
         show(picture(w, h));
         let (section_at, section) = find("App::navigator-section");
@@ -5132,6 +5356,29 @@ fn the_navigator_keeps_one_height_whatever_the_frame() {
             "{x} {y} at {w}x{h}"
         );
     }
+    // Cropping, the crop's part shown (the right half): a press at
+    // its middle is three quarters across the frame, not halfway.
+    show(picture(300, 200));
+    app.set_nav_crop_x(0.5);
+    app.set_nav_crop_y(0.0);
+    app.set_nav_crop_w(0.5);
+    app.set_nav_crop_h(1.0);
+    app.set_crop_mode(true);
+    settle(&app);
+    let (at, shown) = find("NavigatorSection::shown");
+    assert!(
+        (shown.width / shown.height - 0.75).abs() < 0.02,
+        "the crop's shape: {shown:?}"
+    );
+    asked.set((-1.0, -1.0));
+    click(&app, at.x + shown.width / 2.0, at.y + shown.height / 2.0);
+    let (x, y) = asked.get();
+    assert!(
+        (x - 0.75).abs() < 0.02 && (y - 0.5).abs() < 0.02,
+        "{x} {y} through the crop"
+    );
+    app.set_crop_mode(false);
+    settle(&app);
     // Chosen, its picture on its way: the box holds its place and
     // a press on it navigates nowhere.
     show(slint::Image::default());
@@ -5190,8 +5437,8 @@ fn the_navigator_grows_no_taller_at_a_wide_pane() {
         settle(&app);
         settle(&app);
     };
-    // The cap: a 3:2 box 260 px wide.
-    let tallest = 260.0 / 1.5;
+    // The cap: a 3:2 box 300 px wide.
+    let tallest = 300.0 / 1.5;
     show(1000, 200);
     let section = find("App::navigator-section").1;
     let (_, held) = find("NavigatorSection::held");

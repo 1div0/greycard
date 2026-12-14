@@ -152,8 +152,11 @@ export component App inherits Window {
     callback mat-key();
     /// The effective zoom in words: "Fit", or a percentage.
     in property <string> zoom-text: @tr("zoom" => "Fit");
-    /// Set to open the Fit button's menu of zooms, for a capture of it.
     in-out property <bool> zoom-menu-shown: false;
+    callback zoom-fill();
+    in property <string> zoom-mode: "fit";
+    in property <float> zoom-level: 1;
+    callback zoom-at(float, float, float);
     /// Full screen, or back to the window as it was (`window_fit`).
     callback full-screen-toggled();
     /// Ctrl+Q: a close asked, as the window's close button asks it
@@ -2270,6 +2273,10 @@ export component App inherits Window {
     in property <length> crop-top;
     in property <length> crop-width;
     in property <length> crop-height;
+    in property <float> nav-crop-x: 0;
+    in property <float> nav-crop-y: 0;
+    in property <float> nav-crop-w: 1;
+    in property <float> nav-crop-h: 1;
     callback crop-toggled();
     callback crop-pressed(int);
     callback crop-dragged(int, length, length);
@@ -6235,54 +6242,7 @@ export component App inherits Window {
                         padding-left: Theme.space-2;
                         padding-right: Theme.space-2;
                         spacing: Theme.space-2;
-                        // A click fits; the chevron or a right-click
-                        // offers the zooms, each about the view's
-                        // center, as the keys' are.
-                        fit-button := PanelButton {
-                            text: @tr("zoom" => "Fit");
-                            icon: @image-url("icons/maximize.svg");
-                            has-menu: true;
-                            clicked => { root.reset-view(); }
-                            // The keys first, as the other menus do, so the
-                            // window's keys have the focus back when it
-                            // closes.
-                            menu(x, y) => {
-                                keys.focus();
-                                zoom-menu.open(x, y);
-                            }
-                            property <bool> asked: root.zoom-menu-shown;
-                            changed asked => {
-                                if (self.asked) {
-                                    root.zoom-menu-shown = false;
-                                    keys.focus();
-                                    zoom-menu.open(self.width - self.chevron-w, self.height);
-                                }
-                            }
-                            zoom-menu := PopMenu {
-                                PopItem {
-                                    text: @tr("zoom" => "Fit");
-                                    activated => { root.reset-view(); root.menu-done(); }
-                                }
-                                for z in [{ level: 0.25, title: "25%" }, { level: 1.0 / 3, title: "33%" },
-                                          { level: 0.5, title: "50%" }, { level: 1, title: "100%" },
-                                          { level: 2, title: "200%" }, { level: 4, title: "400%" }]: PopItem {
-                                    text: z.title;
-                                    activated => {
-                                        root.zoom-to(z.level, root.view-width * 1phx / 2, root.view-height * 1phx / 2);
-                                        root.menu-done();
-                                    }
-                                }
-                                PopLine { }
-                                // The key beside it where there is one:
-                                // a Mac's is the green button.
-                                PopItem {
-                                    // View menu
-                                    text: Platform.os == OperatingSystemType.macos ? @tr("Full screen") : @tr("Full screen (F11)");
-                                    activated => { root.full-screen-toggled(); root.menu-done(); }
-                                }
-                            }
-                        }
-                        PanelButton {
+                        export-button := PanelButton {
                             // File menu
                             text: root.export-under-way ? @tr("Stop export") : @tr("Export...");
                             icon: @image-url("icons/image-down.svg");
@@ -6691,17 +6651,29 @@ export component App inherits Window {
             padding-left: Theme.space-1;
             padding-right: Theme.space-1;
             navigator-section := NavigatorSection {
-                zoom-text: root.zoom-text;
                 collapsed-navigator <=> root.collapsed-navigator;
                 navigator: root.navigator;
-                reserve: root.selected >= 0 && !root.culling;
+                reserve: root.selected >= 0;
                 nav-partial: root.nav-partial;
                 nav-left: root.nav-left;
                 nav-top: root.nav-top;
                 nav-width: root.nav-width;
                 nav-height: root.nav-height;
+                crop-preview: root.crop-mode;
+                crop-x: root.nav-crop-x;
+                crop-y: root.nav-crop-y;
+                crop-w: root.nav-crop-w;
+                crop-h: root.nav-crop-h;
                 navigate(a, b) => { root.navigate(a, b); }
                 focus-keys => { keys.focus(); }
+                fit-asked => { root.reset-view(); }
+                fill-asked => { root.zoom-fill(); }
+                level-asked(z) => { root.zoom-to(z, root.view-width * 1phx / 2, root.view-height * 1phx / 2); }
+                menu-done => { root.menu-done(); }
+                levels-shown <=> root.zoom-menu-shown;
+                zoom-mode: root.zoom-mode;
+                zoom-level: root.zoom-level;
+                zoom-at(x, y, z) => { root.zoom-at(x, y, z); }
             }
         }
         // The lists share the pane's remaining height (see

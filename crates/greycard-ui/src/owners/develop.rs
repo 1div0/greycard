@@ -123,6 +123,7 @@ pub(crate) struct Develop {
     /// Where a middle click's 200% came from, until any other change
     /// of the zoom.
     pub(crate) zoom_back: Option<ZoomBack>,
+    pub(crate) zoom_glide: Option<ZoomGlide>,
     /// A zoom chosen on the picture standing in for the open frame's
     /// develop, carried onto that develop's frame when it is first
     /// laid out (`viewport::frame_on_show`).
@@ -591,6 +592,16 @@ pub(crate) struct FocusPending {
     pub(crate) frame: crate::versions::Key,
     pub(crate) level: f32,
     pub(crate) culling: bool,
+}
+
+/// Active zoom glide (`asked == 0.0` for Fit, `last` detects external view changes).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ZoomGlide {
+    pub(crate) from: (f32, (f32, f32)),
+    pub(crate) to: (f32, (f32, f32)),
+    pub(crate) asked: f32,
+    pub(crate) started: std::time::Instant,
+    pub(crate) last: (f32, (f32, f32)),
 }
 
 /// Where a middle click's 200% came from: the zoom (0 for fit) and the

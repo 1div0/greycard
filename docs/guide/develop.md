@@ -25,12 +25,14 @@ pan and zoom straight away.
   where.
 - A **middle click** on the picture zooms to 200% there, and another
   goes back to where you were.
-- The **Fit** button at the panel's foot fits the picture; its chevron,
-  or a right-click on it, offers Fit, 25%, 33%, 50%, 100%, 200%, and
-  400%; under them, **Full screen** (**F11**). Past 100% the picture
-  is magnified smoothly. To see each pixel as a crisp block, as an
-  export writes it, turn on **Settings > Interface > Show actual pixels
-  at 200% and above**: the blocks show at whole zooms (200%, 300%,
+- The row of zooms under the **NAVIGATOR** heading: **FIT** fits the
+  picture (or **FILL**, chosen from its chevron, fills the view with
+  it), **100%** shows it at full size, and the last is your own zoom,
+  chosen from its chevron (6% to 1600%) or set by zooming by hand. The
+  one the view is at is lit. **F11** goes full screen and back. Past
+  100% the picture is magnified smoothly. To see each pixel as a crisp
+  block, as an export writes it, turn on **Settings > Interface > Show
+  actual pixels at 200% and above**: the blocks show at whole zooms (200%, 300%,
   400%, and so on), and zooms in between, such as 250%, stay smooth,
   since blocks there would come out uneven. While it is on, the mouse
   wheel and **+** and **−** step through those whole zooms past 200%;
@@ -46,6 +48,10 @@ pan and zoom straight away.
   Interface > Keep the zoom between frames**: each frame opens at the
   zoom of the one you left, on the same spot, or where you left it if
   you zoomed or panned on it earlier.
+- A click on the picture, **Space**, **Z**, and the Navigator's zooms
+  glide to their zoom in a fifth of a second, the spot you clicked
+  held under the pointer. A wheel, a pinch, or a drag meanwhile takes
+  over from where the glide has got to.
 - **Drag** to move the picture when you are zoomed in. With a tool in
   hand that draws on the picture (a repair, or a mask's shape waiting
   for its drag), hold **Space** and drag (**Shift** too, except with a

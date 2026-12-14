@@ -2769,6 +2769,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 image_size: _,
                 centered_in: _,
                 zoom: _,
+                zoom_glide: _,
                 mat: _,
                 center: _,
                 seen_told: _,

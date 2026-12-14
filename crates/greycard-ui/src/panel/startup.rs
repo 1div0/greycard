@@ -1393,6 +1393,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                             at.elapsed().as_secs_f64() * 1e3
                         );
                     }
+                    crate::panel::viewport::glide_step(st, &app);
                     let Landing {
                         pending,
                         loupe,
@@ -1460,10 +1461,12 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                     crate::panel::mask::tool_down(st, &app);
                     // The readout, from the one place the zoom is settled
                     // per frame, so it cannot go stale.
-                    let label = zoom_label(st.develop.zoom);
+                    let label =
+                        zoom_label(st.develop.zoom_glide.map_or(st.develop.zoom, |g| g.asked));
                     if app.get_zoom_text() != label {
                         app.set_zoom_text(label);
                     }
+                    crate::panel::viewport::show_zoom_mode(st, &app, vw, vh);
                     // The brush's size on the view, per unit of the width.
                     app.set_brush_scale(sw * zoom / app.window().scale_factor());
                     // A picture pixel's side on the view, for the color
@@ -1857,6 +1860,9 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                         #[cfg(not(target_os = "macos"))]
                         let image = buffer();
                         app.set_navigator(image);
+                        if let Some(hold) = st.culling.hold.as_mut() {
+                            hold.nav_shown = None;
+                        }
                     }
                     if in_flight {
                         // The bins arrive a frame later; have that frame.
