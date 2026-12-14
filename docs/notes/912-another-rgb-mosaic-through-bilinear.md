@@ -1,4 +1,4 @@
-# Another RGB mosaic, through bilinear
+# §912. Another RGB mosaic, through bilinear
 
 A Fujifilm S100FS's RAF converted to DNG by Adobe's converter carries a
 4x2 RGBGBGRG pattern (issue 556). rawler reads it, pattern and all, and

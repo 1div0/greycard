@@ -108,12 +108,6 @@ msgstr ""
 "In der Exportwarteschlange, so gezeigt, wie es exportiert wird. Bearbeiten "
 "Sie es in seinem Ordner."
 
-#~ msgid "Full screen"
-#~ msgstr "Vollbild"
-
-#~ msgid "Full screen (F11)"
-#~ msgstr "Vollbild (F11)"
-
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Export..."
@@ -4270,6 +4264,16 @@ msgid "importing {} of {total}: {name}"
 msgstr "Import {} von {total}: {name}"
 
 #: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking the destination for existing frames"
+msgstr "die Sicherung ist das Ziel oder liegt darin"
+
+#: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking {} of {total}: {name}"
+msgstr "Import {} von {total}: {name}"
+
+#: crates/greycard-ui/src/import.rs
 msgid "reading it"
 msgstr "beim Lesen"
 
@@ -4311,6 +4315,10 @@ msgid "{} appeared while it was copied"
 msgstr "{} erschien während des Kopierens"
 
 #: crates/greycard-ui/src/import.rs
+msgid "an existing file changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "the source {} is not a folder"
 msgstr "die Quelle {} ist kein Ordner"
 
@@ -4337,6 +4345,14 @@ msgstr "das Ziel {} liegt auf der Karte ({})"
 #: crates/greycard-ui/src/import.rs
 msgid "the backup is the destination, or inside it"
 msgstr "die Sicherung ist das Ziel oder liegt darin"
+
+#: crates/greycard-ui/src/import.rs
+msgid "the source changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the duplicate check changed; start the import again"
+msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the card read differently twice"
@@ -7561,6 +7577,10 @@ msgid "Not a pattern: {e}"
 msgstr "Kein Muster: {e}"
 
 #: crates/greycard-ui/src/panel/import.rs
+msgid "The total is checked when import starts."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs
 msgid "Destination missing; is the drive connected?"
 msgstr "Ziel fehlt; ist das Laufwerk verbunden?"
 
@@ -10516,6 +10536,12 @@ msgstr "Wird geprüft..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "die Release-Seite ist im Browser geöffnet: {url}"
+
+#~ msgid "Full screen"
+#~ msgstr "Vollbild"
+
+#~ msgid "Full screen (F11)"
+#~ msgstr "Vollbild (F11)"
 
 #~ msgid ""
 #~ "{}'s sidecar was not found, though the library has an edit, an export or "

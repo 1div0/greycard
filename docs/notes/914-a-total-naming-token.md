@@ -1,4 +1,4 @@
-# A total naming token
+# §914. A total naming token
 
 The request in [discussion 59](https://github.com/jessolmstead/greycard/discussions/59#discussioncomment-19805575)
 is for names like `20261123 Show (3 of 40)`. `{total}` is available

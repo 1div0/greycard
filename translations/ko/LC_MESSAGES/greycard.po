@@ -108,12 +108,6 @@ msgstr ""
 "내보내기 대기 중이라 내보낼 모습으로 표시합니다. 편집은 해당 폴더에서 하십시"
 "오."
 
-#~ msgid "Full screen"
-#~ msgstr "전체 화면"
-
-#~ msgid "Full screen (F11)"
-#~ msgstr "전체 화면 (F11)"
-
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Export..."
@@ -4239,6 +4233,16 @@ msgid "importing {} of {total}: {name}"
 msgstr "{total}장 중 {}번째 가져오는 중: {name}"
 
 #: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking the destination for existing frames"
+msgstr "백업 위치가 대상과 같거나 그 안에 있습니다"
+
+#: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking {} of {total}: {name}"
+msgstr "{total}장 중 {}번째 가져오는 중: {name}"
+
+#: crates/greycard-ui/src/import.rs
 msgid "reading it"
 msgstr "읽을 때"
 
@@ -4279,6 +4283,10 @@ msgid "{} appeared while it was copied"
 msgstr "복사하는 동안 {}이(가) 나타났습니다"
 
 #: crates/greycard-ui/src/import.rs
+msgid "an existing file changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "the source {} is not a folder"
 msgstr "원본 {}은(는) 폴더가 아닙니다"
 
@@ -4305,6 +4313,14 @@ msgstr "대상 {}이(가) 카드에 있습니다 ({})"
 #: crates/greycard-ui/src/import.rs
 msgid "the backup is the destination, or inside it"
 msgstr "백업 위치가 대상과 같거나 그 안에 있습니다"
+
+#: crates/greycard-ui/src/import.rs
+msgid "the source changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the duplicate check changed; start the import again"
+msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the card read differently twice"
@@ -7381,6 +7397,10 @@ msgid "Not a pattern: {e}"
 msgstr "패턴이 아닙니다: {e}"
 
 #: crates/greycard-ui/src/panel/import.rs
+msgid "The total is checked when import starts."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs
 msgid "Destination missing; is the drive connected?"
 msgstr "대상이 없습니다. 드라이브가 연결되어 있습니까?"
 
@@ -10185,6 +10205,12 @@ msgstr "확인 중..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "브라우저에서 릴리스 페이지를 열었습니다: {url}"
+
+#~ msgid "Full screen"
+#~ msgstr "전체 화면"
+
+#~ msgid "Full screen (F11)"
+#~ msgstr "전체 화면 (F11)"
 
 #~ msgid ""
 #~ "{}'s sidecar was not found, though the library has an edit, an export or "

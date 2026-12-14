@@ -104,12 +104,6 @@ msgstr "全部下载"
 msgid "Queued for export, shown as it will export. Edit it from its folder."
 msgstr "已排入导出队列，按导出的样子显示。请到它所在的文件夹中编辑。"
 
-#~ msgid "Full screen"
-#~ msgstr "全屏"
-
-#~ msgid "Full screen (F11)"
-#~ msgstr "全屏 (F11)"
-
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Export..."
@@ -4220,6 +4214,16 @@ msgid "importing {} of {total}: {name}"
 msgstr "正在导入第 {} 张，共 {total} 张：{name}"
 
 #: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking the destination for existing frames"
+msgstr "备份就是目标，或位于目标之中"
+
+#: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking {} of {total}: {name}"
+msgstr "正在导入第 {} 张，共 {total} 张：{name}"
+
+#: crates/greycard-ui/src/import.rs
 msgid "reading it"
 msgstr "读取时"
 
@@ -4260,6 +4264,10 @@ msgid "{} appeared while it was copied"
 msgstr "{} 在拷贝过程中出现"
 
 #: crates/greycard-ui/src/import.rs
+msgid "an existing file changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "the source {} is not a folder"
 msgstr "来源 {} 不是文件夹"
 
@@ -4286,6 +4294,14 @@ msgstr "目标 {} 位于存储卡上（{}）"
 #: crates/greycard-ui/src/import.rs
 msgid "the backup is the destination, or inside it"
 msgstr "备份就是目标，或位于目标之中"
+
+#: crates/greycard-ui/src/import.rs
+msgid "the source changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the duplicate check changed; start the import again"
+msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the card read differently twice"
@@ -7286,6 +7302,10 @@ msgid "Not a pattern: {e}"
 msgstr "不是有效的模式：{e}"
 
 #: crates/greycard-ui/src/panel/import.rs
+msgid "The total is checked when import starts."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs
 msgid "Destination missing; is the drive connected?"
 msgstr "目标缺失；驱动器是否已连接？"
 
@@ -10031,6 +10051,12 @@ msgstr "正在检查..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "已在浏览器中打开发布页面：{url}"
+
+#~ msgid "Full screen"
+#~ msgstr "全屏"
+
+#~ msgid "Full screen (F11)"
+#~ msgstr "全屏 (F11)"
 
 #~ msgid ""
 #~ "{}'s sidecar was not found, though the library has an edit, an export or "

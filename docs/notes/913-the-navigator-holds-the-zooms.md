@@ -1,4 +1,4 @@
-# Navigator zoom controls and animated zoom transitions
+# §913. The Navigator holds the zooms
 
 Part of the interface rework in discussion 303. Previously, zoom controls were split between keyboard shortcuts, clicking the canvas, and a Fit button with a level menu at the bottom of the right panel, while the Navigator only showed a passive zoom readout in its header. This change moves the zoom controls into the Navigator, animates discrete zoom transitions, and makes the Navigator preview work in Cull, while a camera JPEG placeholder is up, and during crop mode.
 

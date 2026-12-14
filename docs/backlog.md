@@ -585,9 +585,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       off, so a stand-in profile's name goes out as the lens; and a
       source's LensMake is kept beside a LensModel we fill, where
       they may disagree (§737). The owner's call
-- [ ] A `{total}` token in the import's and the export's Name, for
-      "3 of 40", and renaming files already in the library by a
-      pattern (discussion 59)
+- [ ] Renaming files already in the library by a pattern
+      (discussion 59)
 - [ ] An export color space "as shot": the camera's setting for a raw,
       the file's own profile for a picture (a pixls tester,
       2026-11-22)
@@ -1503,6 +1502,17 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### The interface
 
+- [ ] The Navigator's zooms (§913): Fill is no mode. Space, Z, and a
+      click on the picture go back to Fit with Fill chosen, and a
+      resize or full screen at Fill overwrites the custom level
+- [ ] The Navigator's zooms (§913): a second press during a glide
+      reads the zoom in between, so Space twice from Fit ends at 1:1
+- [ ] The Navigator's zooms (§913): Space from Fit jumps with no
+      glide when the raw has a focus point
+- [ ] The Navigator's zooms (§913): the level's label disagrees with
+      its menu, 6% reading 6.3% and 66% reading 66.7%
+- [ ] The Navigator's zooms (§913): the chevron menus do not open
+      from the keyboard, and `zoom-text` is computed and never shown
 - [ ] In-window menus (§907): the test of a pick under an open submenu
       checks only that the menus shut, not the flag
 - [ ] In-window menus (§907): a parent menu's row lights only after the

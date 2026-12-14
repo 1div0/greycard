@@ -108,12 +108,6 @@ msgstr ""
 "書き出し待ちのため、書き出される状態で表示しています。編集はそのフォルダーか"
 "ら行ってください。"
 
-#~ msgid "Full screen"
-#~ msgstr "全画面表示"
-
-#~ msgid "Full screen (F11)"
-#~ msgstr "全画面表示 (F11)"
-
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Export..."
@@ -4247,6 +4241,16 @@ msgid "importing {} of {total}: {name}"
 msgstr "{total}枚中{}枚目を読み込み中：{name}"
 
 #: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking the destination for existing frames"
+msgstr "バックアップ先が読み込み先と同じか、その中にあります"
+
+#: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "checking {} of {total}: {name}"
+msgstr "{total}枚中{}枚目を読み込み中：{name}"
+
+#: crates/greycard-ui/src/import.rs
 msgid "reading it"
 msgstr "読み取り時"
 
@@ -4287,6 +4291,10 @@ msgid "{} appeared while it was copied"
 msgstr "コピー中に{}が現れました"
 
 #: crates/greycard-ui/src/import.rs
+msgid "an existing file changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "the source {} is not a folder"
 msgstr "読み込み元{}はフォルダーではありません"
 
@@ -4313,6 +4321,14 @@ msgstr "読み込み先{}がカード上にあります（{}）"
 #: crates/greycard-ui/src/import.rs
 msgid "the backup is the destination, or inside it"
 msgstr "バックアップ先が読み込み先と同じか、その中にあります"
+
+#: crates/greycard-ui/src/import.rs
+msgid "the source changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the duplicate check changed; start the import again"
+msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the card read differently twice"
@@ -7384,6 +7400,10 @@ msgid "Not a pattern: {e}"
 msgstr "パターンではありません：{e}"
 
 #: crates/greycard-ui/src/panel/import.rs
+msgid "The total is checked when import starts."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs
 msgid "Destination missing; is the drive connected?"
 msgstr "読み込み先が見つかりません。ドライブは接続されていますか？"
 
@@ -10199,6 +10219,12 @@ msgstr "確認中..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "ブラウザーでリリースページを開きました：{url}"
+
+#~ msgid "Full screen"
+#~ msgstr "全画面表示"
+
+#~ msgid "Full screen (F11)"
+#~ msgstr "全画面表示 (F11)"
 
 #~ msgid ""
 #~ "{}'s sidecar was not found, though the library has an edit, an export or "

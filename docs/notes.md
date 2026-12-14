@@ -923,3 +923,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§909. The film's per-pixel model on the GPU](notes/909-the-films-per-pixel-model-on-the-gpu.md) (2026-12-14)
 - [§910. Focus brackets in Stack bursts](notes/910-focus-brackets-in-stack-bursts.md) (2026-12-14)
 - [§911. The Film section, a first cut](notes/911-the-film-section-a-first-cut.md) (2026-12-14)
+- [§912. Another RGB mosaic, through bilinear](notes/912-another-rgb-mosaic-through-bilinear.md) (2026-12-14)
+- [§913. The Navigator holds the zooms](notes/913-the-navigator-holds-the-zooms.md) (2026-12-14)
+- [§914. A total naming token](notes/914-a-total-naming-token.md) (2026-12-14)

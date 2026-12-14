@@ -33,6 +33,15 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] The Film section's words signed off (§911): "FILM",
       "Negative", "Paper", and "Film" in a preset's and the
       history's lines
+- [ ] The Navigator's zoom words signed off (§913): "FIT", "FILL",
+      and "Fill" in the level's menu
+- [ ] The `{total}` token's words signed off (§914): "checking the
+      destination for existing frames", "checking {} of {total}:
+      {name}", "The total is checked when import starts.", and the
+      three stops, "an existing file changed after checking; start
+      the import again", "the source changed after checking; start
+      the import again", and "the duplicate check changed; start the
+      import again"
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 - [ ] The filter's reasons for a bad value signed off: "iso wants a

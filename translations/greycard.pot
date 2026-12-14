@@ -101,7 +101,6 @@ msgstr ""
 msgid "Queued for export, shown as it will export. Edit it from its folder."
 msgstr ""
 
-
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Export..."
@@ -4175,6 +4174,14 @@ msgid "importing {} of {total}: {name}"
 msgstr ""
 
 #: crates/greycard-ui/src/import.rs
+msgid "checking the destination for existing frames"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "checking {} of {total}: {name}"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "reading it"
 msgstr ""
 
@@ -4215,6 +4222,10 @@ msgid "{} appeared while it was copied"
 msgstr ""
 
 #: crates/greycard-ui/src/import.rs
+msgid "an existing file changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
 msgid "the source {} is not a folder"
 msgstr ""
 
@@ -4240,6 +4251,14 @@ msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "the backup is the destination, or inside it"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the source changed after checking; start the import again"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the duplicate check changed; start the import again"
 msgstr ""
 
 #: crates/greycard-ui/src/import.rs
@@ -7251,6 +7270,10 @@ msgstr ""
 
 #: crates/greycard-ui/src/panel/import.rs
 msgid "Not a pattern: {e}"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs
+msgid "The total is checked when import starts."
 msgstr ""
 
 #: crates/greycard-ui/src/panel/import.rs
