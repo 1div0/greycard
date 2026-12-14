@@ -41,6 +41,7 @@ design note behind it.
 - Stepping through a shoot, the next frame's prefetch begins sooner after each step, so a steady walk waits less
   ([§903](https://github.com/jessolmstead/greycard/blob/master/docs/notes/903-the-next-frame-of-a-walk-begun-sooner.md)).
 - The Masks and Retouch dots on Develop's tool strip no longer show another frame's state after a visit to Cull or an undo.
+- Light's Auto sits in the section's header, and White balance's Auto and Neutral sit in the As shot row, so each section is a row shorter.
 
 ### Develop
 

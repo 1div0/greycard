@@ -1528,6 +1528,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       its menu, 6% reading 6.3% and 66% reading 66.7%
 - [ ] The Navigator's zooms (§913): the chevron menus do not open
       from the keyboard, and `zoom-text` is computed and never shown
+- [ ] The As shot row at the panel's least width cuts its label in
+      French, Dutch, and Brazilian Portuguese now that Auto and
+      Neutral share the row; the tooltip has the words. Shorter
+      translations, or a slimmer Auto
+- [ ] A dimmed Auto in the Light header takes the header's hover
+      tint away under the pointer
 - [ ] In-window menus (§907): the test of a pick under an open submenu
       checks only that the menus shut, not the flag
 - [ ] In-window menus (§907): a parent menu's row lights only after the
