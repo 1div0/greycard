@@ -1419,6 +1419,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
+- [ ] Tests leave their scratch folders in the temp folder: the
+      import tests one each a run, and the fill's past-the-cap tests
+      28 MB each, which on a tmpfs is memory until the next boot.
+      End them with `remove_scratch`, as the index tests do
 - [ ] On one Windows PC `dxcompiler.dll` sat beside the editor and
       FXC still compiled the shaders; nothing in the log says which
       compiler loaded or why DXC did not (issue 600)
