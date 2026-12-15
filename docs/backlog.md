@@ -1334,6 +1334,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       outcome hangs on the film pack's state), and the neighbors'
       `same_base` in the browser is another hand-kept list: `lift`,
       `own_render`, and the display curve are not compared (issue 634)
+- [ ] A share that answers the launch's look and then hangs in the
+      listing still holds the start; the launch's listing off the
+      main thread, as a folder opened later is (issue 641)
 
 ### Merge: HDR, panorama, and focus stacks
 

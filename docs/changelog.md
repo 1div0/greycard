@@ -109,6 +109,7 @@ design note behind it.
   ([§860](https://github.com/jessolmstead/greycard/blob/master/docs/notes/860-a-folder-walked-on-request-and-a-stuck-share-left-behind.md)).
 - A network share that comes back after a read on it hung is scanned afresh, where it waited for a restart
   ([§860](https://github.com/jessolmstead/greycard/blob/master/docs/notes/860-a-folder-walked-on-request-and-a-stuck-share-left-behind.md)).
+- The start no longer hangs for minutes when the last file is on a network share that is gone; after three seconds greycard opens without it (issue 641).
 
 ### Camera match
 
