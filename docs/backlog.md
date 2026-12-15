@@ -542,7 +542,7 @@ Requests nobody has agreed to yet. A line here is not a promise.
       parent keyword that finds its children (issue 505)
 - [ ] A record of the frames ever imported, so a frame deleted from
       disk is not copied again from the same card, behind a switch on
-      the Import sheet (issue 539)
+      the Import sheet (issues 539 and 645)
 - [ ] Eject the card from greycard, perhaps a checkbox in the Import
       sheet that ejects it after a finished import (issue 622)
 - [ ] In Cull, a setting for the plain wheel to step to the next or
