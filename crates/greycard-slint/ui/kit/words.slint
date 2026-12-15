@@ -280,7 +280,7 @@ export component Tally inherits Rectangle {
             padding-bottom: Theme.space-2;
             spacing: Theme.space-1;
             alignment: start;
-            Text {
+            figure := Text {
                 text: fact.value;
                 font-size: Theme.font-md;
                 font-weight: Theme.weight-medium;
@@ -293,7 +293,7 @@ export component Tally inherits Rectangle {
             if fact.label != "": VerticalLayout {
                 alignment: end;
                 padding-bottom: (Theme.font-md - Theme.font-xs) * 0.24;
-                Text {
+                figure-name := Text {
                     text: fact.label;
                     font-size: Theme.font-xs;
                     color: Theme.text-muted;
