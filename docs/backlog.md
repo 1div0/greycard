@@ -130,6 +130,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
       strength, or the maker's own table is the answer; ties to the
       next line. A tester asks for the strength, 0 to 100, in place
       of the switch (issue 222)
+- [ ] Canon CRW raws (the EOS D60 and others) taken by the library:
+      `crw` is missing from the raw extensions though rawler decodes
+      them, as are MRW, NRW, KDC, DCR, ERF, MEF, MOS, and IIQ; each
+      wants a sample first (issue 637)
+- [ ] The original Olympus E-M5's ORFs refused with "Couldn't find a
+      decoder for make OLYMPUS" in a tester's log; wants a sample
+      (pixls 61420, 2026-12-10)
 
 ### Masks, fill, and models
 
@@ -357,6 +364,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
       selected frames (issue 106)
 - [ ] A strength for a preset, 0 to 100, taking each slider it carries
       part way from the frame's value (issue 222)
+- [ ] Perspective from four lines at once, both axes in one guide, or
+      detected lines with a choice of vertical, horizontal, or full
+      (issue 630)
+- [ ] While cropping at Free, the crop's current ratio shown and the
+      nearest common one named, and more named ratios in the Aspect
+      list, such as the golden ratio (discussion 588)
 
 ### Library, sidecars, culling, and search
 
@@ -527,6 +540,19 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A record of the frames ever imported, so a frame deleted from
       disk is not copied again from the same card, behind a switch on
       the Import sheet (issue 539)
+- [ ] Eject the card from greycard, perhaps a checkbox in the Import
+      sheet that ejects it after a finished import (issue 622)
+- [ ] In Cull, a setting for the plain wheel to step to the next or
+      previous frame, Ctrl+wheel to zoom (issue 635)
+- [ ] A right-click menu on a folder in the tree, with New folder
+      making a subfolder on disk (issue 636; a PR was offered)
+- [ ] Local previews and thumbnails of a whole folder made ahead of
+      time, with an estimate first and a job with Stop, for culling a
+      NAS shoot offline (issue 639; a PR was offered)
+- [ ] Choosing which frames an import takes, by hand or by day, not
+      everything on the card (issue 645)
+- [ ] A collection that holds other collections as well as frames of
+      its own, a tree as folders are (discussion 598)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -629,6 +655,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       is back (issue 208)
 - [ ] `greycard export --filter`: an unreadable filter's error names
       `--filter`, and the refused term is quoted (§884)
+- [ ] A short-side size in the export beside Long edge, for 1080p and
+      2160p (pixls 61420, 2026-12-14)
 
 ### Speed and memory
 
@@ -700,6 +728,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
       user manager runs, and plainly where none does, so an
       out-of-memory kill ends greycard and not the desktop's shell
       (issue 450)
+- [ ] The file chooser's starting folder left out when it is a
+      Flatpak document path the host cannot see (issue 287; a PR was
+      offered)
+- [ ] Horizontal stripes for a picture on Intel Iris Xe under DX12
+      with a 2021 driver; waits on the reporter's log (issue 628)
 
 ### The interface
 
@@ -880,6 +913,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A clearer name for the Lens section's From the file, which
       reads as the raw's own corrections (issue 189). The owner's
       wording
+- [ ] The actions searchable by name, to run one without hunting
+      through the window, with or beside the Mac's menu bar (issue 647)
+- [ ] Why V does nothing in Cull on Developed told to the user; new
+      words (issue 643)
 
 ## Leftovers
 
