@@ -45,6 +45,7 @@ design note behind it.
 
 ### Develop
 
+- Canon CRW raws, such as the EOS D60's, are listed and opened; they carry no date or ISO yet (issue 637).
 - A raw whose red, green, and blue mosaic is neither Bayer nor X-Trans opens through the bilinear demosaic, where its grid is rectangular (issue 556)
   ([§912](https://github.com/jessolmstead/greycard/blob/master/docs/notes/912-another-rgb-mosaic-through-bilinear.md)).
 - In crop mode a drag outside the frame turns the picture, Shift for fine steps; the Draw tool or Alt still draws a new crop (issue 607)

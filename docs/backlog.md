@@ -130,10 +130,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       strength, or the maker's own table is the answer; ties to the
       next line. A tester asks for the strength, 0 to 100, in place
       of the switch (issue 222)
-- [ ] Canon CRW raws (the EOS D60 and others) taken by the library:
-      `crw` is missing from the raw extensions though rawler decodes
-      them, as are MRW, NRW, KDC, DCR, ERF, MEF, MOS, and IIQ; each
-      wants a sample first (issue 637)
+- [ ] Raws rawler decodes that the library does not list: MRW, NRW,
+      KDC, DCR, ERF, MEF, MOS, and IIQ; each wants a sample first
+      (issue 637, whose CRW is taken)
 - [ ] The original Olympus E-M5's ORFs refused with "Couldn't find a
       decoder for make OLYMPUS" in a tester's log; wants a sample
       (pixls 61420, 2026-12-10)
@@ -1136,6 +1135,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       the frame (§846)
 - [ ] A GoPro's fisheye has no lensfun profile, so a GPR opens
       uncorrected (§846)
+- [ ] A Canon CRW has no date, ISO, shutter, or embedded preview here: rawler's CRW decoder reads no EXIF and no preview from the CIFF heap (tag 0x2007 holds a JPEG), so such frames sort after dated ones and their thumbnails are developed; upstream to rawler. `gpr` is in none of the packaging or desktop file lists
 
 ### Masks, fill, and models
 

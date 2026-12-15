@@ -7890,6 +7890,31 @@ pub(crate) mod tests {
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
+    /// A Canon `.CRW` is indexed as a raw, with a JPEG of its stem as
+    /// its companion; the camera's `.THM` beside it is no row at all.
+    #[test]
+    fn a_crw_is_indexed_as_a_raw_with_its_jpeg() {
+        let dir = scratch("crw");
+        let (raw, jpg) = (dir.join("CRW_0099.CRW"), dir.join("CRW_0099.JPG"));
+        // Not a raw the decoder reads, and a row all the same.
+        std::fs::write(&raw, b"a canon raw").unwrap();
+        std::fs::write(dir.join("CRW_0099.THM"), b"a camera thumbnail").unwrap();
+        image::RgbImage::from_pixel(4, 3, image::Rgb([90, 120, 150]))
+            .save(&jpg)
+            .unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        let report = lib.index_folder(&dir, &mut quiet()).unwrap();
+        assert_eq!(report.seen(), 2, "{report:?}");
+        assert_eq!(names(&lib, "kind:raw"), ["CRW_0099.CRW"]);
+        assert_eq!(names(&lib, ""), ["CRW_0099.CRW"]);
+        assert_eq!(
+            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            [(raw.clone(), vec![jpg.clone()])]
+        );
+        assert!(lib.by_path(&raw).unwrap().is_some());
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
     /// The index keeps each file's kind of mosaic, read on the same
     /// decoder as its EXIF: a Bayer DNG, an X-Trans DNG, a picture;
     /// and a row from before the column (schema 10) gets it on the next
@@ -11447,6 +11472,14 @@ pub(crate) mod tests {
         let report = lib.index_folder(&samples, &mut quiet()).unwrap();
         assert_eq!(report.added, files.len(), "{report:?}");
         assert!(report.errors.is_empty(), "{:?}", report.errors);
+        // A Canon CRW says its camera and nothing more: rawler's CRW
+        // decoder reads none of the CIFF's EXIF (a gap upstream).
+        let crw = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("crw"));
+        let raws: Vec<&PathBuf> = raws.into_iter().filter(|p| !crw(p)).collect();
+        for raw in files.iter().filter(|p| crw(p)) {
+            let e = lib.by_path(raw).unwrap().unwrap();
+            assert!(!e.exif.camera.is_empty(), "{}: no camera", raw.display());
+        }
         for raw in &raws {
             let e = lib.by_path(raw).unwrap().unwrap();
             assert!(!e.exif.camera.is_empty(), "{}: no camera", raw.display());
@@ -11474,7 +11507,7 @@ pub(crate) mod tests {
             .filter(|e| e.exif.lens.is_some())
             .count();
         assert!(
-            with_lens * 2 > raws.len(),
+            raws.is_empty() || with_lens * 2 > raws.len(),
             "{with_lens} of {} lenses",
             raws.len()
         );

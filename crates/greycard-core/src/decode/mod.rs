@@ -619,13 +619,15 @@ pub fn mosaic_path(path: impl AsRef<Path>) -> Result<Option<crate::raw::Mosaic>>
 /// saves beside a High Res Shot's `.ORF`, which never takes its stem's
 /// short names or JPEG ([`always_yields`]). `pef` is Pentax's own
 /// raw, `3fr` Hasselblad's, `srw` Samsung's, `gpr` GoPro's (a DNG whose
-/// samples are VC-5 coded, [`may_be_dng`]). Hasselblad's `fff`, which
-/// Phocus writes, is not taken: rawler's 3FR decoder reads it, but
-/// picks compressed or not by the body's table rather than by the file,
-/// and none has been seen. The order is the one a camera JPEG picks its
-/// raw by among raws of one stem (`greycard_library::pairs::raw_rank`).
-pub const RAW_EXTENSIONS: [&str; 13] = [
-    "cr3", "cr2", "dng", "nef", "arw", "raf", "orf", "rw2", "pef", "3fr", "srw", "gpr", "ori",
+/// samples are VC-5 coded, [`may_be_dng`]), `crw` the CIFF raw of
+/// early Canon bodies. Hasselblad's `fff`, which Phocus writes, is not
+/// taken: rawler's 3FR decoder reads it, but picks compressed or not by
+/// the body's table rather than by the file, and none has been seen.
+/// The order is the one a camera JPEG picks its raw by among raws of
+/// one stem (`greycard_library::pairs::raw_rank`).
+pub const RAW_EXTENSIONS: [&str; 14] = [
+    "cr3", "cr2", "dng", "nef", "arw", "raf", "orf", "rw2", "pef", "3fr", "srw", "gpr", "crw",
+    "ori",
 ];
 
 /// Whether a file's name begins with a dot, as a hidden file's does:
@@ -1147,6 +1149,104 @@ mod tests {
             assert!(!super::may_have_headroom(&p), "{name}");
         }
         assert!(!super::is_raw_path(Path::new("/shoot/GOPR0001.GPR.xmp")));
+    }
+
+    /// Canon's `.CRW` is a raw in any case and an ordinary one; a
+    /// camera JPEG of its stem picks it before a DNG made from it, and
+    /// the `.THM` the camera saves beside it is no raw.
+    #[test]
+    fn a_crw_is_a_raw_of_its_own() {
+        use super::{ShortNames, short_names};
+        for name in ["CRW_0099.CRW", "crw_0099.crw", "CRW_0099.Crw"] {
+            let p = Path::new("/shoot").join(name);
+            assert!(super::is_raw_path(&p), "{name}");
+            assert!(!super::always_yields(&p), "{name}");
+            assert!(!super::may_have_focus_point(&p), "{name}");
+            assert!(!super::may_have_camera_frame(&p), "{name}");
+            assert!(!super::may_have_headroom(&p), "{name}");
+            assert!(!super::may_be_dng(&p), "{name}");
+        }
+        let of = |raw: &str, names: &[&str]| short_names(Path::new(raw), names);
+        assert_eq!(
+            of("C1.CRW", &["C1.CRW", "C1.THM", "C1.xmp"]),
+            ShortNames::Alone
+        );
+        assert_eq!(of("C1.CRW", &["C1.CRW", "C1.DNG"]), ShortNames::Shared);
+        assert!(!super::is_raw_path(Path::new("/shoot/C1.CRW.xmp")));
+        assert!(!super::is_raw_path(Path::new("/shoot/C1.THM")));
+    }
+
+    /// With `GREYCARD_SAMPLES` a folder of raws: every Canon CRW in it
+    /// or under it decodes to a sane frame, its preview read or its
+    /// lack told without an error, and the index reads its camera. The
+    /// public EOS D60 sample at raw.pixls.us is one. Ignored, since it
+    /// wants the samples.
+    #[test]
+    #[ignore = "reads the folder named by GREYCARD_SAMPLES"]
+    fn the_samples_crws_decode() {
+        let Some(dir) = std::env::var_os("GREYCARD_SAMPLES") else {
+            eprintln!("set GREYCARD_SAMPLES to a folder of raws");
+            return;
+        };
+        let mut crws = Vec::new();
+        let mut folders = vec![std::path::PathBuf::from(dir)];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                if super::is_hidden(&path) {
+                    continue;
+                }
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("crw"))
+                {
+                    crws.push(path);
+                }
+            }
+        }
+        crws.sort();
+        if crws.is_empty() {
+            eprintln!("no CRW under GREYCARD_SAMPLES; nothing decoded");
+            return;
+        }
+        for path in &crws {
+            let name = path.display();
+            assert!(super::is_raw_path(path), "{name}");
+            let frame = super::decode_path(path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(frame.make, "Canon", "{name}");
+            let crop = frame.crop.expect("a CRW's active area");
+            assert!(crop.width > crop.height && crop.height > 1000, "{name}");
+            let white = frame.levels.white.at(0, 0, 0);
+            let black = frame.levels.black.at(0, 0, 0);
+            assert!(
+                black > 0.0 && black < white / 8.0,
+                "{name}: {black} {white}"
+            );
+            let gains = frame.as_shot_coefficients.expect("as-shot white");
+            assert!(gains.iter().all(|g| g.is_finite() && *g > 0.0), "{gains:?}");
+            assert!(!frame.calibrations.is_empty(), "{name}");
+            let preview = super::preview_path(path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (probe, ..) = super::index_read_path(path).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                (probe.make.as_str(), probe.model.as_str()),
+                ("Canon", frame.model.as_str())
+            );
+            println!(
+                "{name}: {} {}, {}x{} cut to {}x{}, black {black}, white {white}, {:?}, \
+                 preview {:?}, taken {:?}",
+                frame.make,
+                frame.model,
+                frame.width,
+                frame.height,
+                crop.width,
+                crop.height,
+                frame.orientation,
+                preview.map(|(p, o)| (p.width(), p.height(), o)),
+                probe.taken,
+            );
+        }
     }
 
     /// A merge of ours is told by its tag with no decode; a camera's
