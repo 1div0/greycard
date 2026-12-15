@@ -200,6 +200,12 @@ impl<'a> Walker<'a> {
                 Ok(t) if t.is_symlink() => {
                     tracing::debug!("import: {} is a link, not followed", path.display());
                 }
+                // Another program's package (an Apple Photos library on
+                // the disk) holds that program's pictures, not frames to
+                // take.
+                Ok(t) if t.is_dir() && greycard_core::decode::is_package(&path) => {
+                    tracing::debug!("import: {} is a package, not gone into", path.display());
+                }
                 Ok(t) if t.is_dir() => {
                     let below = canonical.join(e.file_name());
                     if let Err(e) = self.walk_from(&path, below, file) {
@@ -240,7 +246,7 @@ impl<'a> Walker<'a> {
 }
 
 /// How many folders are under `dir`, at any depth, as [`walk`] goes
-/// through them: hidden ones and links left out, a folder reached
+/// through them: hidden ones, packages, and links left out, a folder reached
 /// twice counted once. One that cannot be read counts, and nothing
 /// under it.
 pub fn subfolders(dir: &Path) -> usize {
@@ -256,7 +262,7 @@ pub fn subfolders(dir: &Path) -> usize {
         };
         entries
             .filter_map(|e| e.ok())
-            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter(|e| !greycard_core::decode::is_passed_over(Path::new(&e.file_name())))
             .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
             .map(|e| 1 + count(&e.path(), seen))
             .sum()

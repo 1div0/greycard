@@ -1253,6 +1253,25 @@ fn links_are_not_followed_in_either_walk() {
     assert_eq!((r.frames, r.already), (1, 0), "{r:?}");
 }
 
+/// Another program's package on the source (an Apple Photos library
+/// on a disk from a Mac) is not gone into, by the walk or the count; a
+/// source that is one is walked.
+#[test]
+fn a_package_on_the_source_is_not_walked() {
+    let root = dir("package");
+    let source = root.join("disk");
+    write(&source.join("2024/IMG_0001.CR3"), b"a raw");
+    let photos = source.join("Photos Library.photoslibrary");
+    write(&photos.join("originals/0/IMG_0002.CR3"), b"a raw");
+    let mut out = Vec::new();
+    walk(&source, &mut out).unwrap();
+    assert_eq!(out, [source.join("2024/IMG_0001.CR3")]);
+    assert_eq!(subfolders(&source), 1);
+    let mut out = Vec::new();
+    walk(&photos, &mut out).unwrap();
+    assert_eq!(out, [photos.join("originals/0/IMG_0002.CR3")]);
+}
+
 /// The preset is one named step in the sidecar where the Settings
 /// sheet puts sidecars, as a preset laid by hand is.
 #[test]

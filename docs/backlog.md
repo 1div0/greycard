@@ -1372,6 +1372,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A share that answers the launch's look and then hangs in the
       listing still holds the start; the launch's listing off the
       main thread, as a folder opened later is (issue 641)
+- [ ] A root that is another program's package, or lies in one, is absorbed by a parent root added later: its rows are forgotten or go stale by the order of things, and no walk reaches it again; refuse the absorbing (needs words), and the same staleness holds for a frame opened by hand in a package (§920)
 
 ### Merge: HDR, panorama, and focus stacks
 

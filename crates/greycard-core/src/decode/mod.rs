@@ -638,6 +638,59 @@ pub fn is_hidden(path: &Path) -> bool {
         .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."))
 }
 
+/// The extensions of the folders that are another program's picture
+/// library: a macOS package, which the Finder shows as one file, full of
+/// that program's own pictures (its previews, thumbnails, and smart
+/// previews as DNGs, beside the originals it manages). A walk below a
+/// root does not go into one: a Lightroom import that added a disk's top
+/// folders as roots took an Apple Photos library's derivatives for
+/// hundreds of thousands of frames. Apple Photos' library and the one it
+/// migrated from, iPhoto's, and Aperture's; Lightroom's previews, smart
+/// previews, and helper (`.lrdata`) and its catalog's data
+/// (`.lrcat-data`); iMovie's and Final Cut Pro's libraries, with their
+/// stills and thumbnails. Not an app or a bundle, which a photographer
+/// may name a folder of pictures, nor a Capture One catalog, which may
+/// hold originals managed there that are wanted here.
+pub const PACKAGE_EXTENSIONS: [&str; 8] = [
+    "photoslibrary",
+    "migratedphotolibrary",
+    "photolibrary",
+    "aplibrary",
+    "lrdata",
+    "lrcat-data",
+    "imovielibrary",
+    "fcpbundle",
+];
+
+/// Whether a folder's name says it is another program's package
+/// ([`PACKAGE_EXTENSIONS`]), by its extension in any case and on any
+/// platform: such folders reach Linux and Windows on a share or a disk
+/// from a Mac. The name alone is asked, so a file of that name says yes
+/// too; callers ask it of folders.
+pub fn is_package(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| PACKAGE_EXTENSIONS.iter().any(|p| e.eq_ignore_ascii_case(p)))
+}
+
+/// Whether a walk below a root passes over this folder, and all under
+/// it: one hidden ([`is_hidden`]) or another program's package
+/// ([`is_package`]). Every walk that finds frames or folders asks this
+/// of the folders it finds, never of the root it was given, so a root
+/// that is itself a package is walked.
+pub fn is_passed_over(folder: &Path) -> bool {
+    is_hidden(folder) || is_package(folder)
+}
+
+/// Whether a path relative to a root lies in a package, or is one: a
+/// folder or file the walks of that root never reach.
+pub fn is_in_package(relative: &Path) -> bool {
+    relative.components().any(|c| match c {
+        std::path::Component::Normal(name) => is_package(Path::new(name)),
+        _ => false,
+    })
+}
+
 /// Whether a path's extension is one of a raw's.
 pub fn is_raw_path(path: &Path) -> bool {
     path.extension()
@@ -966,6 +1019,44 @@ mod tests {
         let dng = ["P1.DNG", "P1.ORI", "P1.xmp"];
         assert_eq!(of("P1.DNG", &dng), ShortNames::Alone);
         assert_eq!(of("P1.ORI", &dng), ShortNames::Yields);
+    }
+
+    /// Another program's package is known by its folder's extension, in
+    /// any case; a name that only holds one, or ends in another, is not.
+    #[test]
+    fn a_package_is_known_by_its_extension_in_any_case() {
+        for name in [
+            "Photos Library.photoslibrary",
+            "Photos Library.PhotosLibrary",
+            "Lightroom Catalog Previews.lrdata",
+            "Lightroom Catalog Smart Previews.LRDATA",
+            "Catalog.lrcat-data",
+            "Aperture Library.aplibrary",
+            "Aperture Library.migratedphotolibrary",
+            "iPhoto Library.photolibrary",
+            "Movies.imovielibrary",
+        ] {
+            assert!(super::is_package(&Path::new("/share").join(name)), "{name}");
+            assert!(super::is_passed_over(&Path::new("/share").join(name)));
+        }
+        for name in [
+            "photoslibrary",
+            "Shoot.lrcat",
+            "day",
+            "Trip.app",
+            "Prints.bundle",
+            "Pictures.cocatalog",
+        ] {
+            assert!(
+                !super::is_package(&Path::new("/share").join(name)),
+                "{name}"
+            );
+        }
+        assert!(super::is_passed_over(Path::new("/share/.greycard")));
+        assert!(super::is_in_package(Path::new(
+            "Old/Photos Library.photoslibrary/resources/derivatives"
+        )));
+        assert!(!super::is_in_package(Path::new("Old/2024/day")));
     }
 
     /// A dot at the head of a file's name hides it; a dot inside a
