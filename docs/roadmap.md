@@ -891,11 +891,10 @@ What we mean to build, in no order within a theme.
 - [ ] Split symbols kept for each release, so a stripped build's
       backtrace can be named (review, 2026-11-11; the read-only tokens
       and SHA256SUMS are §657)
-- [ ] The ARM64 Linux leg's first run: by hand from master before
-      a tag; then a tester's word on a Raspberry Pi 5 (Vulkan on
-      v3dv, its largest texture, the runtime's processor floor);
-      a time limit on tentative legs once the expression is linted
-      (issue 236)
+- [ ] ARM64 Linux, shipped since 0.14.0 and no longer tentative: a
+      tester's word on a Raspberry Pi 5 (Vulkan on v3dv, its largest
+      texture, the runtime's processor floor); a time limit on
+      tentative legs once the expression is linted (issue 236)
 - [ ] SignPath's padded version check changed for a version that is
       not six characters long (1.0.0), in `packaging/signpath` and in
       SignPath's copies (§732)

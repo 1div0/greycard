@@ -82,9 +82,9 @@ Hasselblad X2D 100C, and GoPro HERO9 Black raws.
   first time you use one, and I haven't run it on an ARM laptop
   myself yet.
 - There is an ARM64 Linux tarball and AppImage, built on a hosted
-  runner, and a release can go out without them too. Its AI features
-  run on the CPU alone, and I haven't run it on an ARM machine, so
-  how its GPU drawing fares on their drivers is unknown.
+  runner. Its AI features run on the CPU alone, and I haven't run it
+  on an ARM machine myself, so how its GPU drawing fares on every
+  driver is unknown.
 
 ## Install
 
