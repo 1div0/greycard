@@ -37,7 +37,7 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] "Keep the zoom between frames", the setting's name, signed
       off (§902)
 - [ ] The Film tab's words and key signed off (§911, §917): "FILM",
-      "Negative", "Paper", "Film" on the tool strip and in a
+      "Film stock" (chosen 2026-12-14, in place of "Negative"), "Paper", "Film" on the tool strip and in a
       preset's and the history's lines, Shift+F, and the Keys
       line "Film: the negative and the paper it is printed on, and
       back"
