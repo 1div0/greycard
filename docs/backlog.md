@@ -245,10 +245,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
       it sits on the crop
 - [ ] Sample points kept on the picture: a click pins a point, one or
       several, and its values follow every edit, in a unit the user
-      picks (percent, 8-bit sRGB, lightness), as RawTherapee's
+      picks (percent, 8-bit sRGB, lightness, Lab), with the sample
+      size settable, the pointer's readout too, as RawTherapee's
       lockable color picker has them. The histogram's readout follows
       the pointer only today. Asked for to set a grey wall to a known
-      value when photographing artwork (issue 277)
+      value when photographing artwork (issue 277); and to read skin
+      and the brightest parts against one another, several points at
+      once (issue 353)
 - [ ] A scale beside the perspective sliders to bring back what was
       pushed out, as darktable has, and the empty corners of a crop
       past the edge kept transparent for a pixel editor (§844;
@@ -372,6 +375,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
       list, such as the golden ratio (discussion 588)
 - [ ] The negative conversion moved into the Film tab as a section
       of its own, named for what it does, once PR 627 is merged
+- [ ] Every Heal and Clone spot shown on the picture at once, by an
+      eye toggle, to find one among twenty without clicking down the
+      list (discussion 385, 2026-12-07)
+- [ ] Retouching in greycard itself, frequency separation and skin
+      retouching among it (issue 346); far out, Edit in covers it
+      meanwhile
 
 ### Library, sidecars, culling, and search
 
@@ -572,6 +581,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       Library grid (discussion 602)
 - [ ] The focus score shown as a number for a frame, beside the Sort menu's Focus (an email, 2026-12-13)
 - [ ] A smart collection's filter edited in place, not saved again as a second collection of the same name (an email, 2026-12-13)
+- [ ] A folder opened from the disk outside any root showing a tile
+      for a folder whose frames are only further down, which today
+      has none (issue 440)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -625,9 +637,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       import's names, the camera's model alone, and the file's date
       chosen over the capture date (issue 382; the camera's number
       is `{num}`, §876)
-- [ ] A counter in an import's names that starts again at each
-      capture day and is kept between imports, so two cameras' frames
-      of one day never share a name (issue 382, 2026-12-06)
+- [ ] A running counter in an import's names, 0001 to 9999 and round
+      again, kept between imports and across days, beside
+      `{date-seq}`'s per-day one (issue 382, 2026-12-12)
 - [ ] The export's Folder row offers the frame's own folder again
       once a folder was chosen (issues 389, 343)
 - [ ] A DNG that carries the edit to another program (issue 352)
@@ -680,6 +692,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       PhotoLab's export to Affinity does (issue 593)
 - [ ] An export preset that keeps its Folder too, by a choice in the preset (an email, 2026-12-13)
 - [ ] A help button by the export's Name listing its tokens with examples, as the import menu's hint does (an email, 2026-12-13)
+- [ ] A Publish to module in the left sidebar for web services,
+      Immich and Flickr among them, after the post-export command
+      (discussion 292, issue 265); no service logins in settings
+      until it is designed
 
 ### Speed and memory
 
@@ -758,6 +774,15 @@ Requests nobody has agreed to yet. A line here is not a promise.
       with a 2021 driver; waits on the reporter's log (issue 628)
 - [ ] Windows on ARM: start on DX12 on a Qualcomm Adreno, whose Vulkan driver seems to hang at the window's setup (an email, 2026-12-12), with DXC shipped in the ARM package or the FXC-safe shaders
 - [ ] A launch that finds the running instance not answering starts anyway, and a window setup that hangs counts as a death of the graphics card's start (an email, 2026-12-12)
+- [ ] A Vulkan device whose driver reports conformance 0.0.0.0
+      (Asahi's on an M1) is hidden by wgpu, and
+      `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1` lets it through:
+      decide whether greycard allows such a device itself, falling
+      back if it fails (issue 381)
+- [ ] On panvk (Mali-G610, RK3588) the start waits about two minutes
+      after the GPU is picked, likely the viewport's pipelines
+      compiled with no pipeline cache; a surface reconfigure and a
+      GPU readback also timed out there (issue 381)
 
 ### The interface
 
@@ -951,6 +976,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A text label under each icon on the left and right strips
       (discussion 602)
 - [ ] A shorter top bar (discussion 602; PR 638 cuts it to 40 px)
+- [ ] A neutral grey accent, or a theme with one, so no blue sits at
+      the edge of view while editing (discussion 385, 2026-12-07)
 
 ## Leftovers
 
@@ -995,6 +1022,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       would cure; no pair rejected by the fit itself; the
       point-sampled resize in the search aliases a 40 MP JPEG
 - [ ] The parity sweep past 2000 edits still fails at four of the default seed's first 5000 (2029, 4331, 4771, 4946; 4 to 24 levels, all under color curves, grading, and locals, two of them blacks with a green cast on the CPU), older than the gamut edges' fix; and the op's seam where all three cones are at or under zero remains
+- [ ] Camera match's Fit N groups button counts checked groups that
+      will be skipped as under the 20 frames a fit needs (PR 570)
 
 ### Raw development: cameras, lenses, and image quality
 
