@@ -1361,6 +1361,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 // a turn to wait for): a capture may go.
                 st.launch.awaiting_turn = false;
             }
+            crate::panel::edit::develop_answered(&mut st, app);
         }
         // By the file, not the generation: a slider moved during the
         // open's develop has moved the generation on.
@@ -1457,6 +1458,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                     st.launch.failed = true;
                     let _ = slint::quit_event_loop();
                 }
+                crate::panel::edit::develop_answered(&mut st, app);
             }
         }
         Outcome::Mask {

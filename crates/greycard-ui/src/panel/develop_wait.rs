@@ -6,13 +6,15 @@
 //!
 //! The 1 s choices timer asks [`tick`]. The wait runs from the moment
 //! the window says a develop is on its way (`busy`) with a frame open
-//! in the editor, and ends when it is not; another frame opened
-//! meanwhile starts its own wait, so a line never names a frame asked
-//! for less than [`SAY`] ago, and each slow frame has its line. One
-//! line a wait.
+//! in the editor, and ends when it is not. Each develop asked for, by
+//! its generation, starts a wait of its own: where one lands and the
+//! next is sent at once (a held slider's, a timing run's) the timer
+//! never finds the window at rest between them, and they are not one
+//! slow develop. A frame opened asks under a new generation too, so a
+//! line never names a frame asked for less than [`SAY`] ago. One line
+//! a wait.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::{App, State};
@@ -21,35 +23,34 @@ use crate::{App, State};
 /// log says so.
 pub(crate) const SAY: Duration = Duration::from_secs(10);
 
-/// A wait for a develop of a frame: which, since when, and whether
-/// it has been said.
+/// A wait for a develop: its generation, since when, and whether it
+/// has been said.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Waited<K> {
-    frame: K,
+pub(crate) struct Waited {
+    generation: u64,
     since: Instant,
     said: bool,
 }
 
 thread_local! {
-    static WAIT: RefCell<Option<Waited<PathBuf>>> = const { RefCell::new(None) };
+    static WAIT: RefCell<Option<Waited>> = const { RefCell::new(None) };
 }
 
-/// The wait after a look at `now`, `waiting` the frame on screen when
-/// a develop of it is on its way: begun, kept, begun again for
-/// another frame, or ended; and whether this is the look that says
-/// it.
-pub(crate) fn step<K: PartialEq>(
-    was: Option<Waited<K>>,
-    waiting: Option<K>,
+/// The wait after a look at `now`, `waiting` the generation of the
+/// develop on its way, if one is: begun, kept, begun again for another
+/// develop, or ended; and whether this is the look that says it.
+pub(crate) fn step(
+    was: Option<Waited>,
+    waiting: Option<u64>,
     now: Instant,
-) -> (Option<Waited<K>>, bool) {
-    let Some(frame) = waiting else {
+) -> (Option<Waited>, bool) {
+    let Some(generation) = waiting else {
         return (None, false);
     };
     let w = match was {
-        Some(w) if w.frame == frame => w,
+        Some(w) if w.generation == generation => w,
         _ => Waited {
-            frame,
+            generation,
             since: now,
             said: false,
         },
@@ -62,20 +63,20 @@ pub(crate) fn step<K: PartialEq>(
 
 /// One look, from the timer: a frame open in the editor (not Cull)
 /// with a develop on its way, waited for past [`SAY`], is said once.
-pub(crate) fn tick(st: &State, app: &App) {
+/// Whether this look said it.
+pub(crate) fn tick(st: &State, app: &App, now: Instant) -> bool {
     let waiting = st
         .current
         .filter(|_| app.get_busy() && st.culling.cull.is_none())
-        .map(|c| st.path_of(c).clone());
-    let now = Instant::now();
+        .map(|_| st.develop.generation);
     let was = WAIT.with(|w| w.borrow_mut().take());
     let (next, say) = step(was, waiting, now);
     WAIT.with(|w| *w.borrow_mut() = next);
     if !say {
-        return;
+        return false;
     }
     let Some(c) = st.current else {
-        return;
+        return false;
     };
     let name = st
         .path_of(c)
@@ -105,6 +106,7 @@ pub(crate) fn tick(st: &State, app: &App) {
         st.develop.generation,
         st.develop.drawn_generation,
     );
+    true
 }
 
 #[cfg(test)]
@@ -118,42 +120,43 @@ mod tests {
     fn a_develop_waited_for_ten_seconds_is_said_once() {
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
-        let (w, say) = step(None, Some("a"), at(0));
+        let (w, say) = step(None, Some(1), at(0));
         assert!(!say);
-        let (w, say) = step(w, Some("a"), at(9));
+        let (w, say) = step(w, Some(1), at(9));
         assert!(!say, "at 9 s");
-        let (w, say) = step(w, Some("a"), at(10));
+        let (w, say) = step(w, Some(1), at(10));
         assert!(say, "at 10 s");
-        let (w, say) = step(w, Some("a"), at(30));
+        let (w, say) = step(w, Some(1), at(30));
         assert!(!say, "once a wait");
         let (w, say) = step(w, None, at(31));
         assert!(!say && w.is_none(), "landed");
-        let (w, _) = step(w, Some("a"), at(40));
-        let (w, say) = step(w, Some("a"), at(49));
+        let (w, _) = step(w, Some(1), at(40));
+        let (w, say) = step(w, Some(1), at(49));
         assert!(!say, "a new wait timed from its start");
-        let (_, say) = step(w, Some("a"), at(50));
+        let (_, say) = step(w, Some(1), at(50));
         assert!(say);
-        let (w, say) = step(None::<Waited<&str>>, None, at(100));
+        let (w, say) = step(None, None, at(100));
         assert!(!say && w.is_none(), "nothing waited for");
     }
 
-    /// Another frame opened while a develop is still on its way starts
-    /// a wait of its own: no line names it before it has waited ten
-    /// seconds itself, and a slow second frame gets its own line.
+    /// Another develop asked for while one is still on its way (another
+    /// frame opened, a slider moved on) starts a wait of its own: no
+    /// line names it before it has waited ten seconds itself, and a
+    /// slow second one gets its own line.
     #[test]
-    fn another_frame_waits_from_its_own_ask() {
+    fn another_develop_waits_from_its_own_ask() {
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
-        let (w, _) = step(None, Some("a"), at(0));
-        let (w, say) = step(w, Some("b"), at(5));
+        let (w, _) = step(None, Some(1), at(0));
+        let (w, say) = step(w, Some(2), at(5));
         assert!(!say);
-        let (w, say) = step(w, Some("b"), at(10));
-        assert!(!say, "b asked 5 s ago");
-        let (w, say) = step(w, Some("b"), at(15));
-        assert!(say, "b at its own 10 s");
-        let (w, say) = step(w, Some("c"), at(16));
+        let (w, say) = step(w, Some(2), at(10));
+        assert!(!say, "the second asked 5 s ago");
+        let (w, say) = step(w, Some(2), at(15));
+        assert!(say, "the second at its own 10 s");
+        let (w, say) = step(w, Some(3), at(16));
         assert!(!say);
-        let (_, say) = step(w, Some("c"), at(26));
-        assert!(say, "c has its own line");
+        let (_, say) = step(w, Some(3), at(26));
+        assert!(say, "the third has its own line");
     }
 }

@@ -2766,6 +2766,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 white_cache: _,
                 shown_white: _,
                 debounce: _,
+                live: _,
                 save_timer: _,
                 image_size: _,
                 centered_in: _,

@@ -1053,6 +1053,7 @@ impl State {
                 white_cache: None,
                 shown_white: None,
                 debounce: slint::Timer::default(),
+                live: None,
                 save_timer: slint::Timer::default(),
                 image_size: (1, 1),
                 opened_sizes: Vec::new(),
