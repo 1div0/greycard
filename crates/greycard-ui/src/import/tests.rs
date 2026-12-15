@@ -776,11 +776,49 @@ fn date_sequence_preview_does_not_reserve_and_bad_counters_are_not_replaced() {
     assert_eq!(date_sequence_at(&path, day, true).unwrap(), 1);
     assert_eq!(date_sequence_at(&path, day, false).unwrap(), 2);
     assert_eq!(date_sequence_at(&path, day, true).unwrap(), 2);
+    // Replaced whole, through no temporary file left beside it.
+    let mut names: Vec<String> = all(&root).iter().map(|p| name_of(p)).collect();
+    names.sort();
+    assert_eq!(names, ["counters.json", "counters.json.lock"]);
     std::fs::write(&path, b"not JSON").unwrap();
     assert!(date_sequence_at(&path, day, false).is_err());
     assert!(date_sequence_at(&path, day, true).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"not JSON");
     greycard_render::testing::remove_dir_retry(&root);
+}
+
+/// A counter file that will not read stops the import with a line in
+/// the user's words, the file and the parser's complaint left to the
+/// log.
+#[test]
+fn a_bad_counter_file_stops_the_import_in_plain_words() {
+    let root = dir("date-seq-bad");
+    let card = root.join("card/DCIM");
+    write(&card.join("IMG_0001.CR3"), b"frame");
+    let sequence_file = root.join("counters.json");
+    std::fs::write(&sequence_file, b"not JSON").unwrap();
+    let dest = root.join("photos");
+    let mut o = options(&card, &dest);
+    o.name = "{date}-{date-seq}".into();
+    let report = go_with_sequence_path(&o, &sequence_file);
+    let (_, why) = report.error.as_ref().expect("the import stopped");
+    assert_eq!(why, "the date sequence counter could not be read or saved");
+    assert_eq!(report.frames, 0);
+    greycard_render::testing::remove_dir_retry(&root);
+}
+
+/// The counters are kept in greycard's data folder as the library
+/// finds its own, `XDG_DATA_HOME` and all.
+#[test]
+fn the_counters_are_beside_the_library() {
+    let library = greycard_library::Library::user_path().expect("a data folder");
+    let counters = date_sequence_path().unwrap();
+    assert_eq!(
+        counters.parent().and_then(Path::parent),
+        library.parent(),
+        "{}",
+        counters.display()
+    );
 }
 
 #[test]

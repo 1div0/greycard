@@ -1630,9 +1630,9 @@ msgstr ""
 msgid "FILM"
 msgstr ""
 
-#. Film: the negative stock
+#. Film: the menu of negative stocks
 #: crates/greycard-slint/ui/panel/edit.slint
-msgid "Negative"
+msgid "Film stock"
 msgstr ""
 
 #. Film: the paper the negative is printed on
@@ -4102,6 +4102,10 @@ msgstr ""
 
 #: crates/greycard-ui/src/import.rs
 msgid "reading {}"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs
+msgid "the date sequence counter could not be read or saved"
 msgstr ""
 
 #: crates/greycard-ui/src/import.rs

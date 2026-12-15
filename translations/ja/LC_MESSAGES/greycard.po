@@ -1651,11 +1651,11 @@ msgstr "色相を選択"
 msgid "FILM"
 msgstr ""
 
-#. Film: the negative stock
+#. Film: the menu of negative stocks
 #: crates/greycard-slint/ui/panel/edit.slint
 #, fuzzy
-msgid "Negative"
-msgstr "相対的"
+msgid "Film stock"
+msgstr "フィルムストリップ"
 
 #. Film: the paper the negative is printed on
 #: crates/greycard-slint/ui/panel/edit.slint
@@ -4175,6 +4175,11 @@ msgstr "{}はフォルダーではありません"
 #: crates/greycard-ui/src/import.rs
 msgid "reading {}"
 msgstr "{}を読み取り中"
+
+#: crates/greycard-ui/src/import.rs
+#, fuzzy
+msgid "the date sequence counter could not be read or saved"
+msgstr "削除を開始できませんでした。何も削除されていません"
 
 #: crates/greycard-ui/src/import.rs
 msgid "import stopped: {done} of {n} frame imported"
@@ -10252,6 +10257,10 @@ msgstr "確認中..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "ブラウザーでリリースページを開きました：{url}"
+
+#, fuzzy
+#~ msgid "Negative"
+#~ msgstr "相対的"
 
 #~ msgid "Full screen"
 #~ msgstr "全画面表示"

@@ -420,12 +420,11 @@ pub fn probe_file(file: &Path, seq: usize) -> (Fields, Option<greycard_core::dec
 /// The global counter file: it belongs to greycard on this computer,
 /// not to a destination, so another import job or destination continues
 /// the same count for a capture date.
+/// Under greycard's data folder as the library finds its own
+/// ([`greycard_library::Library::data_dir`]).
 fn date_sequence_path() -> Result<PathBuf> {
-    let data = dirs::data_local_dir().context("finding greycard's data folder")?;
-    Ok(data
-        .join("greycard")
-        .join("import-sequences")
-        .join("counters.json"))
+    let data = greycard_library::Library::data_dir().context("finding greycard's data folder")?;
+    Ok(data.join("import-sequences").join("counters.json"))
 }
 
 /// A capture date's key excludes the time, so every frame from the
@@ -465,18 +464,12 @@ fn read_date_sequences(path: &Path) -> Result<BTreeMap<String, u64>> {
     }
 }
 
-/// Write beside the counters and replace them only after the new file
-/// is synced. The lock makes the process-specific temporary name safe.
+/// Replace the counters whole ([`greycard_edit::replace_synced`]): a
+/// crash leaves the old file or the new one, never half of one.
 fn write_date_sequences(path: &Path, sequences: &BTreeMap<String, u64>) -> Result<()> {
     let bytes = serde_json::to_vec_pretty(sequences).context("encoding date sequences")?;
-    let temp = path.with_file_name(format!(".import-sequences.{}.tmp", std::process::id()));
-    greycard_edit::write_synced(&temp, &bytes)
-        .with_context(|| format!("writing {}", temp.display()))?;
-    if let Err(e) = std::fs::rename(&temp, path) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(e).with_context(|| format!("replacing {}", path.display()));
-    }
-    Ok(())
+    greycard_edit::replace_synced(path, &bytes)
+        .with_context(|| format!("replacing {}", path.display()))
 }
 
 /// The value after `day`'s last one in `sequences`.
@@ -509,12 +502,17 @@ fn date_sequence_at(path: &Path, day: Day, reserve: bool) -> Result<u64> {
 }
 
 /// The test path isolates counters; an ordinary import uses the
-/// computer's shared counters.
+/// computer's shared counters. What went wrong, the file and the step,
+/// goes to the log; the import's line says only that the count failed.
 fn reserve_date_sequence(path: Option<&Path>, day: Day) -> Result<u64> {
-    match path {
+    let reserved = match path {
         Some(path) => date_sequence_at(path, day, true),
-        None => date_sequence_at(&date_sequence_path()?, day, true),
-    }
+        None => date_sequence_path().and_then(|path| date_sequence_at(&path, day, true)),
+    };
+    reserved.map_err(|e| {
+        tracing::warn!("import: the date sequence for {}: {e:#}", date_key(day));
+        anyhow::anyhow!(tr!("the date sequence counter could not be read or saved"))
+    })
 }
 
 /// The next global `{date-seq}` value for the preview, not a reservation.
