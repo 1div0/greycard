@@ -147,7 +147,8 @@ as GitHub issues, so they don't get lost.
 ## Support
 
 greycard is free and stays free. Donations are helpful but never
-expected: [ko-fi.com/jessolmstead](https://ko-fi.com/jessolmstead).
+expected: [GitHub Sponsors](https://github.com/sponsors/jessolmstead)
+or [ko-fi.com/jessolmstead](https://ko-fi.com/jessolmstead).
 
 ## More
 
