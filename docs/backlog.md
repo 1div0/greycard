@@ -1330,6 +1330,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Clear history, what is left (§760): on every selected frame;
       and a copy that synced between a clear and its Undo keeps the
       steps cleared (discussion 167)
+- [ ] The undo's develop test on a raw under a film is untested (the
+      outcome hangs on the film pack's state), and the neighbors'
+      `same_base` in the browser is another hand-kept list: `lift`,
+      `own_render`, and the display curve are not compared (issue 634)
 
 ### Merge: HDR, panorama, and focus stacks
 
