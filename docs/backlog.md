@@ -1162,6 +1162,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A GoPro's fisheye has no lensfun profile, so a GPR opens
       uncorrected (§846)
 - [ ] A Canon CRW has no date, ISO, shutter, or embedded preview here: rawler's CRW decoder reads no EXIF and no preview from the CIFF heap (tag 0x2007 holds a JPEG), so such frames sort after dated ones and their thumbnails are developed; upstream to rawler. `gpr` is in none of the packaging or desktop file lists
+- [ ] The Aggressive hot pixel repair dims a small, sharp, strongly
+      colored light on Bayer (other colors at a tenth or less of the
+      lit one, blur under about 1.5 photosites): its rule for a
+      defect's bleed cannot tell the two apart. Measured on made
+      lights, not yet on real frames (PR 609)
 
 ### Masks, fill, and models
 
