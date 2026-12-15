@@ -140,6 +140,10 @@ the top bar, or
 A raw that renders wrong, with the camera model, is the most useful
 thing you can send.
 
+For questions and chat there is a
+[Discord](https://discord.gg/ug3eJ5a9Jx). Bugs and requests are best
+as GitHub issues, so they don't get lost.
+
 ## Support
 
 greycard is free and stays free. Donations are helpful but never
