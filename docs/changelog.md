@@ -79,6 +79,7 @@ design note behind it.
 - A held Clarity, Texture, Dehaze, or other developed slider now updates the picture as it moves, not only once it rests. Thanks to @haecksenwerk (PR 632,
   [§918](https://github.com/jessolmstead/greycard/blob/master/docs/notes/918-the-develop-follows-a-held-slider.md))!
 - Under a camera profile's tone curve, Whites near +2 no longer overflows into white or black patches; it stops just short. Thanks to @Ragua1 (PR 644, issue 640)!
+- The view and the export agree again at two edges: Whites near its top on a very bright frame, and a black with a hue under a color curve or a look table, which now stays black.
 
 ### Library
 
