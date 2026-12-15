@@ -370,6 +370,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] While cropping at Free, the crop's current ratio shown and the
       nearest common one named, and more named ratios in the Aspect
       list, such as the golden ratio (discussion 588)
+- [ ] The negative conversion moved into the Film tab as a section
+      of its own, named for what it does, once PR 627 is merged
 
 ### Library, sidecars, culling, and search
 
