@@ -1564,6 +1564,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The indexer's serve loop holds seven pieces of state for
       passes put by, walks kept, and looks owed: one record a job
       if a fourth lifecycle comes (issue 231's reviews)
+- [ ] The FXC guard trusts a counted loop whatever its step or size:
+      a step that is not constant, a body that moves the counter, or
+      a count FXC gives up on for size all pass, and a dynamic read of
+      a vector component is not looked at. The two shaders' fix is
+      unproven until a Windows machine without DXC runs the GPU tests
+      (issue 600)
 
 ### The interface
 
