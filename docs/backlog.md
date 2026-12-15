@@ -545,9 +545,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       (issue 123, 2026-11-12)
 - [ ] A choice of file types in the Import sheet, such as raws only, so
       JPEGs or other kinds can be left out of a copy (discussion 59)
-- [ ] Hierarchical keywords from the slash paths: a tree view of
-      keywords, a place to rename and move them, and a filter on a
-      parent keyword that finds its children (issue 505)
 - [ ] A record of the frames ever imported, so a frame deleted from
       disk is not copied again from the same card, behind a switch on
       the Import sheet (issues 539 and 645)

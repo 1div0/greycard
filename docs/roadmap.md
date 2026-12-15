@@ -59,6 +59,9 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] The filter's reasons for a bad value signed off: "iso wants a
       number, not "high" (value 2 of 3)" and "a rating is 0 to 5
       stars, not "9"", which the status bar shows after "filter:"
+- [ ] Hierarchical keywords from the slash paths: a tree view of
+      keywords, a place to rename and move them, and a filter on a
+      parent keyword that finds its children (issue 505)
 
 ## Planned
 
