@@ -1772,6 +1772,9 @@ fn kept_pull(kept: vec4<f32>, g: f32, share: f32) -> f32 {
 // of a picture and its masks add, so the value arriving here is not
 // the slider's ±2.
 const WHITES_RANGE: vec2<f32> = vec2<f32>(-3.5, 2.0);
+// How far short of the pole the whites is held, as `WHITES_POLE_GAP` in
+// `finish.rs`: a profile curve's white can be under the slider's top.
+const WHITES_POLE_GAP: f32 = 0.47;
 // Where the white point pivots: the foot of the frame's span held to
 // this, as `WHITES_PIVOT` in `finish.rs`.
 const WHITES_PIVOT: vec2<f32> = vec2<f32>(-2.5, 0.0);
@@ -1789,8 +1792,9 @@ fn white_point(c: vec3<f32>, whites: f32, pivot: f32) -> vec3<f32> {
     if (whites == 0.0 || u <= 0.0) {
         return c;
     }
-    let w = clamp(whites, WHITES_RANGE.x, WHITES_RANGE.y);
     let reach = p.white.y - pivot;
+    let top = clamp(reach - WHITES_POLE_GAP, 0.0, WHITES_RANGE.y);
+    let w = min(max(whites, WHITES_RANGE.x), top);
     var power = reach / (reach - w);
     power = 1.0 + (power - 1.0) * smoothstep(0.0, 1.0, u);
     return c * exp2(u * (power - 1.0));
