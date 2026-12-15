@@ -204,6 +204,7 @@ Requests nobody has agreed to yet. A line here is not a promise.
       its space (issue 378)
 - [ ] A Cancel for a model download under way, which today cannot be
       stopped once started (issue 378)
+- [ ] A toggle that keeps every shape's handles and the repairs' pins off the picture until turned back on; Esc hides the chosen Linear or Radial's for now (an email, 2026-12-13)
 
 ### Develop tools and film
 
@@ -570,6 +571,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       camera's own GPS is (issue 574)
 - [ ] The filters editable from Cull and the Loupe, not only from the
       Library grid (discussion 602)
+- [ ] The focus score shown as a number for a frame, beside the Sort menu's Focus (an email, 2026-12-13)
+- [ ] A smart collection's filter edited in place, not saved again as a second collection of the same name (an email, 2026-12-13)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -676,6 +679,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       2160p (pixls 61420, 2026-12-14)
 - [ ] Edit in with the unedited original as a second layer, as
       PhotoLab's export to Affinity does (issue 593)
+- [ ] An export preset that keeps its Folder too, by a choice in the preset (an email, 2026-12-13)
+- [ ] A help button by the export's Name listing its tokens with examples, as the import menu's hint does (an email, 2026-12-13)
 
 ### Speed and memory
 
@@ -752,6 +757,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       offered)
 - [ ] Horizontal stripes for a picture on Intel Iris Xe under DX12
       with a 2021 driver; waits on the reporter's log (issue 628)
+- [ ] Windows on ARM: start on DX12 on a Qualcomm Adreno, whose Vulkan driver seems to hang at the window's setup (an email, 2026-12-12), with DXC shipped in the ARM package or the FXC-safe shaders
+- [ ] A launch that finds the running instance not answering starts anyway, and a window setup that hangs counts as a death of the graphics card's start (an email, 2026-12-12)
 
 ### The interface
 
