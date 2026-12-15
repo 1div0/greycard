@@ -674,7 +674,7 @@ struct Cli {
     backup: Option<PathBuf>,
     /// The names --import gives, a pattern of {date}, {yyyy}, {mm},
     /// {dd}, {hours}, {mins}, {secs}, {ms}, {name}, {num}, {camera},
-    /// {seq}, {total} and {folder} with any text
+    /// {seq}, {total}, {date-seq}, and {folder} with any text
     /// between; {name} without it
     #[arg(long, value_name = "PATTERN")]
     name: Option<String>,
