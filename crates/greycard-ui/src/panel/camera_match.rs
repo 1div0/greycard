@@ -781,9 +781,10 @@ fn start_run(st: &mut State, app: &App) {
                     })
                     .count();
                 tracing::info!(
-                    "camera match: {} groups, {written} looks written in {:.1} s",
+                    "camera match: {} groups, {written} looks written in {:.1} s{}",
                     results.len(),
-                    started.elapsed().as_secs_f64()
+                    started.elapsed().as_secs_f64(),
+                    if stopped { ", stopped" } else { "" }
                 );
                 let words = match (stopped, written) {
                     (true, _) => tr!("Stopped. {n} written.", n = written),

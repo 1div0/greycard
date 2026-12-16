@@ -147,6 +147,7 @@ design note behind it.
 - A Fujifilm frame shot with Color, Color Chrome Effect, or Color Chrome FX Blue set no longer counts toward a camera match; fit a Fujifilm look again
   ([§879](https://github.com/jessolmstead/greycard/blob/master/docs/notes/879-fujifilm-color-settings-are-not-fixed.md)).
 - A camera match look you renamed keeps its name when you fit it again. Thanks to @fmontagut (PR 653)!
+- The log says why a camera match group ended without a look, as the results list does (discussion 247).
 - The Camera match's Fit button counts only the checked groups a run will fit, not those it skips (PR 570).
 
 ### Export

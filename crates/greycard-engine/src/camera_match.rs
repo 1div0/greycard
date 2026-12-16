@@ -2000,6 +2000,7 @@ fn run_with(
                 }
                 Err(e) => Outcome::Failed(e.to_string()),
             };
+            log_unwritten(&result);
             progress(Progress::Done(result.clone()));
             results[i] = Some(result);
         } else {
@@ -2067,13 +2068,34 @@ fn run_with(
                 Plan::Donor => Outcome::Skipped(NOT_CHOSEN.to_string()),
             };
         }
+        log_unwritten(result);
         progress(Progress::Done(result.clone()));
     }
+    // A group the cancel kept the run from reaching.
     groups
         .iter()
         .zip(results)
-        .map(|(g, r)| r.unwrap_or_else(|| canceled(g)))
+        .map(|(g, r)| {
+            r.unwrap_or_else(|| {
+                let result = canceled(g);
+                log_unwritten(&result);
+                result
+            })
+        })
         .collect()
+}
+
+/// Says in the log, in the sheet's words, why a group ends with no
+/// look: once a group, as its result is posted. A refusal is left out,
+/// as [`greys_hold`] has said it.
+fn log_unwritten(result: &GroupResult) {
+    match result.outcome {
+        Outcome::Fitted { .. } | Outcome::Borrowed { .. } | Outcome::Refused(_) => {}
+        Outcome::Failed(_) => tracing::warn!("camera match: {}", result.line()),
+        Outcome::Skipped(_) | Outcome::Canceled => {
+            tracing::info!("camera match: {}", result.line())
+        }
+    }
 }
 
 #[cfg(test)]
