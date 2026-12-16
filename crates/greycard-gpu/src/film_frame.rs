@@ -683,6 +683,34 @@ impl Context {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// The seconds a megapixel the last whole print on this device took,
+    /// as its caller measured and noted it
+    /// ([`Context::note_film_seconds_per_megapixel`]); none before the
+    /// first. Held by the context, so a new device, or one made again
+    /// after a loss, starts with none.
+    pub fn film_seconds_per_megapixel(&self) -> Option<f64> {
+        let bits = self.film_rate.load(std::sync::atomic::Ordering::Relaxed);
+        (bits != 0).then(|| f64::from_bits(bits))
+    }
+
+    /// Note the seconds a megapixel a whole print on this device took:
+    /// the latest stands, slower or quicker than the last. A figure not
+    /// finite or not above zero is not noted.
+    pub fn note_film_seconds_per_megapixel(&self, seconds: f64) {
+        if seconds.is_finite() && seconds > 0.0 {
+            self.film_rate
+                .store(seconds.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The pixels of the print this device's free memory was last too
+    /// short for, kept by the caller that asks the card for the room
+    /// (none until then, or once it clears it): the device's own, so a
+    /// new device starts clear.
+    pub fn film_room_said(&self) -> &std::sync::Mutex<Option<usize>> {
+        &self.film_room_said
+    }
+
     /// Every band of the print's dispatches `rows` rows of workgroups,
     /// each alone in its submission (none: as the budget holds), for a
     /// test: the print must not depend on them.

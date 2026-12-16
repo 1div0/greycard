@@ -26,6 +26,8 @@ mod depth_tests;
 mod develop;
 mod engine;
 mod export;
+#[cfg(test)]
+mod film_drag_tests;
 mod handle;
 #[cfg(test)]
 mod highlight_rounds;

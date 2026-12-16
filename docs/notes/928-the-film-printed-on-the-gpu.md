@@ -43,7 +43,18 @@ the rates are known, 0.46 s the first time, with no submission past
 38 ms. Thumbnails and other reduced develops have no device and print
 on the CPU, so they differ from the view by the grain's tips alone.
 
-**Left.** The quick print during a drag (§917) is still made, on the
-CPU, though the card now prints the whole frame in the time; the
-unfolded path on the GPU; and the uploaded tables kept between prints
-(about 6.6 MB is sent again each time).
+**A drag prints whole where the card is quick.** The quick print of
+§917, the picture shrunk, printed, and enlarged while a slider moves,
+read as a fault to a tester: nothing else in the editor draws coarse
+and then sharp. Where the film will print on the device, a drag now
+prints the frame whole and no settle follows; the drag's print is the
+settled picture. The device must have shown it is quick: each whole
+print that lands leaves its seconds a megapixel on the context, and a
+drag prints whole only when that rate puts the frame within a quarter
+second. With no rate yet, a slow one, the film's shortage, a card short
+of room, or no device, the quick print is made as before; and a print
+that fails in a drag falls back to the quick print on the CPU, with
+the settle after it, not to eight seconds of the whole.
+
+**Left.** The unfolded path on the GPU, and the uploaded tables kept
+between prints (about 6.6 MB is sent again each time).

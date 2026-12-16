@@ -418,9 +418,8 @@ What we mean to build, in no order within a theme.
       blacks are upstream's own). A first cut of the section and its
       stage is in (§911), the per-pixel model's GPU twin (§909), and
       the Film tab with the first cut's leftovers paid (§917), and
-      the print on the GPU, spatial passes and all (§928); next the
-      quick print during a drag dropped where the card prints the
-      whole frame in time.
+      the print on the GPU, spatial passes and all, whole in a drag
+      where the card is quick (§928).
       Decided 2026-12-13: the print exposure counts from a match
       of mid grey to our display's, not upstream's meter, and Pro
       400H prints on Portra Endura by default; an edit records its

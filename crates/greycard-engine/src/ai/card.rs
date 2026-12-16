@@ -420,6 +420,14 @@ fn card_free_if_probed() -> Option<(u64, String)> {
     Some((free, card))
 }
 
+/// Whether the card has the room for a GPU op's working set of `need`
+/// bytes, with [`CARD_MARGIN`] over it, as far as is known now and
+/// without letting anything go: [`op_room`]'s first look, for a caller
+/// deciding ahead of a walk. Yes where the free memory is not known.
+pub fn op_fits(need: u64) -> bool {
+    card_free_if_probed().is_none_or(|(free, _)| free >= need + CARD_MARGIN)
+}
+
 /// Why the card has not the room for a GPU op of the develop (`what`)
 /// to make a working set of `need` bytes, with [`CARD_MARGIN`] over
 /// it, or none when it has: asked again after `give_back` has let go

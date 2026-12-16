@@ -526,6 +526,17 @@ pub trait Models {
         false
     }
 
+    /// The size the film prints its frame at on the CPU, for a stage
+    /// that names none: a window's drag that planned the print on the
+    /// device asks the CPU, should the device decline or fail it, for
+    /// the quick print it would have made without one
+    /// ([`crate::film::quick`]), not the whole frame's. None (the
+    /// frame's own size) for every other walk. Asked as the CPU's
+    /// print begins, so the asker knows it was made.
+    fn film_on_cpu(&mut self) -> Option<(usize, usize)> {
+        None
+    }
+
     /// The retouch is about to ask for its fills, over `picture`: a
     /// chance to count what is ahead before the first is asked.
     fn fills_ahead(&mut self, _retouch: &Retouch, _picture: &WorkingImage) {}
@@ -3224,6 +3235,17 @@ fn cpu_op(
             let image = owned(working(&mut st.buf));
             let asked = Stage::Film(stage.clone());
             let give_way = || hold.give_way_inside(&asked);
+            // A drag's print the device was to make at the frame's size,
+            // here after it declined or failed: the quick one, as the
+            // drag would have had without a device.
+            let quick = match stage.size {
+                None => models.film_on_cpu().map(|size| crate::film::FilmStage {
+                    size: Some(size),
+                    ..stage.clone()
+                }),
+                Some(_) => None,
+            };
+            let stage = quick.as_ref().unwrap_or(stage);
             match crate::film::apply(image, stage, &give_way).map_err(failed)? {
                 crate::film::Applied::Printed(print) => {
                     st.buf = Buf::Working(Arc::new(print));

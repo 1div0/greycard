@@ -440,8 +440,21 @@ fn develop_with(
     // The window's first round prints the film at about the size the
     // window shows the picture, laid up on the frame's (the film's
     // passes are sized on a 35 mm frame, so it is the same print at a
-    // coarser pitch); the settle after it prints the frame's own.
+    // coarser pitch); the settle after it prints the frame's own. Not
+    // where the device is to print it: there the frame's own print is
+    // quick enough for a drag, as every other stage on the device is,
+    // and no settle follows. Should the device decline or fail it all
+    // the same, the CPU makes the quick print in its place
+    // ([`crate::walk::Models::film_on_cpu`]), never the whole frame's
+    // in a drag, and the settle follows as it would have.
+    let mut film_quick = None;
     let steps = match (&how, round.seen.as_ref()) {
+        (Walk::Plain | Walk::Part(_), Some(seen))
+            if super::seen::film_on_device(&steps, &plan, gpu.as_ref(), facts.full()) =>
+        {
+            film_quick = crate::film::quick(facts.full().0, facts.full().1, seen.zoom);
+            steps
+        }
         (Walk::Plain | Walk::Part(_), Some(seen)) => {
             match super::seen::film_quickened(&steps, seen, facts.full()) {
                 Some(steps) => {
@@ -503,6 +516,7 @@ fn develop_with(
     models.turn = turn;
     models.budget = round.budget;
     models.ahead = round.ahead;
+    models.film_quick = film_quick;
     // A fill to make: the walk starts before the retouch, whatever a
     // point past it would serve.
     if round.budget.is_some_and(|b| b > 0) && !fill_round {
@@ -787,6 +801,14 @@ fn develop_with(
     }
     models.unmade_after(&h.kept);
     round.ahead = models.ahead;
+    // The film printed quick on the CPU after the device declined or
+    // failed the drag's print: never the picture at rest, so the
+    // settle prints the frame's own, as after a quick round planned so.
+    if models.film_printed_quick {
+        round
+            .quick
+            .get_or_insert(super::seen::Quick::whole(facts.full()));
+    }
     let mut fills = std::mem::take(&mut models.fills);
     fills.regions = slow_regions(edit);
     fills.depth = depth;

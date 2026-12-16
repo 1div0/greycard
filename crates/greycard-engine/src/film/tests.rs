@@ -49,6 +49,37 @@ impl Drop for PoolPrint {
         POOL_PRINTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
+/// Where a print of this thread's was made, or asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Print {
+    /// Asked of the device, before anything is made for it.
+    AskedOfDevice,
+    /// Printed on the device.
+    OnDevice,
+    /// Printed on the CPU.
+    OnCpu,
+}
+
+/// A print noted, and the size it printed at.
+pub(crate) type Noted = (Print, (usize, usize));
+
+thread_local! {
+    /// The prints this thread asked for and made, each at its size,
+    /// since [`take_prints`] last read them.
+    static PRINTS: std::cell::RefCell<Vec<Noted>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(super) fn note_print(print: Print, size: (usize, usize)) {
+    PRINTS.with(|p| p.borrow_mut().push((print, size)));
+}
+
+/// The prints this thread asked for and made since this was last
+/// asked, in order, each at the size it printed at.
+pub(crate) fn take_prints() -> Vec<Noted> {
+    PRINTS.with(|p| std::mem::take(&mut *p.borrow_mut()))
+}
+
 /// Whether the held build has begun, and whether it is let go.
 static HOLD: std::sync::LazyLock<(Mutex<(bool, bool)>, std::sync::Condvar)> =
     std::sync::LazyLock::new(|| (Mutex::new((false, false)), std::sync::Condvar::new()));
@@ -408,6 +439,49 @@ fn the_stage_on_a_device_gives_way() {
     assert!(matches!(r, Applied::GaveWay));
     assert_eq!(asked.get(), 21, "asked until the yes, and no more");
 }
+
+/// A whole print on the device notes its rate there; a print that gave
+/// way, and a quick print, note none. A new device knows none.
+#[test]
+fn only_a_whole_print_landed_notes_its_rate() {
+    let Some(ctx) = gpu() else { return };
+    let pack = test_pack();
+    let mut stage = stage_with(&pack, &film(&pack), 0.0).unwrap();
+    let img = frame(64, 48);
+    assert!(ctx.film_seconds_per_megapixel().is_none(), "a new device");
+    let asked = std::cell::Cell::new(0);
+    let give_way = || {
+        asked.set(asked.get() + 1);
+        asked.get() > 20
+    };
+    let r = apply_on_device(&ctx, &img, &stage, &give_way).unwrap();
+    assert!(matches!(r, Applied::GaveWay));
+    assert!(
+        ctx.film_seconds_per_megapixel().is_none(),
+        "none from a print that gave way"
+    );
+    stage.size = Some((32, 24));
+    let r = apply_on_device(&ctx, &img, &stage, &|| false).unwrap();
+    assert!(matches!(r, Applied::Printed(_)));
+    assert!(
+        ctx.film_seconds_per_megapixel().is_none(),
+        "none from a quick print"
+    );
+    stage.size = None;
+    let r = apply_on_device(&ctx, &img, &stage, &|| false).unwrap();
+    assert!(matches!(r, Applied::Printed(_)));
+    let rate = ctx.film_seconds_per_megapixel().expect("the whole print's");
+    assert!(rate > 0.0);
+    // The latest stands, slower or not; and the drag's budget reads it.
+    ctx.note_film_seconds_per_megapixel(SLOW_RATE);
+    assert_eq!(ctx.film_seconds_per_megapixel(), Some(SLOW_RATE));
+    assert!(!prints_on_device(&ctx, &stage, (6000, 4000)));
+    ctx.note_film_seconds_per_megapixel(0.01);
+    assert!(prints_on_device(&ctx, &stage, (6000, 4000)), "0.24 s");
+    assert!(!prints_on_device(&ctx, &stage, (10000, 7000)), "0.7 s");
+}
+
+const SLOW_RATE: f64 = 10.0;
 
 /// The menus: Pro 400H prints on Portra Endura, Portra 400 on its
 /// target, and every negative offered is a negative.

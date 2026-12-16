@@ -302,6 +302,12 @@ pub(super) struct WorkerModels<'a> {
     /// What an export's walk stops on: its set's cancel
     /// ([`crate::queue::Set::stop`]); never set for any other.
     pub stop: greycard_core::stop::Stop,
+    /// The size a window's drag prints the film at on the CPU should
+    /// the device it was planned on decline or fail it
+    /// ([`Models::film_on_cpu`]): none for any other walk.
+    pub film_quick: Option<(usize, usize)>,
+    /// The walk printed the film at [`WorkerModels::film_quick`].
+    pub film_printed_quick: bool,
 }
 
 impl<'a> WorkerModels<'a> {
@@ -328,6 +334,8 @@ impl<'a> WorkerModels<'a> {
             patient: false,
             short: None,
             stop: greycard_core::stop::Stop::new(),
+            film_quick: None,
+            film_printed_quick: false,
         }
     }
 
@@ -514,6 +522,11 @@ impl crate::walk::Models for WorkerModels<'_> {
 
     fn stepped_down(&mut self) -> bool {
         self.ai.take_stepped_down()
+    }
+
+    fn film_on_cpu(&mut self) -> Option<(usize, usize)> {
+        self.film_printed_quick |= self.film_quick.is_some();
+        self.film_quick
     }
 
     // Only for a fill still to come: one failed or refused is said so,

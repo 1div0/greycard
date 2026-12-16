@@ -411,6 +411,14 @@ pub struct Context {
     film_frame_pace: pace::Learned,
     /// The bytes of planes the last film print made ([`Context::film_print_made`]).
     film_print_made: std::sync::atomic::AtomicU64,
+    /// The seconds a megapixel the last whole print took, as a caller
+    /// measured it, its bits; zero while none is known
+    /// ([`Context::film_seconds_per_megapixel`]).
+    film_rate: std::sync::atomic::AtomicU64,
+    /// The pixels of the whole print this device's free memory was last
+    /// too short for, as its caller notes it
+    /// ([`Context::film_room_said`]).
+    film_room_said: std::sync::Mutex<Option<usize>>,
     /// At most this many rows a demosaic band, where not zero: for the
     /// tests ([`Context::limit_demosaic_bands`]).
     demosaic_rows: std::sync::atomic::AtomicUsize,
@@ -548,6 +556,8 @@ impl Context {
             film_frame: OnceLock::new(),
             film_frame_pace: pace::Learned::default(),
             film_print_made: std::sync::atomic::AtomicU64::new(0),
+            film_rate: std::sync::atomic::AtomicU64::new(0),
+            film_room_said: std::sync::Mutex::new(None),
             demosaic_rows: std::sync::atomic::AtomicUsize::new(0),
             demosaic_frame_rows: std::sync::atomic::AtomicUsize::new(0),
             amaze_dual_tile_rows: std::sync::atomic::AtomicUsize::new(0),

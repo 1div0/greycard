@@ -20,6 +20,7 @@ use greycard_core::develop::sharpen::{self, Part};
 use greycard_edit::Edit;
 
 use crate::stages::{Stage, Step, Steps};
+use crate::walk::Place;
 
 /// What the window shows of the open frame's developed picture.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,8 +43,13 @@ const MARGIN: f32 = 32.0;
 /// it again and say how far they have got: those rounds sharpen the
 /// whole frame as they always have.
 pub(super) fn may_quicken(edit: &Edit) -> bool {
-    // Nor with a film after the sharpen, whose CPU pass over the whole
-    // frame a part sharpened would only make twice.
+    // Nor with a film after the sharpen: its passes spread across the
+    // frame (the couplers reach a fifth of its long edge), so a part
+    // sharpened would print the unsharpened rest into the tiles on
+    // screen too, and only a second whole print, in a settle, would
+    // put it right. Where the device prints the film whole in the drag
+    // no settle follows at all; where the CPU makes the quick print,
+    // the settle prints the whole frame once, sharpened whole.
     edit.highlight_fill.is_none()
         && edit.retouch.patches.iter().all(|p| p.method.sourced())
         && !edit.film.acts()
@@ -120,6 +126,32 @@ pub(super) fn film_quickened(steps: &Steps, seen: &Seen, (w, h): (usize, usize))
         }
     }
     any.then_some(out)
+}
+
+/// Whether `steps` print a film that `plan` puts on the device `gpu`
+/// and that the device would print at the frame's `size`, as far as is
+/// known before the walk ([`crate::film::prints_on_device`]): then a
+/// drag prints the frame's own, not [`film_quickened`]'s.
+pub(super) fn film_on_device(
+    steps: &Steps,
+    plan: &[Place],
+    gpu: Option<&greycard_gpu::Context>,
+    size: (usize, usize),
+) -> bool {
+    let Some(ctx) = gpu else {
+        return false;
+    };
+    steps
+        .steps
+        .iter()
+        .zip(plan)
+        .find_map(|(step, place)| match step {
+            Step::Op(Stage::Film(film)) => Some((film, *place)),
+            _ => None,
+        })
+        .is_some_and(|(film, place)| {
+            place == Place::Gpu && crate::film::prints_on_device(ctx, film, size)
+        })
 }
 
 /// The rectangle of the tiles `quick` sharpened, pixels of its picture:
