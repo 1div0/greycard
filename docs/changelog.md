@@ -7,6 +7,7 @@ design note behind it.
 
 ### Interface
 
+- The filmstrip gains a bar with its source, a count, marks for the selection, and the filter, and shows under Library's grid. Thanks to @alanqchen (PR 650, [§926](https://github.com/jessolmstead/greycard/blob/master/docs/notes/926-the-filmstrip-bar.md))!
 - Library's filter sections stay open separately over the grid and over the Loupe and Compare, so opening them in the grid no longer covers the Loupe.
 - Turning on **One section open at a time** folds all but the section opened last, where it folded nothing until another opened (issue 669).
 - The vectorscope's graticule and skin tone line are drawn as crisp lines, and it gains the six Rec.709 75% targets with their letters. Thanks to @fmontagut (PR 651)!
@@ -49,6 +50,7 @@ design note behind it.
 
 ### Develop
 
+- X-Trans frames get a fourth demosaic method, **mimizan**: fewer false color speckles than Markesteijn, on the processor only and slow. Thanks to @jeffreycjohnson (PR 670, [§927](https://github.com/jessolmstead/greycard/blob/master/docs/notes/927-mimizans-x-trans-demosaic.md))!
 - X-Trans CA correction fits the fringing as a lens across the frame, clearing most purple and green fringes toward the corners. Thanks to @jeffreycjohnson (PR 608, [§925](https://github.com/jessolmstead/greycard/blob/master/docs/notes/925-x-trans-ca-fitted-as-a-lens.md))!
 - The Demosaic section gets a **Hot pixels** choice for each photo: Off, Normal, or Aggressive, which also repairs clusters. Thanks to @jeffreycjohnson (PR 609, [§924](https://github.com/jessolmstead/greycard/blob/master/docs/notes/924-hot-pixel-repair-strength.md))!
 - Clarity, Structure, Dehaze, and the film send their GPU work in short pieces, so a weak integrated card is less likely to reset under a large frame

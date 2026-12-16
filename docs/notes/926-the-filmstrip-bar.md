@@ -1,4 +1,4 @@
-# The filmstrip bar
+# §926. The filmstrip bar
 
 The filmstrip has a 34 px header bar along its top (`StripBar` in `panel/strip-bar.slint`) that hides and shows with the strip. Together they reserve `strip-room` at the bottom of the window, increasing the window's minimum height by 34 px.
 

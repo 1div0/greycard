@@ -937,3 +937,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§923. An import takes the kinds and days chosen](notes/923-an-import-takes-the-kinds-and-days-chosen.md) (2026-12-15)
 - [§924. Hot pixel repair strength](notes/924-hot-pixel-repair-strength.md) (2026-12-16)
 - [§925. X-Trans CA fitted as a lens](notes/925-x-trans-ca-fitted-as-a-lens.md) (2026-12-16)
+- [§926. The filmstrip bar](notes/926-the-filmstrip-bar.md) (2026-12-16)
+- [§927. Mimizan's X-Trans demosaic](notes/927-mimizans-x-trans-demosaic.md) (2026-12-16)

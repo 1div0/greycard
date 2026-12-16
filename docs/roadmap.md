@@ -66,6 +66,11 @@ and Diffusion, and a Lens blur by the picture's depth.
       hot and dead photosites as shot"
 - [ ] The vectorscope's target letters signed off (PR 651): "R", "Mg",
       "B", "Cy", "G", "Yl"
+- [ ] The filmstrip bar's words signed off (§926): "Source: {}", "No
+      folder open", "All frames", "Clear recent folders", "{} of {}
+      frames", "{n} frame", "{n} selected", "{n} criterion in use",
+      "Hide filmstrip", and "Marks"
+- [ ] The demosaic menu's "mimizan" signed off (§927)
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 - [ ] The filter's reasons for a bad value signed off: "iso wants a

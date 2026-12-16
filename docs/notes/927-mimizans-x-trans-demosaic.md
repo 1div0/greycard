@@ -1,4 +1,4 @@
-# Mimizan's X-Trans demosaic
+# §927. Mimizan's X-Trans demosaic
 
 Dragan Bojovic's Mimizan treats an X-Trans mosaic as a sampled signal
 instead of interpolating it: luminance and two chrominances, each
