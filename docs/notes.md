@@ -939,3 +939,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§925. X-Trans CA fitted as a lens](notes/925-x-trans-ca-fitted-as-a-lens.md) (2026-12-16)
 - [§926. The filmstrip bar](notes/926-the-filmstrip-bar.md) (2026-12-16)
 - [§927. Mimizan's X-Trans demosaic](notes/927-mimizans-x-trans-demosaic.md) (2026-12-16)
+- [§928. The film printed on the GPU](notes/928-the-film-printed-on-the-gpu.md) (2026-12-16)

@@ -28,7 +28,8 @@
 //! [`Context::demosaic_rcd_dual`]), and Markesteijn's on X-Trans
 //! ([`Context::demosaic_markesteijn`]); and the film simulation's
 //! per-pixel model, greycard-film's rather than greycard-core's
-//! ([`Context::film`]).
+//! ([`Context::film`]), and its whole print with the spatial passes
+//! ([`Context::film_print`]).
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -57,6 +58,7 @@ mod demosaic;
 mod denoise;
 mod effects;
 mod film;
+mod film_frame;
 /// What FXC will not compile, found without Windows: for the tests of
 /// every crate with shaders.
 #[cfg(any(test, feature = "testing"))]
@@ -73,9 +75,10 @@ mod xtrans;
 
 pub use denoise::DenoiseTerms;
 pub use film::FilmTables;
+pub use film_frame::{FilmPasses, FilmStage};
 pub use lens_blur::{Depth as LensBlurDepth, Planes as LensBlurPlanes};
 pub use local_contrast::KernelBuild;
-pub use memory::{Shortage, declined_for_room};
+pub use memory::{Shortage, declined_for_room, no_room_lately};
 pub use pace::PacedRun;
 pub use sharpen::{BACKGROUND_BUDGET, Batching, SUBMIT_BUDGET, SharpenWatch};
 
@@ -402,6 +405,12 @@ pub struct Context {
     /// The film's pipeline, built on its first use as the defringe's
     /// is.
     film: OnceLock<std::result::Result<film::Pipelines, String>>,
+    /// The film's whole print's pipelines, built on their first use.
+    film_frame: OnceLock<std::result::Result<film_frame::Pipelines, String>>,
+    /// The film's whole print's measured speed.
+    film_frame_pace: pace::Learned,
+    /// The bytes of planes the last film print made ([`Context::film_print_made`]).
+    film_print_made: std::sync::atomic::AtomicU64,
     /// At most this many rows a demosaic band, where not zero: for the
     /// tests ([`Context::limit_demosaic_bands`]).
     demosaic_rows: std::sync::atomic::AtomicUsize,
@@ -536,6 +545,9 @@ impl Context {
             xtrans: OnceLock::new(),
             denoise: OnceLock::new(),
             film: OnceLock::new(),
+            film_frame: OnceLock::new(),
+            film_frame_pace: pace::Learned::default(),
+            film_print_made: std::sync::atomic::AtomicU64::new(0),
             demosaic_rows: std::sync::atomic::AtomicUsize::new(0),
             demosaic_frame_rows: std::sync::atomic::AtomicUsize::new(0),
             amaze_dual_tile_rows: std::sync::atomic::AtomicUsize::new(0),

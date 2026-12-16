@@ -2152,6 +2152,7 @@ dependencies = [
  "greycard-core",
  "greycard-film",
  "half",
+ "libm",
  "log",
  "naga",
  "pollster",

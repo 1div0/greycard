@@ -1251,10 +1251,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       start's read answering and the flag's set misses the re-read
       until the reducer re-keys it; and `Store::use_for_tests` has
       no caller (§917)
-- [ ] The film on the GPU, what §909 left: the spatial passes
-      (halation, diffusion, grain, glare, unsharp mask), the unfolded
-      path for an encoded output with glare, and the tables held by
-      the model's parts in the engine
+- [ ] The film on the GPU, what §928 left: the unfolded path for
+      an encoded output with glare or the unsharp mask (declined to
+      the CPU today), the tables held by the model's parts in the
+      engine (6.6 MB uploaded again each print), and a lower peak
+      than 80 bytes a pixel if integrated cards run short
+- [ ] The film's GPU print is unmeasured on an integrated card: on
+      lavapipe a submission ran 313 to 615 ms against the 250 ms
+      budget while the rates were learned (§928)
 - [ ] The film shader reads cell 0 for a NaN coordinate where the
       reference returns NaN; unreachable while the scene's entry
       turns a NaN pixel black (§909)

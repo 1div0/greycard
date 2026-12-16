@@ -190,6 +190,225 @@ fn the_stage_gives_way_before_it_starts() {
     assert_eq!(asked.get(), 1);
 }
 
+fn gpu() -> Option<greycard_gpu::Context> {
+    match greycard_gpu::Context::own() {
+        Ok(ctx) => Some(ctx),
+        Err(e) => {
+            assert!(
+                std::env::var_os("GREYCARD_REQUIRE_GPU").is_none_or(|v| v.is_empty()),
+                "no device for the film ({e}) and GREYCARD_REQUIRE_GPU is set"
+            );
+            eprintln!("SKIPPED: no device for the film ({e})");
+            None
+        }
+    }
+}
+
+/// How far a device's print is from the CPU's: the worst difference,
+/// the share of values past 1e-4, and the mean difference.
+fn apart(a: &WorkingImage, b: &WorkingImage) -> (f64, f64, f64) {
+    assert_eq!((a.width, a.height), (b.width, b.height));
+    let (mut worst, mut past, mut sum) = (0.0f64, 0usize, 0.0f64);
+    for (x, y) in a.data.iter().zip(&b.data) {
+        let d = *x as f64 - *y as f64;
+        assert!(d.is_finite(), "{x} against {y}");
+        worst = worst.max(d.abs());
+        past += usize::from(d.abs() > 1e-4);
+        sum += d;
+    }
+    let n = a.data.len() as f64;
+    (worst, past as f64 / n, sum / n)
+}
+
+/// The most of any one row's or column's values, in any channel, past
+/// 1e-4: a grain tipped by one in a few pixels a thousand lands
+/// anywhere, and a pass wrong along an edge or a band piles up there.
+pub(crate) fn most_in_a_line(a: &WorkingImage, b: &WorkingImage) -> f64 {
+    let (w, h) = (a.width, a.height);
+    let off = |x: usize, y: usize, c: usize| {
+        let i = (y * w + x) * 3 + c;
+        (a.data[i] as f64 - b.data[i] as f64).abs() > 1e-4
+    };
+    let mut most = 0.0f64;
+    for c in 0..3 {
+        for y in 0..h {
+            let n = (0..w).filter(|&x| off(x, y, c)).count();
+            most = most.max(n as f64 / w as f64);
+        }
+        for x in 0..w {
+            let n = (0..h).filter(|&y| off(x, y, c)).count();
+            most = most.max(n as f64 / h as f64);
+        }
+    }
+    most
+}
+
+/// A device's print of `stage` from `input` held to the CPU's. Without
+/// grain, within 1e-4 everywhere (the per-pixel model's f32 against
+/// f64, carried through the passes). With it, a grain's draw may tip
+/// where it lands within f32's rounding of a boundary: within 1e-4 but
+/// at under 1% of the values; none further from the CPU's than the same
+/// grain drawn from another seed moves any value (greycard-gpu's
+/// `film_frame` tests say why a tip is at worst a fresh draw); no row
+/// or column with half its values past 1e-4, where a pass wrong along
+/// an edge or a line would pile them up; and the mean within 1e-4.
+pub(crate) fn assert_device_print(
+    pack: &Arc<Pack>,
+    stage: &FilmStage,
+    input: &WorkingImage,
+    dev: &WorkingImage,
+    cpu: &WorkingImage,
+) {
+    let (w, h) = (cpu.width, cpu.height);
+    let at = stage
+        .size
+        .filter(|&(qw, qh)| qw > 0 && qh > 0 && qw < w && qh < h);
+    let (pw, ph) = at.unwrap_or((w, h));
+    let film = film_for(pack, stage, pw, ph).unwrap();
+    let (worst, past, mean) = apart(dev, cpu);
+    let line = most_in_a_line(dev, cpu);
+    if film.plans().grain.is_none() {
+        println!("no grain: the worst {worst:.2e}");
+        assert!(worst <= 1e-4, "{worst}");
+        return;
+    }
+    let src = match at {
+        Some(size) => shrink(input, size),
+        None => input.clone(),
+    };
+    let other = greycard_film::testing::with_seed(&film, film.plans().seed + 1);
+    let again = other.render(
+        &Image {
+            w: pw,
+            h: ph,
+            data: src.data,
+        },
+        PATH,
+        4,
+    );
+    let again = WorkingImage {
+        width: pw,
+        height: ph,
+        data: again.data,
+    };
+    let again = if at.is_some() {
+        enlarge(&again, (w, h))
+    } else {
+        again
+    };
+    let (fresh, _, _) = apart(&again, cpu);
+    println!(
+        "the worst {worst:.2e} against a fresh draw's {fresh:.2e}, {:.3}% past 1e-4, {:.1}% at \
+         most in a line, mean {mean:.1e}",
+        100.0 * past,
+        100.0 * line
+    );
+    assert!(past < 0.01, "{past}");
+    assert!(worst <= fresh, "{worst} against {fresh}");
+    assert!(line <= 0.5, "{line}");
+    assert!(mean.abs() < 1e-4, "{mean}");
+}
+
+/// The stage on a device prints the CPU's print, whole and quick, as
+/// [`assert_device_print`] holds it.
+#[test]
+fn the_stage_prints_on_a_device_as_on_the_cpu() {
+    let Some(ctx) = gpu() else { return };
+    let pack = test_pack();
+    for grain in [false, true] {
+        let mut f = film(&pack);
+        f.grain = grain;
+        f.exposure = 0.3;
+        for size in [None, Some((80, 60))] {
+            let mut stage = stage_with(&pack, &f, 0.5).unwrap();
+            stage.size = size;
+            let img = frame(160, 120);
+            let Applied::Printed(cpu) = apply_with(&pack, img.clone(), &stage, &|| false).unwrap()
+            else {
+                panic!("gave way unasked")
+            };
+            let Applied::Printed(dev) = apply_on_device(&ctx, &img, &stage, &|| false).unwrap()
+            else {
+                panic!("gave way unasked")
+            };
+            print!("grain {grain}, {size:?}: ");
+            assert_device_print(&pack, &stage, &img, &dev, &cpu);
+        }
+    }
+}
+
+/// A quick round that runs the card out of room notes the film's
+/// shortage at the frame's size, as the walk notes it; the next quick
+/// round of that frame is then held back before anything is asked of
+/// the card, where it was once checked at the quick size and asked
+/// again on every frame of a drag.
+#[test]
+fn a_quick_print_short_of_room_holds_the_next_back_untouched() {
+    let Some(ctx) = gpu() else { return };
+    let pack = test_pack();
+    let mut stage = stage_with(&pack, &film(&pack), 0.0).unwrap();
+    stage.size = Some((80, 60));
+    let img = frame(160, 120);
+    ctx.fail_memory_from(Some(1));
+    ctx.hold_shortage();
+    let short = apply_on_device(&ctx, &img, &stage, &|| false);
+    assert!(matches!(
+        short,
+        Err(greycard_gpu::Error::OutOfMemory { .. })
+    ));
+    // What the walk does with it, at the size of the picture it holds.
+    ctx.film_short_of_memory(img.width, img.height);
+    let failures = ctx.memory_failures();
+    match apply_on_device(&ctx, &img, &stage, &|| false) {
+        Err(e) => assert!(e.declined_for_room(), "{e}"),
+        Ok(_) => panic!("printed while short"),
+    }
+    assert_eq!(ctx.memory_failures(), failures, "the card is not asked");
+}
+
+/// A decline for the card's free memory is said as it is the first
+/// time, and again as one of the card's own room declines, which the
+/// walk logs quietly, while frames at that size or more are short too;
+/// a smaller one is said afresh.
+#[test]
+fn a_room_decline_is_said_once_then_quietly() {
+    let said = Mutex::new(None);
+    let first = room_declined_in(&said, 100, "short".into());
+    assert!(!greycard_gpu::declined_for_room(&first));
+    let again = room_declined_in(&said, 100, "short".into());
+    assert!(greycard_gpu::declined_for_room(&again));
+    assert!(greycard_gpu::declined_for_room(&room_declined_in(
+        &said,
+        200,
+        "short".into()
+    )));
+    assert!(!greycard_gpu::declined_for_room(&room_declined_in(
+        &said,
+        50,
+        "short".into()
+    )));
+}
+
+/// On a device the stage gives way before it starts, and part way at
+/// a dispatch: nothing comes back either time.
+#[test]
+fn the_stage_on_a_device_gives_way() {
+    let Some(ctx) = gpu() else { return };
+    let pack = test_pack();
+    let stage = stage_with(&pack, &film(&pack), 0.0).unwrap();
+    let img = frame(64, 48);
+    let r = apply_on_device(&ctx, &img, &stage, &|| true).unwrap();
+    assert!(matches!(r, Applied::GaveWay));
+    let asked = std::cell::Cell::new(0);
+    let give_way = || {
+        asked.set(asked.get() + 1);
+        asked.get() > 20
+    };
+    let r = apply_on_device(&ctx, &img, &stage, &give_way).unwrap();
+    assert!(matches!(r, Applied::GaveWay));
+    assert_eq!(asked.get(), 21, "asked until the yes, and no more");
+}
+
 /// The menus: Pro 400H prints on Portra Endura, Portra 400 on its
 /// target, and every negative offered is a negative.
 #[test]

@@ -22,7 +22,10 @@
 //! for an Amount drag ([`Context::lens_blur_planes_dropped`]): a walk
 //! that had to let them go to fit keeps none at that size for the
 //! while, so a tight card does not make them, run short, and make them
-//! again on every frame of a drag.
+//! again on every frame of a drag. The film's print keeps a fourth
+//! ([`Context::film_short_of_memory`]), for the same reason as the lens
+//! blur's: its peak is about eight pictures' worth
+//! ([`Context::film_print_bytes`]).
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -57,6 +60,14 @@ pub fn declined_for_room(why: &str) -> bool {
     why.starts_with(NO_ROOM_LATELY)
 }
 
+/// `why`, a caller's own decline for the card's room said again (the
+/// card's free memory short of an op's peak once more, frame after
+/// frame of a drag), worded as the context's declines are, so it is
+/// told apart as one ([`declined_for_room`]) and logged quietly.
+pub fn no_room_lately(why: &str) -> String {
+    format!("{NO_ROOM_LATELY}; {why}")
+}
+
 /// The card's last shortage, and the test's seam.
 #[derive(Default)]
 pub(crate) struct Short {
@@ -65,6 +76,9 @@ pub(crate) struct Short {
     lens_blur: Shortage,
     /// The lens blur's kept planes'.
     lens_blur_keep: Shortage,
+    /// The film's print's own: about eight pictures' working set at its
+    /// peak, as the lens blur's is several times any other op's.
+    film: Shortage,
     /// The pixels of the picture an op last asked room for: what a
     /// shortage the test makes is weighed against.
     asked: AtomicU64,
@@ -183,6 +197,19 @@ impl Short {
         }
     }
 
+    /// Whether a `width` by `height` picture's film print may be asked
+    /// of the card: as [`Short::room`], by the film's own shortage.
+    pub(crate) fn film_room(&self, width: usize, height: usize) -> Result<()> {
+        match self.film.left(width as u64 * height as u64) {
+            Some(left) => Err(Error::Unsupported(format!(
+                "{NO_ROOM_LATELY}; a {width}x{height} one's film print is the CPU's for {:.0} s \
+                 more",
+                left.as_secs_f64().ceil()
+            ))),
+            None => Ok(()),
+        }
+    }
+
     /// The test's shortage, inside an op's scope: what `what` made
     /// fails as the card out of memory fails it, where the picture
     /// last asked for is at the test's limit or past it.
@@ -226,6 +253,16 @@ impl Context {
     pub fn lens_blur_short_of_memory(&self, width: usize, height: usize) -> Duration {
         self.memory
             .lens_blur
+            .note_at(width as u64 * height as u64, Instant::now())
+    }
+
+    /// The card had no room for the film's print of a `width` by
+    /// `height` picture, even after what was kept on it was let go: the
+    /// print of a picture at least as large is declined, the CPU's, for
+    /// the while this returns, and the other ops are asked as before.
+    pub fn film_short_of_memory(&self, width: usize, height: usize) -> Duration {
+        self.memory
+            .film
             .note_at(width as u64 * height as u64, Instant::now())
     }
 
@@ -281,14 +318,15 @@ impl Context {
         self.memory.fail_next.store(ops, Ordering::Relaxed);
     }
 
-    /// Keep the card's shortage, and the lens blur's, from running out
-    /// ([`Shortage::hold`]): for the tests of what a walk does while
-    /// they hold.
+    /// Keep the card's shortage, the lens blur's, and the film's, from
+    /// running out ([`Shortage::hold`]): for the tests of what a walk
+    /// does while they hold.
     #[doc(hidden)]
     pub fn hold_shortage(&self) {
         self.memory.held.hold();
         self.memory.lens_blur.hold();
         self.memory.lens_blur_keep.hold();
+        self.memory.film.hold();
     }
 
     /// What the last op [`Context::fail_memory_from`] or
@@ -337,6 +375,20 @@ mod tests {
         // Long after the last while: the first again.
         let later = now + MOST_WAIT * 3;
         assert_eq!(short.note(100 * 100, later), FIRST_WAIT);
+    }
+
+    /// The film's shortage declines its print alone: the card's other
+    /// ops and the lens blur keep the card.
+    #[test]
+    fn the_films_shortage_is_its_own() {
+        let short = Short::default();
+        let now = Instant::now();
+        assert_eq!(short.film.note_at(100 * 100, now), FIRST_WAIT);
+        let declined = short.film_room(100, 100).unwrap_err();
+        assert!(declined.declined_for_room());
+        assert!(short.film_room(99, 100).is_ok());
+        assert!(short.room(100, 100).is_ok(), "the other ops keep the card");
+        assert!(short.lens_blur_room(100, 100).is_ok());
     }
 
     /// The lens blur's shortage declines its lens blur alone, the

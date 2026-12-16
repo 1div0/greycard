@@ -64,7 +64,7 @@ const MAX_CURVE_POINTS: usize = 1 << 16;
 /// The shader's workgroup edge.
 const GROUP: u32 = 16;
 
-const VOLUME: wgpu::BindingType = wgpu::BindingType::Texture {
+pub(crate) const VOLUME: wgpu::BindingType = wgpu::BindingType::Texture {
     sample_type: wgpu::TextureSampleType::Float { filterable: false },
     view_dimension: wgpu::TextureViewDimension::D3,
     multisampled: false,
@@ -110,9 +110,9 @@ impl Pipelines {
 
 /// A 3D table as the shader reads it: its nodes' four slabs (values,
 /// then the slopes along each axis) and its cells' two (least, most).
-struct Volume {
-    nodes: wgpu::Texture,
-    cells: wgpu::Texture,
+pub(crate) struct Volume {
+    pub(crate) nodes: wgpu::Texture,
+    pub(crate) cells: wgpu::Texture,
 }
 
 /// A film model's tables on the GPU, for [`Context::film`]: made once
@@ -120,15 +120,22 @@ struct Volume {
 pub struct FilmTables {
     /// The uniform, written for each band of a render.
     params: Params,
-    tc: wgpu::Texture,
+    pub(crate) tc: wgpu::Texture,
     /// None when the film is scanned; the scanner's stands in.
-    enlarger: Option<Volume>,
-    scanner: Volume,
-    curves: wgpu::Buffer,
+    pub(crate) enlarger: Option<Volume>,
+    pub(crate) scanner: Volume,
+    pub(crate) curves: wgpu::Buffer,
     bytes: u64,
+    /// The film's gain, which the frame's exposure is multiplied by.
+    pub(crate) gain: f64,
 }
 
 impl FilmTables {
+    /// The tables' uniform, its band at zero.
+    pub(crate) fn params_bytes(&self) -> Vec<u8> {
+        bytemuck::bytes_of(&self.params).to_vec()
+    }
+
     /// The bytes the tables take on the device.
     pub fn bytes(&self) -> u64 {
         self.bytes
@@ -298,6 +305,7 @@ impl Context {
             scanner,
             curves,
             bytes,
+            gain: b.gain,
         })
     }
 
@@ -338,7 +346,12 @@ impl Context {
         texture
     }
 
-    fn film_buffer(&self, label: &str, data: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    pub(crate) fn film_buffer(
+        &self,
+        label: &str,
+        data: &[u8],
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: (data.len() as u64).max(16),

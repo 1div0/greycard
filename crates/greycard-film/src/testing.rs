@@ -173,3 +173,11 @@ pub fn synthetic_pack_for_frames() -> Pack {
     }
     pack
 }
+
+/// `film` with its grain and glare drawn from another seed: what a
+/// fresh draw of the same grain looks like beside the first.
+pub fn with_seed(film: &crate::Film, seed: u64) -> crate::Film {
+    let mut f = film.clone();
+    f.seed = seed;
+    f
+}

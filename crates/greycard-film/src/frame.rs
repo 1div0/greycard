@@ -204,24 +204,47 @@ impl Image {
 /// The halation resolved for a pitch: per channel, the scatter's
 /// mixture and the bounces' mixture.
 #[derive(Debug, Clone)]
-struct HalationPlan {
-    scatter: Option<(f64, [Mixture; 3])>,
-    halo: Option<([f64; 3], [Mixture; 3], bool)>,
+pub struct HalationPlan {
+    /// The scatter's share and, per channel, its mixture.
+    pub scatter: Option<(f64, [Mixture; 3])>,
+    /// Per channel the bounces' share, their mixture, and whether the
+    /// sum is divided by one plus the share.
+    pub halo: Option<([f64; 3], [Mixture; 3], bool)>,
 }
 
 /// The grain resolved for a pitch and a film.
 #[derive(Debug, Clone)]
-struct GrainPlan {
-    layers: [[Layer; 3]; 3],
-    clouds: [[Blur; 3]; 3],
+pub struct GrainPlan {
+    /// `[sublayer][dye]`.
+    pub layers: [[Layer; 3]; 3],
+    /// Each layer's dye clouds' blur, `[sublayer][dye]`.
+    pub clouds: [[Blur; 3]; 3],
     /// Per channel, the axis the density is read on (the normalized
     /// curve, negated for a positive) and each sublayer's density.
-    axis: [Vec<f64>; 3],
-    sub: [[Vec<f64>; 3]; 3],
-    positive: bool,
-    micro: Option<(f64, Blur)>,
-    density_min: [f64; 3],
-    last: Blur,
+    pub axis: [Vec<f64>; 3],
+    pub sub: [[Vec<f64>; 3]; 3],
+    pub positive: bool,
+    /// The micro-structure's spread and blur, where it acts.
+    pub micro: Option<(f64, Blur)>,
+    pub density_min: [f64; 3],
+    /// The last blur, in pixels.
+    pub last: Blur,
+}
+
+/// A film's spatial passes resolved for its pitch, laid out for a twin
+/// elsewhere (the GPU's), as [`Model::baked`] lays out the model: what
+/// each pass of [`Film::render_rect`] reads, none for a pass off.
+#[derive(Debug, Clone, Copy)]
+pub struct Plans<'a> {
+    pub seed: u64,
+    pub halation: Option<&'a HalationPlan>,
+    /// The couplers' diffusion.
+    pub couplers: Option<&'a Mixture>,
+    pub grain: Option<&'a GrainPlan>,
+    /// The glare and its blur.
+    pub glare: Option<&'a (GlareParams, Blur)>,
+    /// The unsharp mask's blur and amount.
+    pub unsharp: Option<&'a (Blur, f32)>,
 }
 
 /// A film, printed or scanned, with its spatial passes, for frames of
@@ -229,7 +252,7 @@ struct GrainPlan {
 #[derive(Debug, Clone)]
 pub struct Film {
     model: Model,
-    seed: u64,
+    pub(crate) seed: u64,
     halation: Option<HalationPlan>,
     couplers: Option<Mixture>,
     grain: Option<GrainPlan>,
@@ -415,6 +438,18 @@ impl Film {
 
     pub fn model(&self) -> &Model {
         &self.model
+    }
+
+    /// The passes as they are resolved for this film's pitch.
+    pub fn plans(&self) -> Plans<'_> {
+        Plans {
+            seed: self.seed,
+            halation: self.halation.as_ref(),
+            couplers: self.couplers.as_ref(),
+            grain: self.grain.as_ref(),
+            glare: self.glare.as_ref(),
+            unsharp: self.unsharp.as_ref(),
+        }
     }
 
     /// The reach of each pass, pixels: the halation (scatter and
@@ -910,7 +945,7 @@ impl Place {
         if x >= xs[k - 1] {
             return Self::At(k - 1);
         }
-        let idx = xs.partition_point(|v| *v <= x);
+        let idx = partition_point(xs, x);
         if idx == 0 || idx >= k {
             return Self::Nan;
         }
@@ -930,6 +965,28 @@ impl Place {
             },
         }
     }
+}
+
+/// The first index of `xs` whose point is over `x`, by the binary
+/// search the standard library's `partition_point` makes today, spelled
+/// out: a real stock's density axis is not quite in order (a few
+/// wiggles of a ten-thousandth along its toe), where any search's
+/// answer is its own, and the GPU's twin must make this one.
+pub fn partition_point(xs: &[f64], x: f64) -> usize {
+    let mut size = xs.len();
+    if size == 0 {
+        return 0;
+    }
+    let mut base = 0;
+    while size > 1 {
+        let half = size / 2;
+        let mid = base + half;
+        if xs[mid] <= x {
+            base = mid;
+        }
+        size -= half;
+    }
+    base + usize::from(xs[base] <= x)
 }
 
 fn crop3(p: &[Plane; 3], r: Rect) -> [Plane; 3] {
@@ -1598,6 +1655,67 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    /// The search is its own definition: on an axis out of order its
+    /// answers are these, fixed, whatever another search (or a later
+    /// standard library) would say. Where a first-past-the-point scan
+    /// says 1, 3, and 3 (at 0.25, 0.4, and 0.45), this search's halvings
+    /// land on 3, 6, and 6; the GPU's twin makes the same steps.
+    #[test]
+    fn the_search_on_an_axis_out_of_order_is_its_own() {
+        let xs = [0.0, 0.3, 0.2, 0.5, 0.4, 0.4, 0.9, 0.8, 1.0];
+        for (x, want) in [
+            (-0.1, 0),
+            (0.0, 1),
+            (0.1, 1),
+            (0.25, 3),
+            (0.3, 3),
+            (0.35, 3),
+            (0.4, 6),
+            (0.45, 6),
+            (0.5, 6),
+            (0.85, 6),
+            (0.9, 8),
+            (0.95, 8),
+            (1.0, 9),
+            (1.5, 9),
+        ] {
+            assert_eq!(partition_point(&xs, x), want, "at {x}");
+        }
+        assert_eq!(partition_point(&[], 0.5), 0);
+        assert_eq!(partition_point(&[0.5], 0.5), 1);
+        assert_eq!(partition_point(&[0.5], 0.4), 0);
+    }
+
+    /// The search spelled out was the standard library's when it was
+    /// written, on axes in order and out of it: so spelling it out moved
+    /// no print. Should a later standard library search otherwise, this
+    /// fails and the fixed answers above stand.
+    #[test]
+    fn the_search_is_the_standard_librarys() {
+        let mut state = 7u64;
+        let mut next = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for len in [0usize, 1, 2, 3, 7, 16, 255, 256, 257, 1000] {
+            for wiggle in [0.0, 0.01, 0.5] {
+                let xs: Vec<f64> = (0..len)
+                    .map(|i| i as f64 / len.max(1) as f64 + wiggle * (next() - 0.5))
+                    .collect();
+                for _ in 0..200 {
+                    let x = 1.2 * next() - 0.1;
+                    assert_eq!(
+                        partition_point(&xs, x),
+                        xs.partition_point(|v| *v <= x),
+                        "{len} {wiggle} {x}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

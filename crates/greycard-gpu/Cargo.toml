@@ -29,6 +29,8 @@ pollster.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
 log.workspace = true
+# The film's grid and lognormals as greycard-film computes them.
+libm.workspace = true
 
 [dev-dependencies]
 # The film's made pack, for its test without the real one.

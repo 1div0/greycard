@@ -83,7 +83,8 @@ pub fn base_on_device(steps: &Steps, places: &[Place]) -> bool {
     steps.steps.iter().zip(places).any(|(s, p)| {
         *p == Place::Gpu
             && matches!(s, Step::Op(stage)
-                if stage.in_memory_on_device() && !matches!(stage, Stage::LensBlur(_)))
+                if stage.in_memory_on_device()
+                    && !matches!(stage, Stage::LensBlur(_) | Stage::Film(_)))
     })
 }
 
@@ -1959,26 +1960,27 @@ fn buf_size(buf: &Buf) -> (usize, usize) {
 /// on the card is let go: [`Retry::Again`]. The second, the context is
 /// told, so a picture as large goes to the CPU for a while without
 /// asking the card, and the caller runs this work there: `None`. The
-/// lens blur's prepare needs several times any other op's room, so its
-/// shortage is its own (`lens_blur`): its lens blur alone goes to the
-/// CPU for the while, and the other ops keep the card.
+/// lens blur's prepare and the film's print need several times any
+/// other op's room, so each has a shortage of its own (`own`): that
+/// op alone goes to the CPU for the while, and the other ops keep the
+/// card.
 fn short_of_memory(
     name: &str,
     e: &greycard_gpu::Error,
     (w, h): (usize, usize),
     ctx: &greycard_gpu::Context,
     retried: bool,
-    lens_blur: bool,
+    own: Own,
 ) -> Option<Retry> {
     if !retried {
         return Some(Retry::Again(format!(
             "the GPU's {name}: no room on the card for a {w}x{h} picture ({e})"
         )));
     }
-    let (wait, what) = if lens_blur {
-        (ctx.lens_blur_short_of_memory(w, h), "its lens blur")
-    } else {
-        (ctx.short_of_memory(w, h), "a picture as large")
+    let (wait, what) = match own {
+        Own::LensBlur => (ctx.lens_blur_short_of_memory(w, h), "its lens blur"),
+        Own::Film => (ctx.film_short_of_memory(w, h), "its film print"),
+        Own::Card => (ctx.short_of_memory(w, h), "a picture as large"),
     };
     log::warn!(
         "the GPU's {name}: no room on the card for a {w}x{h} picture, after letting go of what \
@@ -1986,6 +1988,16 @@ fn short_of_memory(
         wait.as_secs()
     );
     None
+}
+
+/// Whose shortage a card out of room for an op notes
+/// ([`short_of_memory`]).
+#[derive(Clone, Copy)]
+enum Own {
+    /// The card's, which every op at the size goes by.
+    Card,
+    LensBlur,
+    Film,
 }
 
 fn failed(e: impl std::fmt::Display) -> Retry {
@@ -2333,6 +2345,7 @@ fn attempt(
                             | Stage::Lens(_)
                             | Stage::Defringe(_)
                             | Stage::LensBlur(_)
+                            | Stage::Film(_)
                     )
                 );
                 let size = buf_size(&st.buf);
@@ -2356,30 +2369,36 @@ fn attempt(
                         return Err(Retry::Stop(Stopped::GaveWay(steps_name(steps, i))));
                     }
                     // The CA, the demosaic, the denoise, the lens, the
-                    // defringe, and the lens blur read a picture still in
-                    // hand: their run again on the CPU is the stage
-                    // itself.
+                    // defringe, the lens blur, and the film read a picture
+                    // still in hand: their run again on the CPU is the
+                    // stage itself.
                     Err(e) if inline => {
                         let Step::Op(stage) = step else {
                             unreachable!()
                         };
                         // The demosaic's working set is made for its
                         // run and is the largest of any op's, and the
-                        // denoise's, the defringe's, the lens blur's, and
-                        // the X-Trans CA's are made for their runs too.
+                        // denoise's, the defringe's, the lens blur's, the
+                        // film's, and the X-Trans CA's are made for their
+                        // runs too.
                         let own = matches!(
                             stage,
                             Stage::Demosaic(..)
                                 | Stage::Denoise(_)
                                 | Stage::Defringe(_)
                                 | Stage::LensBlur(_)
+                                | Stage::Film(_)
                         ) || (matches!(stage, Stage::Ca(_)) && on_xtrans(&st));
                         // Short of room: tried once more, else this
                         // stage on the CPU and the context kept.
                         if matches!(e, greycard_gpu::Error::OutOfMemory { .. }) {
-                            let lens_blur = matches!(stage, Stage::LensBlur(_));
+                            let own = match stage {
+                                Stage::LensBlur(_) => Own::LensBlur,
+                                Stage::Film(_) => Own::Film,
+                                _ => Own::Card,
+                            };
                             if let Some(retry) =
-                                short_of_memory(stage.name(), &e, size, ctx, retried, lens_blur)
+                                short_of_memory(stage.name(), &e, size, ctx, retried, own)
                             {
                                 return Err(retry);
                             }
@@ -2399,7 +2418,9 @@ fn attempt(
                     // the CPU and the context kept.
                     Err(e @ greycard_gpu::Error::OutOfMemory { .. }) => {
                         let name = steps_name(steps, i);
-                        if let Some(retry) = short_of_memory(name, &e, size, ctx, retried, false) {
+                        if let Some(retry) =
+                            short_of_memory(name, &e, size, ctx, retried, Own::Card)
+                        {
                             return Err(retry);
                         }
                         ctx.release();
@@ -2497,8 +2518,8 @@ fn steps_name(steps: &Steps, i: usize) -> &'static str {
 /// after it the plan puts there, and the keeps between them.
 fn run_end(steps: &Steps, plan: &[Place], i: usize) -> usize {
     let mut end = i + 1;
-    // The CA, the demosaic, the denoise, the lens, the defringe, and
-    // the lens blur run on pictures in memory, one at a time.
+    // The CA, the demosaic, the denoise, the lens, the defringe, the
+    // lens blur, and the film run on pictures in memory, one at a time.
     if matches!(
         steps.steps[i],
         Step::Op(
@@ -2508,6 +2529,7 @@ fn run_end(steps: &Steps, plan: &[Place], i: usize) -> usize {
                 | Stage::Lens(_)
                 | Stage::Defringe(_)
                 | Stage::LensBlur(_)
+                | Stage::Film(_)
         )
     ) {
         return end;
@@ -2527,6 +2549,7 @@ fn run_end(steps: &Steps, plan: &[Place], i: usize) -> usize {
                 | Stage::Lens(_)
                 | Stage::Defringe(_)
                 | Stage::LensBlur(_)
+                | Stage::Film(_)
                 | Stage::Finish(_),
             ) => {
                 break;
@@ -3431,6 +3454,27 @@ fn device_run(
             places.push(Place::Gpu);
             return Ok(());
         }
+        Step::Op(asked @ Stage::Film(stage)) => {
+            let started = Instant::now();
+            let Buf::Working(input) = &st.buf else {
+                return Err(greycard_gpu::Error::Unsupported(
+                    "a film of a picture not in memory".into(),
+                ));
+            };
+            let give_way = || hold.give_way_inside(asked);
+            match crate::film::apply_on_device(ctx, input, stage, &give_way)? {
+                crate::film::Applied::Printed(print) => {
+                    st.buf = Buf::Working(Arc::new(print));
+                    st.meta.source = Source::Film;
+                }
+                crate::film::Applied::GaveWay => return Err(greycard_gpu::Error::GaveWay),
+            }
+            walked
+                .seconds
+                .push(("film", started.elapsed().as_secs_f64()));
+            places.push(Place::Gpu);
+            return Ok(());
+        }
         _ => {}
     }
     let shader = matches!(
@@ -3440,7 +3484,8 @@ fn device_run(
     // An export's run: its picture is read back for the CPU's finish,
     // and nothing of it is kept on the device past the run: no upload,
     // no point, and no working set of a size the context did not hold.
-    // So is a run the film follows, which is the CPU's.
+    // So is a run the film follows, which reads a picture in memory
+    // wherever it runs.
     let download = matches!(
         steps.steps[end.min(steps.steps.len())..]
             .iter()
@@ -5361,6 +5406,244 @@ mod tests {
         let aplan = plan(&again, &Purpose::Viewport, true);
         assert!(kept.picture(Keep::Developed).is_some());
         assert!(kept.starts_past(&again, &aplan, developed - 1));
+    }
+
+    /// The film runs on a device where the walk has one: the export's
+    /// plan puts it there, it runs there, and its print is the CPU
+    /// walk's within the film's device tolerance
+    /// (`film::tests::assert_device_print`).
+    /// The steps and their keys are the CPU walk's: no kept point or
+    /// stored key changes with where the film ran.
+    #[test]
+    fn the_film_runs_on_a_device_where_there_is_one() {
+        let pack = crate::film::use_made_pack();
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame());
+        let mut on = edit();
+        on.lens.defringe = false;
+        on.film.enabled = true;
+        on.film.negative = crate::film::default_negative(&pack).unwrap();
+        on.film.paper = crate::film::default_paper(&pack, &on.film.negative).unwrap();
+        on.film.base = Some(-0.5);
+        let purpose = Purpose::Export(Box::default());
+        let cpu = walk_cpu(&on, &purpose, &input, 0, &mut Kept::new());
+        let steps = stages::stages(&on, &purpose, &input.facts(0), None);
+        let at = steps
+            .steps
+            .iter()
+            .position(|s| matches!(s, Step::Op(Stage::Film(_))))
+            .expect("the film is a step");
+        let lent = plan(&steps, &purpose, true);
+        assert_eq!(lent[at], Place::Gpu);
+        let walked = walk(
+            &steps,
+            &lent,
+            &input,
+            &mut Kept::new(),
+            &mut NoModels,
+            &mut gpu,
+            &NoHold,
+        )
+        .expect("the export walks");
+        assert_eq!(walked.places[at], Place::Gpu);
+        assert_eq!(walked.meta.source, Source::Film);
+        let Step::Op(Stage::Film(stage)) = &steps.steps[at] else {
+            unreachable!()
+        };
+        let mut plain = on.clone();
+        plain.film.enabled = false;
+        let developed = walk_cpu(&plain, &purpose, &input, 0, &mut Kept::new());
+        crate::film::tests::assert_device_print(
+            &pack,
+            stage,
+            &picture(&developed),
+            &picture(&walked),
+            &picture(&cpu),
+        );
+    }
+
+    /// An edit with the film on, on greycard-film's made pack.
+    fn film_edit() -> Edit {
+        let pack = crate::film::use_made_pack();
+        let mut on = edit();
+        on.lens.defringe = false;
+        on.film.enabled = true;
+        on.film.negative = crate::film::default_negative(&pack).unwrap();
+        on.film.paper = crate::film::default_paper(&pack, &on.film.negative).unwrap();
+        on.film.base = Some(-0.5);
+        on
+    }
+
+    /// The film's steps for an export of `input`, the film's place among
+    /// them, and a plan with the film alone on the device.
+    fn film_alone(e: &Edit, input: &Input) -> (Steps, usize, Vec<Place>) {
+        let steps = stages::stages(e, &Purpose::Export(Box::default()), &input.facts(0), None);
+        let at = steps
+            .steps
+            .iter()
+            .position(|s| matches!(s, Step::Op(Stage::Film(_))))
+            .expect("the film is a step");
+        let mut plan = vec![Place::Cpu; steps.steps.len()];
+        plan[at] = Place::Gpu;
+        (steps, at, plan)
+    }
+
+    /// A card out of room for the film's print steps down as the lens
+    /// blur's does: tried once more, then the CPU's print, the
+    /// reference's to the bit, with the device kept; and the shortage is
+    /// the film's own, so the next walk at that size prints on the CPU
+    /// without asking the card (the card still failing every ask, and
+    /// none counted), while every other op it has stays there.
+    #[test]
+    fn a_card_out_of_memory_for_the_film_steps_down_alone() {
+        let e = film_edit();
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let count = uncaptured(gpu.as_ref().unwrap());
+        // Large enough for the CA, which runs nowhere below its least
+        // side, to be on the card.
+        let input = Input::Raw(frame_of(320, 240, [1.0, 1.0]));
+        let purpose = Purpose::Export(Box::default());
+        let reference = walk_cpu(&e, &purpose, &input, 0, &mut Kept::new());
+        let (steps, at, alone) = film_alone(&e, &input);
+        let ctx = gpu.as_ref().unwrap();
+        ctx.fail_memory_from(Some(1));
+        ctx.hold_shortage();
+        let go = |plan: &[Place], gpu: &mut Option<greycard_gpu::Context>| {
+            walk(
+                &steps,
+                plan,
+                &input,
+                &mut Kept::new(),
+                &mut NoModels,
+                gpu,
+                &NoHold,
+            )
+            .expect("the develop goes on")
+        };
+        let short = go(&alone, &mut gpu);
+        assert!(gpu.is_some(), "the device is kept");
+        assert_eq!(short.places[at], Place::Cpu);
+        assert!(picture(&short).data == picture(&reference).data);
+        let ctx = gpu.as_ref().unwrap();
+        assert_eq!(ctx.memory_failures(), 2, "the card is tried once more");
+        assert!(!ctx.is_lost());
+
+        // Held back without asking: the card would fail an ask.
+        let held = go(&alone, &mut gpu);
+        assert_eq!(held.places[at], Place::Cpu);
+        assert!(picture(&held).data == picture(&reference).data);
+        let ctx = gpu.as_ref().unwrap();
+        assert_eq!(ctx.memory_failures(), 2, "the card is not asked");
+
+        // The card's room back: the film held back, the other ops on
+        // the card.
+        ctx.fail_memory_from(None);
+        let lent = plan(&steps, &purpose, true);
+        assert_eq!(lent[at], Place::Gpu);
+        let others: Vec<usize> = (0..lent.len())
+            .filter(|&j| j != at && lent[j] == Place::Gpu)
+            .collect();
+        assert!(!others.is_empty(), "the walk has other ops on the card");
+        let walked = go(&lent, &mut gpu);
+        assert_eq!(walked.places[at], Place::Cpu, "the film held back");
+        for j in others {
+            assert_eq!(walked.places[j], Place::Gpu, "step {j} keeps the card");
+        }
+        assert_eq!(gpu.as_ref().unwrap().memory_failures(), 2);
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// A card whose free memory is short of the film's peak declines the
+    /// print before anything is made for it: the CPU's print, the
+    /// reference's to the bit, for that frame alone, nothing noted, and
+    /// the next frame with the room on the card.
+    #[test]
+    fn a_card_short_of_the_films_peak_declines_it_for_the_frame() {
+        let e = film_edit();
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame());
+        let purpose = Purpose::Export(Box::default());
+        let reference = walk_cpu(&e, &purpose, &input, 0, &mut Kept::new());
+        let (steps, at, alone) = film_alone(&e, &input);
+        let go = |gpu: &mut Option<greycard_gpu::Context>| {
+            walk(
+                &steps,
+                &alone,
+                &input,
+                &mut Kept::new(),
+                &mut NoModels,
+                gpu,
+                &NoHold,
+            )
+            .expect("the develop goes on")
+        };
+        crate::ai::set_free_by_test(Some(vec![Some(0)]));
+        let short = go(&mut gpu);
+        crate::ai::set_free_by_test(Some(vec![Some(u64::MAX)]));
+        let roomy = go(&mut gpu);
+        crate::ai::set_free_by_test(None);
+        assert!(gpu.is_some(), "the device is kept");
+        assert_eq!(short.places[at], Place::Cpu);
+        assert!(picture(&short).data == picture(&reference).data);
+        assert_eq!(gpu.as_ref().unwrap().memory_failures(), 0);
+        assert_eq!(roomy.places[at], Place::Gpu, "the next frame's on the card");
+    }
+
+    /// A hold that loses the device part way through the film's print:
+    /// at its `at`th ask inside a stage.
+    struct LoseDevice {
+        device: greycard_gpu::wgpu::Device,
+        asked: std::cell::Cell<usize>,
+        at: usize,
+    }
+
+    impl Hold for LoseDevice {
+        fn give_way_inside(&self, _stage: &Stage) -> bool {
+            self.asked.set(self.asked.get() + 1);
+            if self.asked.get() == self.at {
+                self.device.destroy();
+            }
+            false
+        }
+    }
+
+    /// A device lost part way through the film's print: the CPU's print,
+    /// the reference's to the bit, and the context let go.
+    #[test]
+    fn a_device_lost_mid_print_leaves_the_cpus_print() {
+        let e = film_edit();
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame());
+        let purpose = Purpose::Export(Box::default());
+        let reference = walk_cpu(&e, &purpose, &input, 0, &mut Kept::new());
+        let (steps, at, alone) = film_alone(&e, &input);
+        let hold = LoseDevice {
+            device: gpu.as_ref().unwrap().device().clone(),
+            asked: std::cell::Cell::new(0),
+            at: 40,
+        };
+        let walked = walk(
+            &steps,
+            &alone,
+            &input,
+            &mut Kept::new(),
+            &mut NoModels,
+            &mut gpu,
+            &hold,
+        )
+        .expect("the develop goes on");
+        assert!(hold.asked.get() > hold.at, "lost part way, not before");
+        assert!(gpu.is_none(), "a lost device's context goes");
+        assert_eq!(walked.places[at], Place::Cpu);
+        assert!(picture(&walked).data == picture(&reference).data);
     }
 
     /// The effects run on a device: in an export, before the sharpen

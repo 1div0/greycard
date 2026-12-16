@@ -743,6 +743,7 @@ impl Stage {
             | Stage::LocalContrast(_)
             | Stage::Dehaze(_)
             | Stage::Effects(_)
+            | Stage::Film(_)
             | Stage::Sharpen(..) => true,
             Stage::Lens(c) => c.iter().any(LensCorrection::moves),
             _ => false,
@@ -751,8 +752,8 @@ impl Stage {
 
     /// Whether the stage has a device version that takes a picture in
     /// memory and hands one back: the CA, the profiled denoise, the lens
-    /// when it moves a pixel, the defringe, the lens blur, and a
-    /// demosaic with a device version. Every walk with a device runs
+    /// when it moves a pixel, the defringe, the lens blur, the film, and
+    /// a demosaic with a device version. Every walk with a device runs
     /// these there ([`crate::walk::plan`]).
     pub fn in_memory_on_device(&self) -> bool {
         match self {
@@ -760,7 +761,8 @@ impl Stage {
             | Stage::Denoise(_)
             | Stage::Lens(_)
             | Stage::Defringe(_)
-            | Stage::LensBlur(_) => self.device(),
+            | Stage::LensBlur(_)
+            | Stage::Film(_) => self.device(),
             _ => self.demosaics_on_device(),
         }
     }

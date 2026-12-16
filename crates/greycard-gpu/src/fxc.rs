@@ -543,6 +543,10 @@ fn frame(@builtin(global_invocation_id) id: vec3<u32>) {
             crate::demosaic::source(),
         ));
         out.push((vec!["amaze.wgsl"], crate::amaze::source()));
+        out.push((
+            vec!["film.wgsl", "film_frame.wgsl"],
+            crate::film_frame::source(),
+        ));
         for factor in 1..=crate::dehaze::MAX_UNROLLED_FACTOR {
             out.push((vec!["dehaze_sums.wgsl"], crate::dehaze::sums_source(factor)));
         }
