@@ -772,16 +772,29 @@ fn a_slider_reached_by_a_key_is_scrolled_into_view() {
     assert_eq!(app.get_exposure(), 0.0);
 }
 
-/// The wheel over the panel, near its foot and away from the
-/// focused slider, notch by notch until the panel rests at its
-/// foot: the user's own scroll, as the window gets it.
+/// The wheel over the panel, near its foot and below the focused
+/// slider, notch by notch until the panel rests at its foot: the
+/// user's own scroll, as the window gets it. Over the focused slider
+/// the wheel is the slider's, a nudge, and the panel would not move;
+/// where that slider is depends on what is above it (the LOOK
+/// section's note ends in the look folder's path, wrapped), so the
+/// pointer is put under it, and the slider only moves up and away
+/// as the panel scrolls.
 fn wheel_to_foot(app: &App) {
     use slint::platform::WindowEvent;
     let view = i_slint_backend_testing::ElementHandle::find_by_element_id(app, "App::panel-view")
         .next()
         .unwrap();
     let (at, size) = (view.absolute_position(), view.size());
-    let position = slint::LogicalPosition::new(at.x + 40.0, at.y + size.height - 40.0);
+    let foot = at.y + size.height;
+    let (_, _, slider_foot) = focused_slider(app);
+    let y = (foot - 40.0).max(slider_foot + 4.0);
+    assert!(
+        y < foot,
+        "no room under the focused slider at {slider_foot}, the view's foot {foot}"
+    );
+    let position = slint::LogicalPosition::new(at.x + 40.0, y);
+    let start = app.get_panel_scroll();
     let mut last = f32::NAN;
     for _ in 0..200 {
         app.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -795,6 +808,7 @@ fn wheel_to_foot(app: &App) {
         }
         let now = app.get_panel_scroll();
         if now == last {
+            assert!(now < start, "the wheel moved the panel");
             return;
         }
         last = now;

@@ -24,6 +24,8 @@ mod carry;
 mod cells;
 mod chooser;
 mod clipboard;
+#[cfg(test)]
+mod data_for_tests;
 mod edited;
 mod entry;
 mod finder;

@@ -1561,6 +1561,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A log of GPU submissions that names the ones over half a
       second and the unfinished ones at a loss, to say which pass a
       lost device was in (issue 434)
+- [ ] Tests outside the UI crate still read the developer's own data
+      folder (the engine's profiles, lens, and measure tests; edit-io's
+      and the CLI's unit tests), and the UI tests still read the real
+      config and cache folders; the UI tests' scratch data folder is
+      shared by a checkout's runs, so a test that writes there would
+      leak, and its path's length still moves the window's layout
 - [ ] The i915 error dump from issue 434 (Comet Lake, a 60 MP frame)
       shows the card hung inside one compute dispatch of ours, the
       context 30 s into its GPU time: one long dispatch, as §922
