@@ -1558,6 +1558,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A log of GPU submissions that names the ones over half a
       second and the unfinished ones at a loss, to say which pass a
       lost device was in (issue 434)
+- [ ] The i915 error dump from issue 434 (Comet Lake, a 60 MP frame)
+      shows the card hung inside one compute dispatch of ours, the
+      context 30 s into its GPU time: one long dispatch, as §922
+      paces against. It does not say which op; the reporter's log
+      named the demosaic once, which §922 does not pace. Time the
+      demosaic's batches on a weak integrated card
 
 ### Platforms, packaging, and code health
 
