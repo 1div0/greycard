@@ -349,7 +349,7 @@ export component PanelHead inherits VerticalLayout {
                     y: 1px;
                     width: parent.width - 2px;
                     height: parent.height - 2px;
-                    zoomed: root.vector-zoom;
+                    zoomed: root.vector-zoom && !root.culling;
                 }
                 // The color under the pointer in numbers, drawn before
                 // its marks so they lie over it: a mark at the top of

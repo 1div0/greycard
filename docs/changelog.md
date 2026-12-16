@@ -11,6 +11,7 @@ design note behind it.
 - Library's filter sections stay open separately over the grid and over the Loupe and Compare, so opening them in the grid no longer covers the Loupe.
 - Turning on **One section open at a time** folds all but the section opened last, where it folded nothing until another opened (issue 669).
 - The vectorscope's graticule and skin tone line are drawn as crisp lines, and it gains the six Rec.709 75% targets with their letters. Thanks to @fmontagut (PR 651)!
+- The vectorscope has a **1×**/**2×** button that zooms in on the weaker colors, for judging skin tones and near-greys. Thanks to @fmontagut (PR 676)!
 - Opening a file while the running editor is hung or still starting opens it in a new window after a wait, where the launch was swallowed.
 - Dropdowns and right-click menus are drawn inside the window in greycard's own style, the same on Linux, macOS, and Windows
   ([§907](https://github.com/jessolmstead/greycard/blob/master/docs/notes/907-menus-drawn-in-the-window.md)).
@@ -145,6 +146,7 @@ design note behind it.
   ([§890](https://github.com/jessolmstead/greycard/blob/master/docs/notes/890-camera-match-applies-a-frames-capture-lift.md)).
 - A Fujifilm frame shot with Color, Color Chrome Effect, or Color Chrome FX Blue set no longer counts toward a camera match; fit a Fujifilm look again
   ([§879](https://github.com/jessolmstead/greycard/blob/master/docs/notes/879-fujifilm-color-settings-are-not-fixed.md)).
+- A camera match look you renamed keeps its name when you fit it again. Thanks to @fmontagut (PR 653)!
 - The Camera match's Fit button counts only the checked groups a run will fit, not those it skips (PR 570).
 
 ### Export
