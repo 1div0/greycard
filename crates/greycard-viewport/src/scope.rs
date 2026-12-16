@@ -101,18 +101,26 @@ pub fn level(v: f32) -> usize {
     (v.clamp(0.0, 1.0) * 255.0 + 0.5) as usize
 }
 
-/// The cell of the vectorscope's grid a color falls in, or `None`
-/// when its chroma is off the grid. Rec.709 luma, and Cb and Cr each
-/// from -0.5 to 0.5; the grid runs left to right in Cb and top to
-/// bottom in falling Cr, as the picture is drawn.
-pub fn wheel_cell(c: [f32; 3]) -> Option<usize> {
+/// The cell of the vectorscope's grid a color falls in at `zoom`
+/// (`1.0` for full ±0.5 chroma, `2.0` for inner ±0.25), or `None`
+/// when its scaled chroma is off the grid. Rec.709 luma, and Cb and
+/// Cr each from -0.5 to 0.5; the grid runs left to right in Cb and
+/// top to bottom in falling Cr, as the picture is drawn.
+pub fn wheel_cell_zoomed(c: [f32; 3], zoom: f32) -> Option<usize> {
     let (cb, cr) = chroma(c);
-    let u = ((cb + 0.5) * WHEEL as f32).floor();
-    let v = ((0.5 - cr) * WHEEL as f32).floor();
+    let z = zoom.max(1.0);
+    let u = ((cb * z + 0.5) * WHEEL as f32).floor();
+    let v = ((0.5 - cr * z) * WHEEL as f32).floor();
     if u < 0.0 || v < 0.0 || u >= WHEEL as f32 || v >= WHEEL as f32 {
         return None;
     }
     Some(v as usize * WHEEL + u as usize)
+}
+
+/// The cell of the vectorscope's grid a color falls in at 1x zoom, or
+/// `None` when its chroma is off the grid.
+pub fn wheel_cell(c: [f32; 3]) -> Option<usize> {
+    wheel_cell_zoomed(c, 1.0)
 }
 
 /// Rec.709 Cb and Cr of an encoded color.
@@ -124,7 +132,18 @@ pub fn chroma(c: [f32; 3]) -> (f32, f32) {
 /// The reference binning, over an encoded picture. `scope.wgsl` does
 /// the same on the GPU over the analysis texture.
 pub fn bins(scope: Scope, pixels: &[[f32; 3]], width: usize, height: usize) -> Vec<u32> {
-    accumulate(scope, pixels, width, height, |_| 1)
+    accumulate(scope, pixels, width, height, 1.0, |_| 1)
+}
+
+/// The reference binning with a vectorscope radial `zoom` (`1.0` or `2.0`).
+pub fn bins_zoomed(
+    scope: Scope,
+    pixels: &[[f32; 3]],
+    width: usize,
+    height: usize,
+    zoom: f32,
+) -> Vec<u32> {
+    accumulate(scope, pixels, width, height, zoom, |_| 1)
 }
 
 /// The steps a pixel's coverage is held in: the analysis texture's
@@ -151,7 +170,21 @@ pub fn weighted_bins(
     width: usize,
     height: usize,
 ) -> Vec<u32> {
-    let mut out = accumulate(scope, pixels, width, height, |i| coverage_step(coverage[i]));
+    weighted_bins_zoomed(scope, pixels, coverage, width, height, 1.0)
+}
+
+/// [`weighted_bins`] with a vectorscope radial `zoom` (`1.0` or `2.0`).
+pub fn weighted_bins_zoomed(
+    scope: Scope,
+    pixels: &[[f32; 3]],
+    coverage: &[f32],
+    width: usize,
+    height: usize,
+    zoom: f32,
+) -> Vec<u32> {
+    let mut out = accumulate(scope, pixels, width, height, zoom, |i| {
+        coverage_step(coverage[i])
+    });
     normalize(&mut out, width * height);
     out
 }
@@ -197,6 +230,7 @@ fn accumulate(
     pixels: &[[f32; 3]],
     width: usize,
     height: usize,
+    vector_zoom: f32,
     weight: impl Fn(usize) -> u32,
 ) -> Vec<u32> {
     let mut out = vec![0u32; scope.bin_count()];
@@ -219,7 +253,7 @@ fn accumulate(
                     }
                 }
                 2 => {
-                    if let Some(cell) = wheel_cell(c) {
+                    if let Some(cell) = wheel_cell_zoomed(c, vector_zoom) {
                         out[HIST + cell] += q;
                     }
                 }

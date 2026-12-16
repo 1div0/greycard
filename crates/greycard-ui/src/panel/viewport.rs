@@ -1711,14 +1711,16 @@ pub(crate) fn show_hover(st: &mut State, app: &App) {
         return;
     }
     st.develop.hover_shown = Some(shown);
-    let marks: Vec<ScopeMark> = scope::marks(st.develop.scope, reading.color, reading.across)
-        .into_iter()
-        .map(|m| ScopeMark {
-            x: m.x,
-            y: m.y,
-            channel: m.channel as i32,
-        })
-        .collect();
+    let vector_zoom = if app.get_vector_zoom() { 2.0 } else { 1.0 };
+    let marks: Vec<ScopeMark> =
+        scope::marks_with_zoom(st.develop.scope, reading.color, reading.across, vector_zoom)
+            .into_iter()
+            .map(|m| ScopeMark {
+                x: m.x,
+                y: m.y,
+                channel: m.channel as i32,
+            })
+            .collect();
     // The same rows moved where there are as many, so the marks glide
     // to the next color (the `.slint` side animates them) rather than
     // being made anew at it.
@@ -2401,6 +2403,14 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
         let app_weak = app.as_weak();
         app.on_scope_selection_changed(move || {
             if let Some(app) = app_weak.upgrade() {
+                app.window().request_redraw();
+            }
+        });
+        let (state_here, app_weak) = (state.clone(), app.as_weak());
+        app.on_vector_zoom_changed(move || {
+            if let Some(app) = app_weak.upgrade() {
+                let mut st = state_here.borrow_mut();
+                show_hover(&mut st, &app);
                 app.window().request_redraw();
             }
         });

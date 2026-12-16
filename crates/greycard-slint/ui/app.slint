@@ -2990,6 +2990,9 @@ export component App inherits Window {
     in-out property <bool> scope-selection: false;
     in property <bool> scope-mask-active;
     callback scope-selection-changed();
+    // Vectorscope radial zoom (1x / 2x), session-only.
+    in-out property <bool> vector-zoom: false;
+    callback vector-zoom-changed();
     // The clipping marks at the histogram's corners: lit in the
     // color of the channels that clip, and whether each end's
     // warning is painted over the picture. J toggles both.
@@ -5131,6 +5134,8 @@ export component App inherits Window {
                         scope-selection <=> root.scope-selection;
                         scope-mask-active: root.scope-mask-active;
                         scope-selection-changed => { root.scope-selection-changed(); }
+                        vector-zoom <=> root.vector-zoom;
+                        vector-zoom-changed => { root.vector-zoom-changed(); }
                         clip-shadows-lit: root.clip-shadows-lit;
                         clip-shadows-mark: root.clip-shadows-mark;
                         clip-highlights-lit: root.clip-highlights-lit;

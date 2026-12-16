@@ -3,11 +3,11 @@
 //! Slint pictures, and where a color's marks sit on them.
 
 pub(crate) use greycard_viewport::scope::{
-    COLUMNS, Clipping, HIST, LEVELS, Reading, Scope, WHEEL, level, luma, readout, wheel_cell,
+    COLUMNS, Clipping, HIST, LEVELS, Reading, Scope, WHEEL, level, luma, readout, wheel_cell_zoomed,
 };
 // The readout's test reads a picture of its own, with no GPU.
 #[cfg(test)]
-pub(crate) use greycard_viewport::scope::under_pointer;
+pub(crate) use greycard_viewport::scope::{under_pointer, wheel_cell};
 
 /// The color of a chroma, at mid luma: the inverse of
 /// [`chroma`](greycard_viewport::scope::chroma) with
@@ -40,7 +40,13 @@ pub struct Mark {
 /// each channel and the luma's level, the waveform's three channels
 /// at the pixel's column, the parade's the same in their panels, and
 /// the vectorscope's one cell.
+#[cfg(test)]
 pub fn marks(scope: Scope, c: [f32; 3], across: f32) -> Vec<Mark> {
+    marks_with_zoom(scope, c, across, 1.0)
+}
+
+/// [`marks`], with the vectorscope's radial `zoom` (`1.0` or `2.0`).
+pub fn marks_with_zoom(scope: Scope, c: [f32; 3], across: f32, zoom: f32) -> Vec<Mark> {
     let (w, h) = scope.size();
     let (w, h) = (w as usize, h as usize);
     let column = ((across.clamp(0.0, 1.0) * COLUMNS as f32) as usize).min(COLUMNS - 1);
@@ -76,7 +82,7 @@ pub fn marks(scope: Scope, c: [f32; 3], across: f32) -> Vec<Mark> {
             // `vector` draws that cell. A chroma off the grid bins
             // nowhere, so it has no mark: one on the edge cell would
             // sit on a cell the pixel never lit.
-            let Some(cell) = wheel_cell(c) else {
+            let Some(cell) = wheel_cell_zoomed(c, zoom) else {
                 return Vec::new();
             };
             let n = WHEEL as f32;
@@ -100,6 +106,11 @@ const RADIUS: f32 = WHEEL as f32 / 2.0;
 /// The scope as a picture for the panel. `bins` is what [`bins`] or
 /// the compute pass made, the histogram first.
 pub fn draw(scope: Scope, bins: &[u32]) -> slint::Image {
+    draw_with_zoom(scope, bins, 1.0)
+}
+
+/// [`draw`], with a radial `zoom` (`1.0` or `2.0`) for the vectorscope.
+pub fn draw_with_zoom(scope: Scope, bins: &[u32], zoom: f32) -> slint::Image {
     let (w, h) = scope.size();
     let mut buf = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(w, h);
     let px = buf.make_mut_slice();
@@ -115,7 +126,7 @@ pub fn draw(scope: Scope, bins: &[u32]) -> slint::Image {
         Scope::Rgb => histogram(px, w, h, bins),
         Scope::Waveform => waveform(px, w, h, bins, false),
         Scope::Parade => waveform(px, w, h, bins, true),
-        Scope::Vector => vector(px, w, h, bins),
+        Scope::Vector => vector(px, w, h, bins, zoom),
     }
     if let Some(path) = std::env::var_os("GREYCARD_UI_SCOPE")
         && let Some(img) = image::RgbImage::from_raw(w as u32, h as u32, buf.as_bytes().to_vec())
@@ -257,8 +268,9 @@ fn waveform(px: &mut [slint::Rgb8Pixel], w: usize, h: usize, bins: &[u32], parad
 /// skin-tone line, and Rec.709 targets are drawn as crisp vector
 /// overlays in `panel/scopes.slint` (`VectorOverlay`), so this pass
 /// only renders the dynamic trace.
-fn vector(px: &mut [slint::Rgb8Pixel], w: usize, h: usize, bins: &[u32]) {
+fn vector(px: &mut [slint::Rgb8Pixel], w: usize, h: usize, bins: &[u32], zoom: f32) {
     let (cx, cy) = ((w - 1) as f32 / 2.0, (h - 1) as f32 / 2.0);
+    let z = zoom.max(1.0);
     // The trace. One cell is one pixel, so nothing falls between.
     let wheel = &bins[HIST..];
     let peak = wheel.iter().copied().max().unwrap_or(1).max(1) as f32;
@@ -270,9 +282,10 @@ fn vector(px: &mut [slint::Rgb8Pixel], w: usize, h: usize, bins: &[u32]) {
             }
             let cb = (u as f32 + 0.5) / WHEEL as f32 - 0.5;
             let cr = 0.5 - (v as f32 + 0.5) / WHEEL as f32;
-            // At its own brightness, so the intensity alone says how
-            // much landed here and the color only says where.
-            let c = color_of(cb, cr);
+            // Color by the actual chroma (unzoomed) so 2x zoom keeps
+            // true hues; normalized to its own brightness so intensity
+            // alone says how much landed here.
+            let c = color_of(cb / z, cr / z);
             let top = c[0].max(c[1]).max(c[2]).max(1e-3);
             let rgb = [
                 (c[0] / top * i * 255.0) as u8,
@@ -539,5 +552,24 @@ mod tests {
         );
         let rgb = marks(Scope::Rgb, [0.5; 3], 0.0);
         assert!(rgb.iter().all(|m| m.x == rgb[0].x));
+    }
+
+    #[test]
+    fn zoomed_vectorscope_doubles_distance_from_center_and_lands_on_trace() {
+        let c = [0.65, 0.45, 0.40];
+        let (w, h) = (16, 8);
+        let b1 = greycard_viewport::scope::bins_zoomed(Scope::Vector, &flat(w, h, c), w, h, 1.0);
+        let b2 = greycard_viewport::scope::bins_zoomed(Scope::Vector, &flat(w, h, c), w, h, 2.0);
+        let (px2, pw, ph) = pixels(&draw_with_zoom(Scope::Vector, &b2, 2.0));
+        let m1 = marks_with_zoom(Scope::Vector, c, 0.5, 1.0)[0];
+        let m2 = marks_with_zoom(Scope::Vector, c, 0.5, 2.0)[0];
+        let r1 = (m1.x - 0.5).hypot(m1.y - 0.5);
+        let r2 = (m2.x - 0.5).hypot(m2.y - 0.5);
+        assert!(
+            (r2 - 2.0 * r1).abs() < 0.02,
+            "r1={r1:.4} r2={r2:.4} (expected ~2*r1)"
+        );
+        assert!(under(&px2, pw, ph, m2) > 0xc0, "m2={m2:?} sits on trace");
+        assert_eq!(b1, bins(Scope::Vector, &flat(w, h, c), w, h));
     }
 }

@@ -9,6 +9,7 @@ import { ScopeMark } from "../structs.slint";
 // rim labels drawn over the vectorscope trace bitmap at native display
 // resolution (following §804's wheel overlay pattern).
 component VectorOverlay inherits Rectangle {
+    in property <bool> zoomed;
     property <float> w: self.width / 1px;
     // Outer chroma ring radius as a fraction of the picture's side:
     // `RADIUS / (WHEEL + 12)` = `104 / 220`.
@@ -64,7 +65,7 @@ component VectorOverlay inherits Rectangle {
         LineTo { x: 0.242534 * root.w; y: 0.103537 * root.w; }
     }
 
-    // Rec.709 75% saturation primary/secondary target boxes.
+    // Rec.709 75% saturation primary/secondary target boxes (shown at 1x).
     for t in [
         { x: 0.4188, y: 0.1455, c: #ff5a5a },
         { x: 0.7733, y: 0.1779, c: #e060e0 },
@@ -73,6 +74,7 @@ component VectorOverlay inherits Rectangle {
         { x: 0.2267, y: 0.8221, c: #5ae05a },
         { x: 0.1455, y: 0.4675, c: #e8d84a },
     ]: Rectangle {
+        visible: !root.zoomed;
         width: 5px;
         height: 5px;
         x: t.x * parent.width - self.width / 2;
@@ -133,6 +135,9 @@ export component PanelHead inherits VerticalLayout {
     in-out property <bool> scope-selection;
     in property <bool> scope-mask-active;
     callback scope-selection-changed();
+    // Vectorscope radial zoom (false = 1x full chroma, true = 2x inner chroma).
+    in-out property <bool> vector-zoom: false;
+    callback vector-zoom-changed();
     in property <bool> clip-shadows-lit;
     in property <color> clip-shadows-mark;
     in property <bool> clip-highlights-lit;
@@ -344,6 +349,7 @@ export component PanelHead inherits VerticalLayout {
                     y: 1px;
                     width: parent.width - 2px;
                     height: parent.height - 2px;
+                    zoomed: root.vector-zoom;
                 }
                 // The color under the pointer in numbers, drawn before
                 // its marks so they lie over it: a mark at the top of
@@ -396,6 +402,40 @@ export component PanelHead inherits VerticalLayout {
                         border-radius: self.width / 2;
                         border-width: 1px;
                         border-color: #000000c0;
+                    }
+                }
+            }
+            if root.scope == "Vector" && !root.culling: Rectangle {
+                x: 4px;
+                y: parent.height - self.height - 4px;
+                width: zoom-lbl.preferred-width + 8px;
+                height: 18px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: root.vector-zoom ? Theme.accent : Theme.border;
+                background: root.vector-zoom ? Theme.raised
+                    : (zoom-ta.has-hover ? Theme.hover : Theme.base.with-alpha(0.85));
+                zoom-lbl := Text {
+                    text: root.vector-zoom ? "2×" : "1×";
+                    color: root.vector-zoom ? Theme.text : Theme.text-secondary;
+                    font-size: Theme.font-xs;
+                    font-weight: root.vector-zoom ? Theme.weight-semibold : Theme.weight-regular;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                zoom-ta := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Vectorscope 2x zoom");
+                    accessible-checkable: true;
+                    accessible-checked: root.vector-zoom;
+                    accessible-action-default => {
+                        root.vector-zoom = !root.vector-zoom;
+                        root.vector-zoom-changed();
+                    }
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.vector-zoom = !root.vector-zoom;
+                        root.vector-zoom-changed();
                     }
                 }
             }

@@ -20,7 +20,8 @@ struct Mode {
     levels: u32,
     // 1: weigh each pixel by the alpha's coverage; 0: count it once.
     weighted: u32,
-    pad0: u32,
+    // Vectorscope radial zoom (1 for full ±0.5 chroma, 2 for inner ±0.25).
+    vector_zoom: u32,
     pad1: u32,
     pad2: u32,
 };
@@ -55,8 +56,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     if (mode.kind == 2u) {
         let y = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        let cb = (c.b - y) / 1.8556;
-        let cr = (c.r - y) / 1.5748;
+        let zoom = f32(max(mode.vector_zoom, 1u));
+        let cb = (c.b - y) / 1.8556 * zoom;
+        let cr = (c.r - y) / 1.5748 * zoom;
         let n = f32(mode.wheel);
         let u = floor((cb + 0.5) * n);
         let v = floor((0.5 - cr) * n);
