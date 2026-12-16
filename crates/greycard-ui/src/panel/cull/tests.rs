@@ -5155,7 +5155,7 @@ fn the_flag_chips_say_their_flags_in_the_window_language() {
     assert_ne!(said[0], "Unflagged", "French has a word for Unflagged");
     assert_ne!(said[2], "Rejected", "French has a word for Rejected");
     // The toolbar's Attribute section open.
-    app.set_filter_attribute_open(true);
+    app.set_loupe_attribute_open(true);
     crate::testing::settle(&app);
     let chips: std::collections::BTreeSet<String> =
         ElementHandle::find_by_element_id(&app, "FlagTray::flag-item")
@@ -5246,6 +5246,130 @@ fn the_filters_toggles_turn_their_sections_on_and_off_alone() {
     crate::testing::settle(&app);
     assert!(state.borrow().views.filter.is_empty());
     assert!(!app.global::<FilterState>().get_attribute_in_force());
+}
+
+/// The filter's sections opened over the grid stay shut over the
+/// Loupe and are there again back in the grid; those opened over the
+/// Loupe are its own and the grid's are left as they were. The filter
+/// in force is one for both, and its toggle says so with its section
+/// shut. The lightbox's sheet goes with the grid, its loupe with the
+/// Loupe.
+#[test]
+fn the_grids_filter_sections_are_not_the_loupes() {
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (state, _worker) = state_for(&app, folder(3));
+    state.borrow_mut().sidecars[0].meta.flag = meta::Flag::Pick;
+    app.invoke_select(0);
+    press(&app, "g");
+    assert!(app.get_grid_open());
+    crate::testing::settle(&app);
+    let tab = |name: &str| {
+        ElementHandle::find_by_element_id(&app, &format!("LibraryBar::{name}-tab"))
+            .find(|e| e.size().height > 0.0)
+            .unwrap_or_else(|| panic!("the {name} toggle"))
+    };
+    let shut = app.get_library_bar_h();
+    tab("attribute").invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    let grid = app.get_library_bar_h();
+    assert!(grid > shut, "Attribute open over the grid");
+    let pick = meta::Flag::ALL
+        .iter()
+        .position(|f| *f == meta::Flag::Pick)
+        .unwrap() as i32;
+    app.global::<FilterState>().invoke_flag_toggled(pick, false);
+    // Return opens the Loupe on the frame chosen.
+    press(&app, Key::Return);
+    crate::testing::settle(&app);
+    assert!(!app.get_grid_open());
+    assert_eq!(app.get_library_bar_h(), shut, "shut over the Loupe");
+    assert!(!app.get_filter_metadata_shown());
+    assert_eq!(
+        tab("attribute").accessible_description().as_deref(),
+        Some("in use"),
+        "the filter in force said with its section shut"
+    );
+    assert!(!state.borrow().views.filter.is_empty(), "the same filter");
+    // Text opened over the Loupe is the Loupe's alone.
+    tab("text").invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert!(app.get_library_bar_h() > shut);
+    assert!(app.get_loupe_text_open() && !app.get_filter_text_open());
+    press(&app, "g");
+    crate::testing::settle(&app);
+    assert!(app.get_grid_open());
+    assert_eq!(app.get_library_bar_h(), grid, "the grid's, as it was");
+    assert!(!app.get_loupe_attribute_open());
+    // The lightbox's sheet is the grid's; its loupe is the Loupe's.
+    press(&app, "l");
+    crate::testing::settle(&app);
+    assert!(app.get_lightbox() && app.get_grid_open());
+    assert_eq!(app.get_library_bar_h(), grid, "the lightbox's sheet");
+    press(&app, Key::Return);
+    crate::testing::settle(&app);
+    assert!(app.get_lightbox_loupe() && !app.get_grid_open());
+    let text_only = app.get_library_bar_h();
+    assert!(text_only > shut && text_only != grid, "the Loupe's Text");
+    tab("text").invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert_eq!(app.get_library_bar_h(), shut, "Text shut in the loupe");
+    press(&app, Key::Return);
+    crate::testing::settle(&app);
+    assert!(app.get_lightbox() && app.get_grid_open());
+    assert_eq!(app.get_library_bar_h(), grid, "back on the sheet");
+    assert!(app.get_filter_attribute_open() && !app.get_loupe_text_open());
+}
+
+/// The Metadata columns are counted once a time they come on screen:
+/// once for their toggle; once as the Loupe, whose set alone has them
+/// open, comes from the grid; and never in Develop, where the bar is
+/// away, rating or not, until Library's bar is back.
+#[test]
+fn the_metadata_columns_are_counted_once_and_only_on_screen() {
+    use crate::panel::filter_columns::COLUMN_PASSES;
+    use i_slint_backend_testing::ElementHandle;
+    let passes = || COLUMN_PASSES.with(|n| n.replace(0));
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (_state, _worker) = state_for(&app, folder(3));
+    app.invoke_select(0);
+    press(&app, "g");
+    crate::testing::settle(&app);
+    passes();
+    ElementHandle::find_by_element_id(&app, "LibraryBar::metadata-tab")
+        .find(|e| e.size().height > 0.0)
+        .expect("the Metadata toggle")
+        .invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert!(app.get_filter_metadata_shown());
+    assert_eq!(passes(), 1, "a toggle counts once");
+    // Shut in the grid, open in the Loupe's set alone.
+    app.set_filter_metadata_open(false);
+    app.set_loupe_metadata_open(true);
+    crate::testing::settle(&app);
+    passes();
+    press(&app, Key::Return);
+    crate::testing::settle(&app);
+    assert!(!app.get_grid_open() && app.get_filter_metadata_shown());
+    assert_eq!(passes(), 1, "counted as the Loupe came");
+    assert!(app.global::<FilterState>().get_columns().row_count() > 0);
+    // Develop: the bar is away, and so are the counts.
+    app.set_culling(false);
+    crate::testing::settle(&app);
+    assert_eq!(app.get_workspace(), "develop");
+    assert!(!app.get_filter_metadata_shown());
+    app.invoke_meta_key("3".into());
+    app.invoke_meta_key("p".into());
+    crate::testing::settle(&app);
+    assert_eq!(passes(), 0, "nothing counted in Develop");
+    app.set_culling(true);
+    crate::testing::settle(&app);
+    assert!(app.get_filter_metadata_shown());
+    assert_eq!(passes(), 1, "counted with the bar back");
 }
 
 /// A star that takes the frame on screen out of the filtered list

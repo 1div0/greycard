@@ -34,3 +34,47 @@ fn fresh_window_starts_with_all_filter_sections_closed() {
     assert!(!app.get_filter_attribute_open());
     assert!(!app.get_filter_metadata_open());
 }
+
+/// The grid's sections and the one-picture views' are kept apart
+/// through the settings file and back on a new window; a file from
+/// before the split gives the grid its sections and the Loupe none.
+#[test]
+fn both_sets_of_sections_round_trip_and_an_older_file_shuts_the_loupes() {
+    crate::testing::backend();
+    let app = crate::App::new().expect("app");
+    app.set_filter_attribute_open(true);
+    app.set_filter_metadata_open(true);
+    app.set_loupe_text_open(true);
+    let (grid, loupe) = tabs_open(&app);
+    let settings = crate::settings::Settings {
+        filter_tabs: grid,
+        filter_tabs_loupe: loupe,
+        ..Default::default()
+    };
+    let text = serde_json::to_string(&settings).unwrap();
+    let read: crate::settings::Settings = serde_json::from_str(&text).unwrap();
+    let again = crate::App::new().expect("app");
+    show_tabs(&again, &read);
+    let open = |app: &crate::App| {
+        [
+            app.get_filter_text_open(),
+            app.get_filter_attribute_open(),
+            app.get_filter_metadata_open(),
+            app.get_loupe_text_open(),
+            app.get_loupe_attribute_open(),
+            app.get_loupe_metadata_open(),
+        ]
+    };
+    assert_eq!(open(&again), open(&app), "both sets back as they were");
+    assert_eq!(open(&again), [false, true, true, true, false, false]);
+    let old: crate::settings::Settings =
+        serde_json::from_str(r#"{"filter_tabs": ["text", "metadata"]}"#).unwrap();
+    let fresh = crate::App::new().expect("app");
+    fresh.set_loupe_metadata_open(true);
+    show_tabs(&fresh, &old);
+    assert_eq!(
+        open(&fresh),
+        [true, false, true, false, false, false],
+        "the grid's from the file, the Loupe's shut"
+    );
+}

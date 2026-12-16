@@ -7,6 +7,7 @@ design note behind it.
 
 ### Interface
 
+- Library's filter sections stay open separately over the grid and over the Loupe and Compare, so opening them in the grid no longer covers the Loupe.
 - Turning on **One section open at a time** folds all but the section opened last, where it folded nothing until another opened (issue 669).
 - The vectorscope's graticule and skin tone line are drawn as crisp lines, and it gains the six Rec.709 75% targets with their letters. Thanks to @fmontagut (PR 651)!
 - Opening a file while the running editor is hung or still starting opens it in a new window after a wait, where the launch was swallowed.

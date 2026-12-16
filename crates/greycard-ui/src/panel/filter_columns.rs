@@ -293,14 +293,39 @@ fn metadata_in_force(st: &State) -> bool {
             .any(|(_, field)| filter::range_ends(&f.text, *field, &[]).2)
 }
 
-/// Whether the Metadata section is open in Library's toolbar.
+/// The columns counted as the Metadata section comes on screen; with
+/// the state borrowed (a dialog's loop inside a callback that holds
+/// it), on the next turn.
+fn metadata_came(weak: slint::Weak<App>, state: Rc<Shared>) {
+    let Some(app) = weak.upgrade() else { return };
+    let Ok(st) = state.try_borrow() else {
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            metadata_came(weak, state)
+        });
+        return;
+    };
+    if shown(&app) {
+        crate::panel::cull::show_filter(&st, &app);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times the Metadata columns were counted, for the tests.
+    pub(crate) static COLUMN_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether the Metadata section is open in Library's toolbar, in the
+/// set the view shows (the grid's, or the Loupe's and Compare's).
 pub(crate) fn shown(app: &App) -> bool {
-    app.get_filter_metadata_open()
+    app.get_filter_metadata_shown()
 }
 
 /// The columns on the window: their rows, and the facets a column's
 /// menu offers.
 pub(crate) fn show(st: &State, app: &App, rows: &[FacetRow], total: usize) {
+    #[cfg(test)]
+    COLUMN_PASSES.with(|n| n.set(n.get() + 1));
     if (st.views.filter_columns.iter()).any(|f| crate::library::NARROWED.contains(f)) {
         crate::library::want_narrowed(st, Some(app));
     }
@@ -452,20 +477,57 @@ pub(crate) fn tabs_from(kept: &[String]) -> (bool, bool, bool) {
     )
 }
 
-/// The sections open kept in the settings, in the toggles' order, so the
-/// same sections read back the same whichever was opened first.
+/// The names kept in the settings for the sections open, in the
+/// toggles' order, so the same sections read back the same whichever
+/// was opened first.
+fn tabs_named(text: bool, attribute: bool, metadata: bool) -> Vec<String> {
+    [
+        (text, "text"),
+        (attribute, "attribute"),
+        (metadata, "metadata"),
+    ]
+    .into_iter()
+    .filter(|(open, _)| *open)
+    .map(|(_, name)| name.to_string())
+    .collect()
+}
+
+/// Both sets of sections open on the window, by the names kept: the
+/// grid's and the one-picture views'.
+fn tabs_open(app: &App) -> (Vec<String>, Vec<String>) {
+    let grid = tabs_named(
+        app.get_filter_text_open(),
+        app.get_filter_attribute_open(),
+        app.get_filter_metadata_open(),
+    );
+    let loupe = tabs_named(
+        app.get_loupe_text_open(),
+        app.get_loupe_attribute_open(),
+        app.get_loupe_metadata_open(),
+    );
+    (grid, loupe)
+}
+
+/// Both sets kept in the settings.
 fn keep_tabs(st: &State, app: &App) {
-    let mut tabs = Vec::new();
-    if app.get_filter_text_open() {
-        tabs.push("text".to_string());
-    }
-    if app.get_filter_attribute_open() {
-        tabs.push("attribute".to_string());
-    }
-    if app.get_filter_metadata_open() {
-        tabs.push("metadata".to_string());
-    }
-    crate::panel::prefs::keep(st, |s| s.filter_tabs = tabs);
+    let (grid, loupe) = tabs_open(app);
+    crate::panel::prefs::keep(st, |s| {
+        s.filter_tabs = grid;
+        s.filter_tabs_loupe = loupe;
+    });
+}
+
+/// Both sets put on the window from the settings, at the start. A file
+/// from before the one-picture views had their own has them all shut.
+pub(crate) fn show_tabs(app: &App, kept: &crate::settings::Settings) {
+    let (text, attribute, metadata) = tabs_from(&kept.filter_tabs);
+    app.set_filter_text_open(text);
+    app.set_filter_attribute_open(attribute);
+    app.set_filter_metadata_open(metadata);
+    let (text, attribute, metadata) = tabs_from(&kept.filter_tabs_loupe);
+    app.set_loupe_text_open(text);
+    app.set_loupe_attribute_open(attribute);
+    app.set_loupe_metadata_open(metadata);
 }
 
 /// The columns kept as they now are.
@@ -502,12 +564,15 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
             let Some(app) = weak.upgrade() else { return };
             let Ok(st) = state.try_borrow() else { return };
             keep_tabs(&st, &app);
-            // The columns counted as a Metadata section opens: shut, we
-            // skip their counts, which are index queries.
-            if shown(&app) {
-                crate::panel::cull::show_filter(&st, &app);
-            }
         });
+    }
+    // The Metadata section came on screen: its toggle, a view whose set
+    // has it open (into or out of the grid), or Library's bar back. Its
+    // columns are counted here alone; shut, we skip their counts, which
+    // are index queries.
+    {
+        let (state, weak) = (state.clone(), app.as_weak());
+        app.on_filter_metadata_came(move || metadata_came(weak.clone(), state.clone()));
     }
     {
         let (state, weak) = (state.clone(), app.as_weak());

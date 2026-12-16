@@ -267,6 +267,15 @@ pub struct Settings {
         deserialize_with = "strings_leniently"
     )]
     pub filter_tabs: Vec<String>,
+    /// The same for the Loupe and Compare (the one-picture views, the
+    /// lightbox's loupe among them), kept apart from the grid's: empty
+    /// by default, and in a file from before it, so they start shut.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "strings_leniently"
+    )]
+    pub filter_tabs_loupe: Vec<String>,
     /// Whether a folder chosen in a root's tree in the left pane opens
     /// with the frames of the folders under it too, or only its own.
     /// Off by default: a folder's own frames are the cheap way into a
@@ -996,6 +1005,7 @@ impl Default for Settings {
             filter_bar: true,
             filter_columns: Vec::new(),
             filter_tabs: Vec::new(),
+            filter_tabs_loupe: Vec::new(),
             folder_tree_subfolders: false,
             profiles_all_cameras: false,
             thumb_cache_mb: greycard_library::thumbs::DEFAULT_CAP / (1024 * 1024),
@@ -1668,6 +1678,7 @@ mod tests {
             filter_bar: false,
             filter_columns: vec!["iso".into(), "camera".into()],
             filter_tabs: vec!["attribute".into(), "metadata".into()],
+            filter_tabs_loupe: vec!["text".into()],
             folder_tree_subfolders: true,
             profiles_all_cameras: true,
             thumb_cache_mb: 1024,

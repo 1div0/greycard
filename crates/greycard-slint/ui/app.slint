@@ -3642,11 +3642,32 @@ export component App inherits Window {
     in-out property <bool> filter-bar: true;
     callback filter-bar-changed();
     /// Which of Library's filter sections are open (Text, Attribute,
-    /// Metadata), kept in the settings; a toggle of one.
+    /// Metadata), kept in the settings; a toggle of one. Two sets, so
+    /// sections opened over the grid do not cover the picture: the
+    /// grid's (`filter-`, the lightbox's sheet too) and the Loupe's and
+    /// Compare's (`loupe-`, the lightbox's loupe too). The filter itself
+    /// is the one for all.
     in-out property <bool> filter-text-open: false;
     in-out property <bool> filter-attribute-open: false;
     in-out property <bool> filter-metadata-open: false;
+    in-out property <bool> loupe-text-open: false;
+    in-out property <bool> loupe-attribute-open: false;
+    in-out property <bool> loupe-metadata-open: false;
     callback filter-tabs-changed();
+    /// Whether the sections shown are the one-picture views' set: read
+    /// off the view, so any way into or out of the grid shows its own.
+    out property <bool> filter-one-picture: !root.grid-open;
+    /// Whether a Metadata section is on screen now: Library's bar up
+    /// with its filter (not Develop, the export queue, or the Settings
+    /// switch off), and Metadata open in the view's set. Its columns
+    /// want counts as it comes on screen, and none while it is away.
+    out property <bool> filter-metadata-shown: root.library-bar-on && root.filter-bar
+        && !root.frozen
+        && (root.filter-one-picture ? root.loupe-metadata-open : root.filter-metadata-open);
+    callback filter-metadata-came();
+    changed filter-metadata-shown => {
+        if (self.filter-metadata-shown) { root.filter-metadata-came(); }
+    }
     callback update-check-now();
     in property <string> update-note: "";
     in property <bool> update-checking: false;
@@ -6809,9 +6830,13 @@ export component App inherits Window {
         queue-run => { root.export-queue-run(); }
         menu-done => { root.menu-done(); }
         filter-bar: root.filter-bar;
+        filter-one-picture: root.filter-one-picture;
         filter-text-open <=> root.filter-text-open;
         filter-attribute-open <=> root.filter-attribute-open;
         filter-metadata-open <=> root.filter-metadata-open;
+        loupe-text-open <=> root.loupe-text-open;
+        loupe-attribute-open <=> root.loupe-attribute-open;
+        loupe-metadata-open <=> root.loupe-metadata-open;
         filter-tabs-changed => { root.filter-tabs-changed(); }
         sort-menu: root.sort-menu;
         sort-shown <=> root.sort-menu-shown;

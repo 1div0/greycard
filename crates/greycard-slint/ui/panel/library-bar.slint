@@ -34,10 +34,33 @@ export component LibraryBar inherits Rectangle {
     callback queue-run();
     callback menu-done();
     in property <bool> filter-bar: true;
+    // The sections open, two sets: the grid's (`filter-`) and the
+    // one-picture views' (`loupe-`), the one shown by
+    // `filter-one-picture`.
+    in property <bool> filter-one-picture;
     in-out property <bool> filter-text-open;
     in-out property <bool> filter-attribute-open;
     in-out property <bool> filter-metadata-open;
+    in-out property <bool> loupe-text-open;
+    in-out property <bool> loupe-attribute-open;
+    in-out property <bool> loupe-metadata-open;
+    property <bool> text-shown: root.filter-one-picture ? root.loupe-text-open : root.filter-text-open;
+    property <bool> attribute-shown: root.filter-one-picture ? root.loupe-attribute-open : root.filter-attribute-open;
+    property <bool> metadata-shown: root.filter-one-picture ? root.loupe-metadata-open : root.filter-metadata-open;
     callback filter-tabs-changed();
+    // The section named turned on or off in the set shown.
+    function toggle(which: string) {
+        if (root.filter-one-picture) {
+            if (which == "text") { root.loupe-text-open = !root.loupe-text-open; }
+            if (which == "attribute") { root.loupe-attribute-open = !root.loupe-attribute-open; }
+            if (which == "metadata") { root.loupe-metadata-open = !root.loupe-metadata-open; }
+        } else {
+            if (which == "text") { root.filter-text-open = !root.filter-text-open; }
+            if (which == "attribute") { root.filter-attribute-open = !root.filter-attribute-open; }
+            if (which == "metadata") { root.filter-metadata-open = !root.filter-metadata-open; }
+        }
+        root.filter-tabs-changed();
+    }
     in property <SortMenu> sort-menu;
     callback sort-picked(int);
     callback sort-turned(bool);
@@ -65,7 +88,7 @@ export component LibraryBar inherits Rectangle {
     // Computed upfront so the grid and viewport do not reflow twice.
     out property <length> high: Theme.library-bar
         + (root.filter-bar && !root.queue-view
-            ? FilterRoom.sections(root.filter-text-open, root.filter-attribute-open, root.filter-metadata-open)
+            ? FilterRoom.sections(root.text-shown, root.attribute-shown, root.metadata-shown)
             : 0px);
 
     height: root.high;
@@ -108,33 +131,30 @@ export component LibraryBar inherits Rectangle {
                     text-tab := FilterTab {
                         // The Library filter's tab: the words looked for
                         text: @tr("Text");
-                        open: root.filter-text-open;
+                        open: root.text-shown;
                         in-force: FilterState.text-in-force;
                         clicked => {
-                            root.filter-text-open = !root.filter-text-open;
-                            root.filter-tabs-changed();
+                            root.toggle("text");
                             root.focus-keys();
                         }
                     }
                     attribute-tab := FilterTab {
                         // The Library filter's tab: flags, stars, labels and the kind
                         text: @tr("Attribute");
-                        open: root.filter-attribute-open;
+                        open: root.attribute-shown;
                         in-force: FilterState.attribute-in-force;
                         clicked => {
-                            root.filter-attribute-open = !root.filter-attribute-open;
-                            root.filter-tabs-changed();
+                            root.toggle("attribute");
                             root.focus-keys();
                         }
                     }
                     metadata-tab := FilterTab {
                         // The Library filter's tab: the columns of facets
                         text: @tr("Metadata");
-                        open: root.filter-metadata-open;
+                        open: root.metadata-shown;
                         in-force: FilterState.metadata-in-force;
                         clicked => {
-                            root.filter-metadata-open = !root.filter-metadata-open;
-                            root.filter-tabs-changed();
+                            root.toggle("metadata");
                             root.focus-keys();
                         }
                     }
@@ -313,10 +333,10 @@ export component LibraryBar inherits Rectangle {
         if root.filter-bar && !root.queue-view: FilterBar {
             show-tabs: false;
             takes-focus: true;
-            text-open <=> root.filter-text-open;
-            attribute-open <=> root.filter-attribute-open;
-            metadata-open <=> root.filter-metadata-open;
-            tabs-changed => { root.filter-tabs-changed(); }
+            text-open: root.text-shown;
+            attribute-open: root.attribute-shown;
+            metadata-open: root.metadata-shown;
+            toggled(which) => { root.toggle(which); }
             released => { root.focus-keys(); }
         }
     }

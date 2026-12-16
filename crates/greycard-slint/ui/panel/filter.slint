@@ -668,10 +668,11 @@ component Attributes inherits Rectangle {
 // the columns go one under another.
 export component FilterBar inherits Rectangle {
     in property <int> most-columns: 6;
-    in-out property <bool> text-open;
-    in-out property <bool> attribute-open;
-    in-out property <bool> metadata-open;
-    callback tabs-changed();
+    in property <bool> text-open;
+    in property <bool> attribute-open;
+    in property <bool> metadata-open;
+    /// A section's toggle: the owner flips the one named in its set.
+    callback toggled(string);
     in property <bool> stacked: false;
     /// Draw the tab and buttons row at the top of the bar: false when
     /// `LibraryBar` renders them in its single header row, leaving only
@@ -693,8 +694,7 @@ export component FilterBar inherits Rectangle {
     function grab() {
         FilterState.focus = false;
         if (!root.text-open) {
-            root.text-open = true;
-            root.tabs-changed();
+            root.toggled("text");
         }
         field.focus();
         // A query already in the field is selected, so the next
@@ -707,10 +707,7 @@ export component FilterBar inherits Rectangle {
     /// The section named turned on or off alone; the open ones stack in
     /// the toggles' order whichever was opened first.
     function tab(which: string) {
-        if (which == "text") { root.text-open = !root.text-open; }
-        if (which == "attribute") { root.attribute-open = !root.attribute-open; }
-        if (which == "metadata") { root.metadata-open = !root.metadata-open; }
-        root.tabs-changed();
+        root.toggled(which);
         root.released();
     }
     VerticalLayout {
