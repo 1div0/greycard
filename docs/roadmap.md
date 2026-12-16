@@ -665,11 +665,6 @@ What we mean to build, in no order within a theme.
 
 ### Export and interop with other apps
 
-- [ ] `develop --dng` with `--ai-denoise` writes the learned
-      denoiser's samples: today the DNG is the plain demosaic and only
-      its embedded preview, `--preview`, and `-o` are denoised, with
-      no word that the flag was passed over (issue 433; PR 413 builds
-      it, with the DNG's highlights left unclipped)
 - [ ] A frame whose export failed leaves the queue (§213) with its
       reason only in the status line, when it is the one failure, and
       in the log; nowhere to read why afterwards

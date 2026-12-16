@@ -145,6 +145,7 @@ design note behind it.
 
 ### Export
 
+- `greycard develop --dng` with `--ai-denoise` writes the learned denoiser's result into the DNG, where only the preview was denoised (issue 433). Thanks to @jcl4e (PR 413)!
 - A GPS position added to a frame's XMP sidecar by a geotagger, such as GeoSetter, goes into the export's GPS tags (issue 574)
   ([§895](https://github.com/jessolmstead/greycard/blob/master/docs/notes/895-a-sidecars-position-in-the-export.md)).
 - `greycard export --filter` exports only the frames whose rating, flag, label, name, keywords, or kind pass a filter in the filter bar's syntax (issue 572)
