@@ -347,12 +347,19 @@ fn indexed_whole(ids: &[Option<i64>]) -> bool {
 
 /// One line for a group before the run: its frames and what the fit
 /// will do with it.
+#[cfg(test)]
 pub(crate) fn group_line(g: &Group, plan: &Plan) -> String {
+    group_line_as(g, &g.label(), plan)
+}
+
+/// [`group_line`], naming the group `name` (the look's own name when a
+/// renamed look will be updated in place).
+pub(crate) fn group_line_as(g: &Group, name: &str, plan: &Plan) -> String {
     let n = g.frames.len();
     let mut out = tr!(
         "{name}: {n} frame, {fixed} with the adaptive settings off"
             | "{name}: {n} frames, {fixed} with the adaptive settings off" % n,
-        name = g.label(),
+        name = name,
         fixed = g.fixed()
     );
     match plan {
@@ -522,10 +529,14 @@ fn show(st: &State, app: &App) {
                 .iter()
                 .zip(&plans)
                 .zip(&chosen)
-                .map(|((g, p), &checked)| MatchGroup {
-                    name: g.label().into(),
-                    text: format!("{}{}", group_line(g, p), donor_note(p, &chosen)).into(),
-                    checked,
+                .map(|((g, p), &checked)| {
+                    let label = g.label_in(&existing);
+                    MatchGroup {
+                        name: label.clone().into(),
+                        text: format!("{}{}", group_line_as(g, &label, p), donor_note(p, &chosen))
+                            .into(),
+                        checked,
+                    }
                 })
                 .collect();
             app.set_match_groups(ModelRc::new(VecModel::from(rows)));

@@ -123,6 +123,13 @@ impl Group {
         file_part(&self.name()).to_string()
     }
 
+    /// The look's own name as the sheet and results say it, without a
+    /// folder: the renamed look's name when [`stored_name`] resolves to
+    /// one in `existing`, else [`Self::label`].
+    pub fn label_in(&self, existing: &HashMap<String, Existing>) -> String {
+        file_part(&stored_name(self, existing)).to_string()
+    }
+
     /// Whether every frame the fit would develop is from one folder:
     /// one session, as a rule, whose light and lens are all the fit
     /// will see. A frame with a copy in another folder (a backup: the
@@ -647,6 +654,10 @@ pub enum Existing {
         frames: Option<usize>,
         made_for: MadeFor,
         fit: u32,
+        /// The `(body, style)` the table declares it is for (with
+        /// `body` as [`greycard_core::raw::camera_name`]), when present
+        /// in the header.
+        group: Option<(String, String)>,
     },
     /// Anything else: a table the user put there.
     Own,
@@ -681,12 +692,18 @@ pub fn existing_in(store: &Path) -> HashMap<String, Existing> {
                 .filter(|_| marked)
                 .and_then(|n| n.parse().ok())
                 .or(from_title.and_then(|(_, n)| n));
+            let make = declared(&comments, key::MAKE).unwrap_or_default();
+            let model = declared(&comments, key::MODEL).unwrap_or_default();
+            let group = (!(make.is_empty() && model.is_empty()))
+                .then(|| greycard_core::raw::camera_name(make, model))
+                .zip(declared(&comments, key::STYLE).map(str::to_string));
             let found = match on.filter(|_| marked) {
                 Some(on) => Existing::Fitted {
                     on: on.to_string(),
                     frames,
                     made_for: MadeFor::read(&comments),
                     fit: greycard_edit::look::fit_version(&comments).unwrap_or(1),
+                    group,
                 },
                 None => Existing::Own,
             };
@@ -695,11 +712,25 @@ pub fn existing_in(store: &Path) -> HashMap<String, Existing> {
         .collect()
 }
 
+/// The look's base name from a store stem, stripping the curve suffix
+/// (`.agx`, etc.) when the table declares a non-default display curve.
+fn base_look_name<'a>(stem: &'a str, made_for: &MadeFor) -> &'a str {
+    match made_for {
+        MadeFor::Curve(c) if *c != DisplayCurve::Channels => {
+            stem.strip_suffix(&format!(".{}", c.key())).unwrap_or(stem)
+        }
+        _ => stem,
+    }
+}
+
 /// Where the look of `g` is kept, as the store names it: where a refit
 /// asked; else in [`FITTED_FOLDER`], unless the match's tables for it
-/// are at the top of the store, where it wrote every look before that
-/// folder was, and there are none in the folder. Those are fitted again
-/// where they are, so the edits that name them take the new fit.
+/// are at the top of the store (where it wrote every look before that
+/// folder was) or the user renamed the look (found by its declared
+/// `make`, `model`, and `style` header lines), and there are none at
+/// the canonical path in the folder. Those are fitted again where they
+/// are, so the edits that name them take the new fit and a custom name
+/// survives refits.
 pub(crate) fn stored_name(g: &Group, existing: &HashMap<String, Existing>) -> String {
     if let Some(look) = &g.look {
         return look.clone();
@@ -715,10 +746,32 @@ pub(crate) fn stored_name(g: &Group, existing: &HashMap<String, Existing>) -> St
         })
     };
     if fitted(&bare) && !fitted(&in_folder) {
-        bare
-    } else {
-        in_folder
+        return bare;
     }
+    if !fitted(&in_folder) {
+        let mut matches = std::collections::BTreeSet::new();
+        for (stem, entry) in existing {
+            if let Existing::Fitted {
+                made_for,
+                group: Some((body, style)),
+                ..
+            } = entry
+                && body.eq_ignore_ascii_case(&g.camera)
+                && style == &g.style
+            {
+                matches.insert(base_look_name(stem, made_for).to_string());
+            }
+        }
+        // Only reuse when one distinct look matches; if two looks
+        // declare the same body and style (e.g. a kept copy or a
+        // half-finished rename), fall back to the group's own name.
+        if matches.len() == 1
+            && let Some(found) = matches.into_iter().next()
+        {
+            return found;
+        }
+    }
+    in_folder
 }
 
 /// Whether a table for `camera`, fitted under `curve`, may be written
@@ -1723,7 +1776,7 @@ fn run_with(
         camera: g.camera.clone(),
         maker: g.maker.clone(),
         style: g.style.clone(),
-        name: g.label(),
+        name: g.label_in(&existing),
         outcome: Outcome::Canceled,
         dropped: Vec::new(),
         left_out: g.left_out(),
@@ -1753,7 +1806,7 @@ fn run_with(
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let name = g.label();
+        let name = g.label_in(&existing);
         let mut result = GroupResult {
             camera: g.camera.clone(),
             maker: g.maker.clone(),
@@ -3324,6 +3377,7 @@ mod tests {
             frames: Some(frames),
             made_for: MadeFor::Curve(CH),
             fit: FIT_VERSION,
+            group: None,
         };
         let r6 = "Canon EOS R6m2";
         // (a) A fit of this body replaces a fit of this body from no
@@ -3347,6 +3401,7 @@ mod tests {
             frames: None,
             made_for: MadeFor::Curve(CH),
             fit: FIT_VERSION,
+            group: None,
         };
         assert_eq!(may_write(Some(&untold), r6, false, 20, CH, false), Ok(None));
         // An earlier fit's table is replaced by this fit from fewer
@@ -3356,6 +3411,7 @@ mod tests {
             frames: Some(40),
             made_for: MadeFor::Curve(CH),
             fit: FIT_VERSION - 1,
+            group: None,
         };
         assert_eq!(
             may_write(Some(&earlier), r6, false, 24, CH, false),
@@ -3369,6 +3425,7 @@ mod tests {
             frames: Some(40),
             made_for: MadeFor::Curve(CH),
             fit: 3,
+            group: None,
         };
         assert_eq!(may_write(Some(&fit3), r6, false, 24, CH, false), Ok(None));
         // A table borrowed from another body is replaced by a fit and
@@ -3378,6 +3435,7 @@ mod tests {
             frames: Some(60),
             made_for: MadeFor::Curve(CH),
             fit: FIT_VERSION,
+            group: None,
         };
         assert_eq!(
             may_write(Some(&borrowed), r6, false, 20, CH, false),
@@ -3465,6 +3523,7 @@ mod tests {
                 frames: Some(22),
                 made_for: MadeFor::Curve(DisplayCurve::Agx),
                 fit: FIT_VERSION,
+                group: Some(("Canon EOS R5m2".into(), "Canon Faithful".into())),
             })
         );
         // A run under per channel writes each look's own file beside
@@ -3883,6 +3942,7 @@ mod tests {
             frames: Some(22),
             made_for,
             fit: FIT_VERSION,
+            group: None,
         };
         let agx = || fitted(MadeFor::Curve(DisplayCurve::Agx));
         let in_store = |files: &[(&str, Existing)]| -> HashMap<String, Existing> {
@@ -3906,6 +3966,128 @@ mod tests {
         g.look = Some("Mine/My R6".into());
         assert_eq!(stored_name(&g, &both), "Mine/My R6");
         assert_eq!((g.name(), g.label()), ("Mine/My R6".into(), "My R6".into()));
+    }
+
+    /// A fitted look that the user renamed keeps its custom name on
+    /// refit: `stored_name` matches it by its declared `(body, style)`
+    /// header lines (ignoring case on the body, as `makes()` does),
+    /// across display curve variants and folders, without touching
+    /// another body's or style's look — and skips reuse when two
+    /// distinct looks declare the same body and style.
+    #[test]
+    fn a_renamed_fitted_look_keeps_its_name_on_refit() {
+        let mut g = synthetic_group("Fujifilm X-H2", "Astia, Color +2", 1);
+        g.make = "Fujifilm".into();
+        g.model = "X-H2".into();
+        let entry = |body: &str, style: &str, curve: DisplayCurve| Existing::Fitted {
+            on: body.into(),
+            frames: Some(40),
+            made_for: MadeFor::Curve(curve),
+            fit: FIT_VERSION,
+            group: Some((body.into(), style.into())),
+        };
+        let in_store = |files: &[(&str, Existing)]| -> HashMap<String, Existing> {
+            files
+                .iter()
+                .map(|(n, e)| (n.to_string(), e.clone()))
+                .collect()
+        };
+        // Renamed inside `fitted/`, under per-channel, AgX, or both
+        // curves of the same look.
+        let renamed = in_store(&[(
+            "fitted/Reggie's Portra",
+            entry("Fujifilm X-H2", "Astia, Color +2", CH),
+        )]);
+        assert_eq!(stored_name(&g, &renamed), "fitted/Reggie's Portra");
+        assert_eq!(g.label_in(&renamed), "Reggie's Portra");
+        let renamed_both_curves = in_store(&[
+            (
+                "fitted/Reggie's Portra",
+                entry("Fujifilm X-H2", "Astia, Color +2", CH),
+            ),
+            (
+                "fitted/Reggie's Portra.agx",
+                entry("Fujifilm X-H2", "Astia, Color +2", DisplayCurve::Agx),
+            ),
+        ]);
+        assert_eq!(
+            stored_name(&g, &renamed_both_curves),
+            "fitted/Reggie's Portra"
+        );
+        // Body match ignores ASCII case, matching `makes()`.
+        let different_case = in_store(&[(
+            "fitted/Reggie's Portra",
+            entry("FUJIFILM X-H2", "Astia, Color +2", CH),
+        )]);
+        assert_eq!(stored_name(&g, &different_case), "fitted/Reggie's Portra");
+        // Renamed at top level (outside `fitted/`) is also found when unique.
+        let top = in_store(&[(
+            "Reggie's Portra",
+            entry("Fujifilm X-H2", "Astia, Color +2", CH),
+        )]);
+        assert_eq!(stored_name(&g, &top), "Reggie's Portra");
+        // Two distinct looks declaring the same body and style: skip
+        // reuse and write the group's own canonical name instead.
+        let ambiguous = in_store(&[
+            (
+                "Reggie's Portra",
+                entry("Fujifilm X-H2", "Astia, Color +2", CH),
+            ),
+            (
+                "fitted/Everyday Astia",
+                entry("Fujifilm X-H2", "Astia, Color +2", CH),
+            ),
+        ]);
+        assert_eq!(stored_name(&g, &ambiguous), at(&g.name()));
+        assert_eq!(g.label_in(&ambiguous), g.label());
+        // Different body, different style, or user's own table is never matched.
+        let other = in_store(&[
+            (
+                "fitted/Other Body",
+                entry("Fujifilm X-Pro2", "Astia, Color +2", CH),
+            ),
+            ("fitted/Other Style", entry("Fujifilm X-H2", "Astia", CH)),
+            ("fitted/Reggie's Portra", Existing::Own),
+        ]);
+        assert_eq!(stored_name(&g, &other), at(&g.name()));
+    }
+
+    /// A whole run on a store with a renamed look updates that look in
+    /// place across display curves, writes no duplicate under the
+    /// canonical name, and reports the renamed look's own name.
+    #[test]
+    fn a_whole_run_updates_a_renamed_look_in_place() {
+        let store = scratch_store("renamed-run");
+        let mut g = synthetic_group("Canon EOS R6m2", "Canon Faithful", 22);
+        g.make = "Canon".into();
+        g.model = "EOS R6m2".into();
+        let groups = vec![g];
+        // First run writes the canonical table under `fitted/`.
+        let (first, _) = run_synthetic_under(&groups, &store, CH, false, &[]);
+        assert!(matches!(first[0].outcome, Outcome::Fitted { .. }));
+        assert_eq!(written(&store), [at("Canon EOS R6m2 Faithful")]);
+        // User renames the file to a custom name.
+        std::fs::rename(
+            store.join("fitted/Canon EOS R6m2 Faithful.cube"),
+            store.join("fitted/My Faithful.cube"),
+        )
+        .unwrap();
+        // Subsequent runs (same curve and AgX) update `fitted/My Faithful`
+        // in place and never recreate `fitted/Canon EOS R6m2 Faithful`.
+        for curve in [CH, DisplayCurve::Agx] {
+            let (results, _) = run_synthetic_under(&groups, &store, curve, false, &[]);
+            assert!(
+                matches!(results[0].outcome, Outcome::Fitted { .. }),
+                "{results:?}"
+            );
+            assert_eq!(results[0].name, "My Faithful");
+        }
+        assert_eq!(written(&store), [at("My Faithful"), at("My Faithful.agx")]);
+        assert_eq!(
+            title_in(&store, "fitted/My Faithful").as_deref(),
+            Some("My Faithful (fitted on Canon EOS R6m2, 22 frames)")
+        );
+        crate::testing::remove_dir_retry(&store);
     }
 
     /// A look an earlier greycard wrote at the top is fitted again in

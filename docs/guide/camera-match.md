@@ -224,6 +224,10 @@ beside the one the look has.
 A refit needs the look's frames in the scope. If none are there, the
 sheet says so and **Fit** stays off.
 
+If you rename a fitted look with **Rename…** in the **LOOK** section
+(for example, giving a Fujifilm recipe a name of your own), later runs
+for the same camera and style update it in place under your name.
+
 ### Removing a look
 
 Pick the look and press **Remove this look…**. The sheet lists its

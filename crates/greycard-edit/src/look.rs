@@ -504,13 +504,15 @@ impl Entry {
     /// What the panel shows: the table's own name when it has one and
     /// it is not simply the file's name again. A fitted look's title
     /// that only says what its name already does, the body it was
-    /// fitted on being the one it is named for, is the name.
+    /// fitted on being the one it is named or declared for, is the name.
     pub fn label(&self) -> &str {
         let file = self.file_name();
         match &self.title {
             Some(title) if !title.is_empty() && title != file => match parse_fitted(title) {
                 Some((camera, frames))
-                    if file.starts_with(camera) && *title == fitted_title(file, camera, frames) =>
+                    if (file.starts_with(camera)
+                        || self.declared_body().as_deref() == Some(camera))
+                        && *title == fitted_title(file, camera, frames) =>
                 {
                     file
                 }
@@ -1245,6 +1247,49 @@ mod tests {
         let mut odd = fitted_before("Canon EOS R6m2 Faithful", "Canon EOS R6m2");
         odd.comments.push("fit: two".into());
         assert_eq!(odd.fit_version(), None);
+    }
+
+    /// A custom-named look fitted on its own declared body shows its
+    /// own name, while a borrowed look still names the donor body.
+    #[test]
+    fn a_custom_named_fitted_look_shows_its_own_name() {
+        let mut own = fitted(
+            "fitted/Reggie's Portra",
+            DisplayCurve::Channels,
+            "Fujifilm",
+            "X-H2",
+        );
+        // `write_look` puts `file_part(name)` in `TITLE`, not the folder.
+        own.title = Some(fitted_title("Reggie's Portra", "Fujifilm X-H2", Some(40)));
+        assert_eq!(own.label(), "Reggie's Portra");
+
+        let mut borrowed = entry(
+            "fitted/Reggie's Portra",
+            Some(&fitted_title(
+                "Reggie's Portra",
+                "Fujifilm X-Pro2",
+                Some(40),
+            )),
+        );
+        borrowed.comments = std::iter::once(FITTED.to_string())
+            .chain(
+                fitted_declarations(
+                    DisplayCurve::Channels,
+                    "Fujifilm",
+                    "X-Pro1",
+                    "Astia",
+                    "Fujifilm X-Pro2",
+                    40,
+                    2,
+                )
+                .into_iter()
+                .map(|(k, v)| format!("{k}: {v}")),
+            )
+            .collect();
+        assert_eq!(
+            borrowed.label(),
+            "Reggie's Portra (fitted on Fujifilm X-Pro2, 40 frames)"
+        );
     }
 
     /// The Look section's line over Refit: for the chosen look's table
