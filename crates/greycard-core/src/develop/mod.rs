@@ -26,6 +26,7 @@ pub mod hotpixels;
 pub mod lens;
 pub mod lens_blur;
 pub mod local_contrast;
+pub mod mimizan;
 pub mod nlm;
 pub mod noise;
 pub mod profile;
@@ -193,8 +194,8 @@ impl std::str::FromStr for HighlightMode {
 /// with tests; the benchmark harness scores them against reference images.
 ///
 /// Each is defined on a mosaic: bilinear on every RGB mosaic (Bayer,
-/// X-Trans, and [`Mosaic::OtherRgb`]), the Markesteijn pair on X-Trans
-/// alone, the rest on Bayer alone.
+/// X-Trans, and [`Mosaic::OtherRgb`]), the Markesteijn pair and
+/// Mimizan on X-Trans alone, the rest on Bayer alone.
 /// [`DemosaicMethod::for_pattern`] lists a mosaic's, and
 /// [`demosaic_cfa_with`] refuses a method its mosaic does not take. A
 /// develop asked for a method of the other mosaic (a setting carried
@@ -230,6 +231,11 @@ pub enum DemosaicMethod {
     /// Markesteijn's X-Trans demosaic in three passes and eight
     /// directions, the X-Trans default: the sharper. See [`xtrans`].
     Markesteijn3,
+    /// Dragan Bojovic's Mimizan, X-Trans only: luminance and color
+    /// separated by their carriers under a prior searched on the frame
+    /// itself, not interpolated. CPU only, and many times the time of
+    /// Markesteijn. See [`mimizan`].
+    Mimizan,
 }
 
 impl DemosaicMethod {
@@ -242,6 +248,7 @@ impl DemosaicMethod {
         DemosaicMethod::AmazeVng4,
         DemosaicMethod::Markesteijn1,
         DemosaicMethod::Markesteijn3,
+        DemosaicMethod::Mimizan,
     ];
 
     /// A Bayer mosaic's methods, the default first.
@@ -258,6 +265,7 @@ impl DemosaicMethod {
     const XTRANS: &[DemosaicMethod] = &[
         DemosaicMethod::Markesteijn3,
         DemosaicMethod::Markesteijn1,
+        DemosaicMethod::Mimizan,
         DemosaicMethod::Bilinear,
     ];
 
@@ -337,6 +345,7 @@ impl DemosaicMethod {
             DemosaicMethod::AmazeVng4 => "amaze-vng4",
             DemosaicMethod::Markesteijn1 => "markesteijn-1",
             DemosaicMethod::Markesteijn3 => "markesteijn-3",
+            DemosaicMethod::Mimizan => "mimizan",
         }
     }
 }
@@ -401,6 +410,43 @@ pub fn demosaic_cfa_with(
     method: DemosaicMethod,
     contrast: dual::DualContrast,
 ) -> Result<(Vec<f32>, Option<dual::DualStats>)> {
+    demosaic_cfa_balanced(samples, width, height, pattern, method, contrast, None)
+}
+
+/// [`demosaic_cfa_with`] told the white balance `gains` the samples
+/// carry. [`DemosaicMethod::Mimizan`] reads them as how much more noise
+/// red and blue have than green; without them it takes one noise for
+/// all three. The other methods do not read them.
+pub fn demosaic_cfa_balanced(
+    samples: &[f32],
+    width: usize,
+    height: usize,
+    pattern: &CfaPattern,
+    method: DemosaicMethod,
+    contrast: dual::DualContrast,
+    gains: Option<[f32; 3]>,
+) -> Result<(Vec<f32>, Option<dual::DualStats>)> {
+    let never = || false;
+    demosaic_cfa_until(
+        samples, width, height, pattern, method, contrast, gains, &never,
+    )
+    .map(|out| out.expect("never asked to give way"))
+}
+
+/// [`demosaic_cfa_balanced`], asking `give_way` part way through a
+/// method slow enough to stop there, [`DemosaicMethod::Mimizan`] alone:
+/// None when it said yes. The others run through and never ask.
+#[allow(clippy::too_many_arguments)]
+fn demosaic_cfa_until(
+    samples: &[f32],
+    width: usize,
+    height: usize,
+    pattern: &CfaPattern,
+    method: DemosaicMethod,
+    contrast: dual::DualContrast,
+    gains: Option<[f32; 3]>,
+    give_way: &dyn Fn() -> bool,
+) -> Result<Option<(Vec<f32>, Option<dual::DualStats>)>> {
     if !demosaics(pattern) {
         return Err(unsupported_mosaic(pattern));
     }
@@ -443,7 +489,14 @@ pub fn demosaic_cfa_with(
             pattern,
             xtrans::Passes::Three,
         )),
+        DemosaicMethod::Mimizan => {
+            return mimizan::demosaic_mimizan_until(
+                samples, width, height, pattern, gains, give_way,
+            )
+            .map(|rgb| rgb.map(|rgb| (rgb, None)));
+        }
     }
+    .map(Some)
 }
 
 /// A developed frame plus the white balance that was applied to it.
@@ -944,21 +997,45 @@ fn reaches(frame: &RawFrame, share: f32) -> bool {
 pub fn demosaic_prepared(
     prepared: &Prepared,
     settings: &DevelopSettings,
-) -> Result<(
+) -> Result<DemosaicedCamera> {
+    demosaic_prepared_until(prepared, settings, &|| false)
+        .map(|out| out.expect("never asked to give way"))
+}
+
+/// What [`demosaic_prepared`] makes: the camera RGB, and what the dual
+/// demosaic and the denoise reported.
+pub type DemosaicedCamera = (
     Vec<f32>,
     Option<dual::DualStats>,
     Option<denoise::DenoiseStats>,
-)> {
+);
+
+/// [`demosaic_prepared`], asking `give_way` part way through a demosaic
+/// slow enough to stop there ([`DemosaicMethod::Mimizan`], between its
+/// bank's priors): None when it said yes, with nothing half made.
+pub fn demosaic_prepared_until(
+    prepared: &Prepared,
+    settings: &DevelopSettings,
+    give_way: &dyn Fn() -> bool,
+) -> Result<Option<DemosaicedCamera>> {
     let (width, height) = (prepared.width, prepared.height);
     let (mut rgb, dual_stats) = match &prepared.pattern {
-        Some(pattern) => demosaic_cfa_with(
-            &prepared.samples,
-            width,
-            height,
-            pattern,
-            prepared.demosaic,
-            dual_contrast(settings, prepared.noise.as_ref(), prepared.gains),
-        )?,
+        Some(pattern) => {
+            let made = demosaic_cfa_until(
+                &prepared.samples,
+                width,
+                height,
+                pattern,
+                prepared.demosaic,
+                dual_contrast(settings, prepared.noise.as_ref(), prepared.gains),
+                Some(prepared.gains),
+                give_way,
+            )?;
+            match made {
+                Some(made) => made,
+                None => return Ok(None),
+            }
+        }
         None => (prepared.samples.clone(), None),
     };
     let denoise_stats = match (&settings.denoise, prepared.noise_model()) {
@@ -972,7 +1049,7 @@ pub fn demosaic_prepared(
         )?),
         _ => None,
     };
-    Ok((rgb, dual_stats, denoise_stats))
+    Ok(Some((rgb, dual_stats, denoise_stats)))
 }
 
 /// Everything [`develop`] does after the demosaic: the matrix into the
@@ -1103,13 +1180,14 @@ pub fn demosaic(frame: &RawFrame, settings: &DevelopSettings) -> Result<Demosaic
     )?;
     let mut rgb = match &pattern {
         Some(pattern) => {
-            demosaic_cfa_with(
+            demosaic_cfa_balanced(
                 &samples,
                 width,
                 height,
                 pattern,
                 settings.demosaic,
                 dual_contrast(settings, noise.as_ref(), gains),
+                Some(gains),
             )?
             .0
         }
@@ -3073,6 +3151,7 @@ pub(crate) mod tests {
             &[
                 DemosaicMethod::Markesteijn3,
                 DemosaicMethod::Markesteijn1,
+                DemosaicMethod::Mimizan,
                 DemosaicMethod::Bilinear
             ]
         );
@@ -3103,6 +3182,8 @@ pub(crate) mod tests {
         assert_eq!(Markesteijn1.for_mosaic(&bayer), AmazeVng4);
         assert_eq!(Markesteijn3.for_mosaic(&bayer), AmazeVng4);
         assert_eq!(Markesteijn1.for_mosaic(&xtrans), Markesteijn1);
+        assert_eq!(Mimizan.for_mosaic(&xtrans), Mimizan);
+        assert_eq!(Mimizan.for_mosaic(&bayer), AmazeVng4);
         assert_eq!(Rcd.for_mosaic(&bayer), Rcd);
         assert_eq!(Bilinear.for_mosaic(&xtrans), Bilinear);
         assert_eq!(Bilinear.for_mosaic(&bayer), Bilinear);
