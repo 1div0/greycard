@@ -4935,6 +4935,13 @@ fn the_wide_mean_held_draws_what_the_mean_worked_out_draws() {
     let white = [[1.08, 0.02, 0.0], [0.0, 1.0, 0.0], [0.0, 0.03, 0.9]];
     let whole = ((0.0, 0.0), (w as f32, h as f32));
     let crop = ((13.0, 7.0), (120.0, 80.0));
+    // One renderer of each kind, put to every case: building one
+    // compiles the shader, seconds on a software GPU. Each upload lets
+    // go of the mean held, so every case draws its own.
+    let mut held = settled(Renderer::new(&device, &queue));
+    let mut never = wide_mean_variant(&device, &queue, true);
+    let mut unread = wide_mean_variant(&device, &queue, false);
+    let most_side = held.most_side;
     for (name, edit) in [
         ("black and white", &bw),
         ("a hue slider", &shifted),
@@ -4965,23 +4972,25 @@ fn the_wide_mean_held_draws_what_the_mean_worked_out_draws() {
                 v.matrix = [[-1.0, 0.0], [0.0, 1.0]];
             }
             let shoot = |renderer: &mut Renderer| {
-                if reduced > 1 {
-                    renderer.most_side = (w as u32).div_ceil(reduced);
-                }
+                renderer.most_side = if reduced > 1 {
+                    (w as u32).div_ceil(reduced)
+                } else {
+                    most_side
+                };
                 renderer.upload(&halves);
                 assert_eq!(renderer.reduced_by(), reduced, "{draw}");
                 wide_shot(renderer, &v)
             };
-            let mut held = settled(Renderer::new(&device, &queue));
+            let drawn = held.wide_mean.draws;
             let shown = shoot(&mut held);
-            assert_eq!(held.wide_mean.draws, 1, "{name}, {draw}");
-            let worked = shoot(&mut wide_mean_variant(&device, &queue, true));
+            assert_eq!(held.wide_mean.draws, drawn + 1, "{name}, {draw}");
+            let worked = shoot(&mut never);
             variants::assert_the_same_picture(
                 &shown,
                 &worked,
                 &format!("{name}, {draw}: the mean held against the mean worked out"),
             );
-            let nothing = shoot(&mut wide_mean_variant(&device, &queue, false));
+            let nothing = shoot(&mut unread);
             assert!(nothing != worked, "{name}, {draw}: the texture is not read");
         }
     }
@@ -7298,6 +7307,18 @@ fn both_sides_with(
     edit: &greycard_edit::Edit,
     planes: Option<&Arc<greycard_render::detail::DetailPlanes>>,
 ) -> (Vec<u8>, Vec<u8>) {
+    both_sides_on(&mut Renderer::new(device, queue), image, edit, planes)
+}
+
+/// [`both_sides_with`] on a renderer the caller keeps, for a test of
+/// many edits: building one compiles the shader, seconds on a software
+/// GPU.
+fn both_sides_on(
+    renderer: &mut Renderer,
+    image: &WorkingImage,
+    edit: &greycard_edit::Edit,
+    planes: Option<&Arc<greycard_render::detail::DetailPlanes>>,
+) -> (Vec<u8>, Vec<u8>) {
     let (w, h) = (image.width, image.height);
     let shift = greycard_render::testing::white_shift();
     let locals: Vec<Local> = edit
@@ -7305,7 +7326,6 @@ fn both_sides_with(
         .iter()
         .map(|a| Local::of(a, vec![None; a.mask.components.len()], Some(&shift)))
         .collect();
-    let mut renderer = Renderer::new(device, queue);
     renderer.upload(&Halves::from_image(image, None));
     renderer.set_detail(planes);
     let bands = planes.map(|p| p.to_image());
@@ -7706,13 +7726,13 @@ fn a_masks_sharpen_on_both_sides() {
         .expect("planes")
         .with_sharpen(delta),
     );
-    let (bare, _) = both_sides_with(
-        &device,
-        &queue,
-        &image,
-        &greycard_edit::Edit::default(),
-        None,
-    );
+    let mut renderer = Renderer::new(&device, &queue);
+    let mut sides =
+        |edit: &greycard_edit::Edit,
+         planes: Option<&Arc<greycard_render::detail::DetailPlanes>>| {
+            both_sides_on(&mut renderer, &image, edit, planes)
+        };
+    let (bare, _) = sides(&greycard_edit::Edit::default(), None);
     for (planes, texture) in [(&alone, 0.0), (&with_bands, -0.7)] {
         for amount in [-1.0, 1.0, -0.4] {
             let look = Look {
@@ -7725,7 +7745,7 @@ fn a_masks_sharpen_on_both_sides() {
             };
             let mut edit = greycard_edit::Edit::default();
             edit.adjustments.push(everywhere(look));
-            let (cpu, gpu) = both_sides_with(&device, &queue, &image, &edit, Some(planes));
+            let (cpu, gpu) = sides(&edit, Some(planes));
             assert!(cpu != bare, "the Sharpen at {amount} did nothing");
             let worst = cpu.iter().zip(&gpu).map(|(a, b)| a.abs_diff(*b)).max();
             assert!(
@@ -7733,8 +7753,8 @@ fn a_masks_sharpen_on_both_sides() {
                 "{amount} with Texture {texture}: {worst:?}"
             );
             edit.adjustments[0].look.detail.enabled = false;
-            let (off, off_gpu) = both_sides_with(&device, &queue, &image, &edit, Some(planes));
-            let (none, none_gpu) = both_sides_with(&device, &queue, &image, &edit, None);
+            let (off, off_gpu) = sides(&edit, Some(planes));
+            let (none, none_gpu) = sides(&edit, None);
             assert_eq!(off, none);
             assert_eq!(off_gpu, none_gpu);
         }
@@ -7751,8 +7771,8 @@ fn a_masks_sharpen_on_both_sides() {
             },
             ..Default::default()
         }));
-        let (cpu, gpu) = both_sides_with(&device, &queue, &image, &edit, Some(&unsharpened));
-        let (none, none_gpu) = both_sides_with(&device, &queue, &image, &edit, None);
+        let (cpu, gpu) = sides(&edit, Some(&unsharpened));
+        let (none, none_gpu) = sides(&edit, None);
         if amount < 0.0 {
             assert_eq!(cpu, none);
             assert_eq!(gpu, none_gpu);
