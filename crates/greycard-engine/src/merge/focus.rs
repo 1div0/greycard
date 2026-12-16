@@ -715,6 +715,7 @@ pub fn write_dng<W: std::io::Write + std::io::Seek>(
         preview: Some(&preview),
         software: Some(concat!("greycard ", env!("CARGO_PKG_VERSION"))),
         headroom: (stacked.headroom > 1.0).then_some(stacked.headroom),
+        noise_reduced: false,
     };
     write_linear_merged_dng(
         out,

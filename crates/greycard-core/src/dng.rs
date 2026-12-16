@@ -3,10 +3,11 @@
 //! A linear DNG stores demosaiced camera-space samples with the same color
 //! tags a camera's own DNG would carry: `AsShotNeutral`, `ColorMatrix1/2`,
 //! `CalibrationIlluminant1/2`. Nothing in the file is developed beyond the
-//! demosaic. No white balance, no matrix, no tone: the consumer does those,
-//! exactly as it would for the original file, and the DNG tags give it what
-//! it needs. That makes this the pre-processor's product: our demosaic,
-//! their editor.
+//! demosaic, and a denoise when `NoiseReductionApplied` says so. No white
+//! balance, no matrix, no tone: the consumer does those, exactly as it
+//! would for the original file, and the DNG tags give it what it needs.
+//! That makes this the pre-processor's product: our demosaic, their
+//! editor.
 //!
 //! The container is written with rawler's DNG encoder, which is independent
 //! of its develop path. The samples, levels and color tags are all ours.
@@ -65,6 +66,11 @@ pub struct LinearDngOptions<'a> {
     /// as much, so the rendering is the same and nothing is cut. `None`
     /// is 1.0: stored as they are, no tag.
     pub headroom: Option<f32>,
+    /// Whether the samples were denoised in full (a learned denoiser's
+    /// answer): `NoiseReductionApplied` 1/1 on the raw IFD, which tells
+    /// a reader to add no noise reduction of its own by default. `false`
+    /// writes no tag, which a reader takes as unknown.
+    pub noise_reduced: bool,
 }
 
 /// The sample scale in the file: 16 bits, black at 0.
@@ -363,6 +369,10 @@ fn write_container<W: Write + Seek>(
     if let Some(m) = merged {
         main.ifd_mut()
             .add_tag(DngTag::NoiseProfile, m.noise_profile.as_slice());
+    }
+    if options.noise_reduced {
+        main.ifd_mut()
+            .add_tag(DngTag::NoiseReductionApplied, Rational::new(1, 1));
     }
     main.finalize().map_err(encode)?;
 
@@ -714,6 +724,43 @@ mod tests {
         frame.dng.baseline_exposure = None;
         assert_eq!(write(&frame, None).dng.baseline_exposure, None);
         assert_eq!(write(&frame, Some(2.0)).dng.baseline_exposure, Some(1.0));
+    }
+
+    /// A denoised file says so on its raw IFD, `NoiseReductionApplied`
+    /// 1/1, for a reader to add none of its own; any other is silent,
+    /// which a reader takes as unknown.
+    #[test]
+    fn a_denoised_file_says_its_noise_is_reduced() {
+        use ::rawler::decoders::{RawDecodeParams, WellKnownIFD};
+        use ::rawler::formats::tiff::Value;
+        use ::rawler::rawsource::RawSource;
+        let frame = flat_frame();
+        let image = CameraImage::from_data(4, 4, vec![0.5; 48]).unwrap();
+        let applied = |noise_reduced: bool| {
+            let mut buf = Cursor::new(Vec::new());
+            let options = LinearDngOptions {
+                noise_reduced,
+                ..Default::default()
+            };
+            write_linear_dng(&mut buf, &frame, &image, [2.0, 1.0, 4.0], &options).unwrap();
+            let source = RawSource::new_from_slice(buf.get_ref());
+            let decoder = ::rawler::get_decoder(&source).unwrap();
+            let raw = decoder
+                .ifd(
+                    &source,
+                    &RawDecodeParams::default(),
+                    WellKnownIFD::VirtualDngRawTags,
+                )
+                .unwrap()
+                .expect("the raw IFD's tags");
+            raw.get_entry(DngTag::NoiseReductionApplied)
+                .map(|e| match &e.value {
+                    Value::Rational(v) => (v[0].n, v[0].d),
+                    v => panic!("{v:?}"),
+                })
+        };
+        assert_eq!(applied(true), Some((1, 1)));
+        assert_eq!(applied(false), None);
     }
 
     /// A DNG we wrote reads back as ours, by its `Software` tag, so its
