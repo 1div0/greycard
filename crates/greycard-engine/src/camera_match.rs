@@ -2895,7 +2895,7 @@ mod tests {
         }
     }
 
-    fn scratch_store(what: &str) -> PathBuf {
+    fn scratch_store(what: &str) -> crate::testing::Scratch {
         crate::testing::scratch_dir(&format!("match-{what}"))
     }
 

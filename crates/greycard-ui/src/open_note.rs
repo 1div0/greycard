@@ -471,7 +471,7 @@ pub(crate) mod tests {
         let frame = root.join("pictures").join("wide.jpg");
         std::fs::create_dir_all(frame.parent().unwrap()).unwrap();
         std::fs::write(&frame, b"not a picture").unwrap();
-        (Scratch(root), config, frame)
+        (Scratch(root.keep()), config, frame)
     }
 
     /// A launch that died opening its restored frame: the next does not

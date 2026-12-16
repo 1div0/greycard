@@ -1,14 +1,11 @@
 use super::*;
 use std::time::Duration;
 
-/// A folder of this test's own under the temporary directory,
-/// emptied first, as the file system spells it (macOS's temporary
-/// directory is behind a link).
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("greycard-import-{name}-{}", std::process::id()));
-    greycard_render::testing::remove_dir_retry(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    dunce::canonicalize(&d).unwrap()
+/// A folder of this test's own under the temporary directory, as the
+/// file system spells it (macOS's temporary directory is behind a
+/// link), removed when the guard drops.
+fn dir(name: &str) -> greycard_engine::testing::Scratch {
+    greycard_engine::testing::scratch_dir(&format!("import-{name}"))
 }
 
 fn write(path: &Path, bytes: &[u8]) {
@@ -117,7 +114,8 @@ fn no_temporaries(dir: &Path) {
 /// the names.
 #[test]
 fn a_card_is_read_into_frames_and_companions() {
-    let card = dir("scan").join("DCIM");
+    let root = dir("scan");
+    let card = root.join("DCIM");
     let a = card.join("100CANON");
     let b = card.join("101CANON");
     for (f, body) in [
@@ -168,7 +166,8 @@ fn a_card_is_read_into_frames_and_companions() {
 /// browser pairs them, though the DNG comes first by name.
 #[test]
 fn the_jpeg_of_two_raws_of_one_stem_goes_with_the_cameras() {
-    let card = dir("scan-two").join("DCIM");
+    let root = dir("scan-two");
+    let card = root.join("DCIM");
     for (f, body) in [
         ("DSCF0001.DNG", b"dng".as_slice()),
         ("DSCF0001.JPG", b"jpg"),

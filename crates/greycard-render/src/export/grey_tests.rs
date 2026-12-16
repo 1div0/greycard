@@ -6,7 +6,6 @@ use crate::border::Color;
 use crate::watermark::{Kind, Position};
 use greycard_edit::{Adjustment, BlackWhite, DisplayCurve, Edit, Grading, Tint};
 use lcms2::{Intent, PixelFormat, Profile, Transform};
-use std::path::PathBuf;
 
 const W: usize = 96;
 const H: usize = 8;
@@ -87,13 +86,10 @@ fn samples(r: &Rendered) -> Vec<f32> {
     }
 }
 
-/// A scratch folder of the test's own, emptied first; the ProPhoto
-/// tests' too.
-pub(super) fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("greycard-{name}-{}", std::process::id()));
-    crate::testing::remove_dir_retry(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A scratch folder of the test's own, removed when the guard drops;
+/// the ProPhoto tests' too.
+pub(super) fn scratch(name: &str) -> greycard_core::testing::Scratch {
+    greycard_core::testing::Scratch::new(name)
 }
 
 /// Edits that leave a neutral picture neutral, each through different

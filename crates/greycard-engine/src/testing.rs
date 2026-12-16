@@ -3,25 +3,19 @@
 //! Behind `cfg(test)` or the `testing` feature, which the window's
 //! dev-dependency turns on, so they never reach a release build.
 
+pub use greycard_core::testing::Scratch;
 pub use greycard_render::testing::{GFX, remove_dir_retry};
 
 /// A folder under the system's temporary directory no test has used,
 /// named for `what`, made, and in its canonical form: on macOS the
 /// temporary directory is a symlink, and the index keys folders by
 /// their canonical path, so a test that lists a view from the index
-/// would find nothing under the spelling `temp_dir` gives. A test
-/// removes it with [`remove_dir_retry`].
-pub fn scratch_dir(what: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-{what}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dunce::canonicalize(&dir).unwrap()
+/// would find nothing under the spelling `temp_dir` gives. Removed when
+/// the guard drops (see [`Scratch`]), so let it outlive the index and
+/// the workers under it, or remove it by hand once they are closed.
+pub fn scratch_dir(what: &str) -> Scratch {
+    let made = Scratch::new(what).keep();
+    Scratch::at(dunce::canonicalize(made).unwrap())
 }
 
 /// A linear DNG of our own writing from a body of `make` and `model`, a
@@ -222,23 +216,14 @@ pub mod edited {
         )
     }
 
-    pub fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-edited-{name}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    pub fn scratch(name: &str) -> super::Scratch {
+        super::Scratch::new(&format!("edited-{name}"))
     }
 
     pub struct Rig {
         pub worker: crate::worker::Worker,
         pub heard: std::sync::mpsc::Receiver<Heard>,
-        pub dir: PathBuf,
+        pub dir: super::Scratch,
         pub png: PathBuf,
         /// The last thumbnail's [`slope`].
         pub slope: std::cell::Cell<(f64, f64)>,

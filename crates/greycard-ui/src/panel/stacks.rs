@@ -574,13 +574,13 @@ mod tests {
     use slint::platform::{Key, WindowEvent};
 
     struct Setup {
-        dir: PathBuf,
         /// x0 to x4 in the shoot.
         files: Vec<PathBuf>,
         writer: greycard_library::Library,
         app: App,
         state: Rc<Shared>,
         worker: Rc<Worker>,
+        dir: crate::testing::Scratch,
     }
 
     /// A root of a shoot of five frames, indexed, on a window with the

@@ -24,11 +24,11 @@ struct Grid {
     state: Rc<crate::Shared>,
     worker: Rc<Worker>,
     rx: std::sync::mpsc::Receiver<Outcome>,
-    dir: PathBuf,
     /// The frames whose edit's pictures the pool kept, by cell.
     kept: HashSet<usize>,
     /// How many develops of the open frame landed.
     developed: usize,
+    dir: crate::testing::Scratch,
 }
 
 impl Grid {
@@ -212,7 +212,12 @@ impl Grid {
     fn end(self) {
         crate::WORKER.with(|w| *w.borrow_mut() = None);
         crate::STATE.with(|s| *s.borrow_mut() = None);
-        self.worker.stop();
+        // The pool's makings too, or a thumbnail written after the
+        // removal makes the folder again.
+        assert!(
+            self.worker.stop_all(Duration::from_secs(20)),
+            "the worker stops"
+        );
         crate::testing::remove_scratch(self.state, &self.dir);
     }
 }

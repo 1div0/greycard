@@ -330,7 +330,7 @@ fn a_folder_open_reads_off_the_window_s_thread_or_from_the_rows() {
         &state,
         &app,
         &worker,
-        Listing::Folder(dir.clone()),
+        Listing::Folder(dir.to_path_buf()),
         Select::Last(Some(files[1].clone())),
     );
     assert_eq!(sent(), 1);
@@ -737,7 +737,7 @@ fn a_folder_s_sidecar_that_will_not_read_is_held_and_never_written_over() {
         &state,
         &app,
         &worker,
-        Listing::Folder(dir.clone()),
+        Listing::Folder(dir.to_path_buf()),
         Select::Row(2),
     );
     assert_eq!(land_all(&state, &app, &worker), 1);
@@ -853,7 +853,7 @@ fn a_folder_of_heifs_reads_no_head_on_the_window_s_thread() {
         &state,
         &app,
         &worker,
-        Listing::Folder(dir.clone()),
+        Listing::Folder(dir.to_path_buf()),
         Select::Last(None),
     );
     let opened = heads() - indexed;

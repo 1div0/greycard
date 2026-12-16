@@ -750,12 +750,16 @@ fn the_timer_passes_over_the_network_roots_that_answer() {
 fn the_timer_asks_and_stops_when_dropped() {
     let dir = scratch("poll");
     let (tx, rx) = std::sync::mpsc::channel();
-    let poll = Poll::start(vec![dir.clone()], Duration::from_millis(20), move |c| {
-        let _ = tx.send(c);
-    })
+    let poll = Poll::start(
+        vec![dir.to_path_buf()],
+        Duration::from_millis(20),
+        move |c| {
+            let _ = tx.send(c);
+        },
+    )
     .expect("a thread");
     let first = rx.recv_timeout(Duration::from_secs(10)).expect("a pass");
-    assert_eq!(first, vec![dir.clone()]);
+    assert_eq!(first, vec![dir.to_path_buf()]);
     drop(poll);
     // The thread goes, and its end of the channel with it.
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -1241,7 +1245,6 @@ fn an_imports_folder_left_mid_pass_has_its_frames_indexed() {
 /// held at its first file until `release`; every file that walk looks
 /// at noted in `seen`.
 struct HeldLaunch {
-    dir: PathBuf,
     pictures: PathBuf,
     launched: Vec<PathBuf>,
     app: App,
@@ -1250,6 +1253,7 @@ struct HeldLaunch {
     rx: std::sync::mpsc::Receiver<crate::library::Told>,
     release: std::sync::mpsc::Sender<()>,
     seen: Arc<Mutex<Vec<PathBuf>>>,
+    dir: crate::testing::Scratch,
 }
 
 fn held_launch(what: &str) -> HeldLaunch {

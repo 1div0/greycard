@@ -182,7 +182,8 @@ fn both_ways(what: &str, n: usize, raws: Option<&Path>) -> BothWays {
             std::fs::create_dir_all(&dir).unwrap();
             dir
         }
-        _ => scratch(&format!("lrcat-{what}-{way}")),
+        // Kept: the bench removes its folders itself.
+        _ => scratch(&format!("lrcat-{what}-{way}")).keep(),
     };
     let dirs = [place("old"), place("new")];
     read_the_old_way(&dirs[0]);

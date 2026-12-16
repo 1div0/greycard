@@ -1138,11 +1138,11 @@ fn a_dead_switch_takes_the_click() {
 /// through a real worker, each frame arriving with a white of its
 /// own, as from a paste or a sync, and the first mask's too.
 struct Mono {
-    dir: std::path::PathBuf,
     app: App,
     state: Rc<Shared>,
     _worker: Rc<Worker>,
     heard: std::sync::mpsc::Receiver<Outcome>,
+    dir: crate::testing::Scratch,
 }
 
 // Whites the panel's sliders hold exactly, so a save that reads

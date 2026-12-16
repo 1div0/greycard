@@ -68,7 +68,7 @@ struct Rig {
     worker: Worker,
     heard: std::sync::mpsc::Receiver<Said>,
     ctx: greycard_gpu::Context,
-    dir: std::path::PathBuf,
+    dir: crate::testing::Scratch,
     a: std::path::PathBuf,
     b: std::path::PathBuf,
     go: Option<std::sync::mpsc::Sender<()>>,

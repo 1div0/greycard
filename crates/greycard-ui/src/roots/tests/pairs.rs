@@ -33,7 +33,7 @@ fn a_folders_pairs_are_one_frame_each_until_listed_apart() {
         &state,
         &app,
         &worker,
-        Listing::Folder(dir.clone()),
+        Listing::Folder(dir.to_path_buf()),
         Select::Row(0),
     );
     assert_eq!(land_all(&state, &app, &worker), 1);
@@ -104,7 +104,7 @@ fn a_jpeg_arriving_beside_a_listed_raw_marks_it_and_stays_out() {
         &state,
         &app,
         &worker,
-        Listing::Folder(dir.clone()),
+        Listing::Folder(dir.to_path_buf()),
         Select::Row(0),
     );
     land_all(&state, &app, &worker);

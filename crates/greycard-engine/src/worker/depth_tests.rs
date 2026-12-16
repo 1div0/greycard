@@ -46,7 +46,12 @@ fn edit(probe: bool) -> Edit {
 }
 
 /// Frames of our own writing, `width` by `height`, in a scratch folder.
-fn dngs(what: &str, names: &[&str], width: usize, height: usize) -> (PathBuf, Vec<PathBuf>) {
+fn dngs(
+    what: &str,
+    names: &[&str],
+    width: usize,
+    height: usize,
+) -> (crate::testing::Scratch, Vec<PathBuf>) {
     let dir = crate::testing::scratch_dir(what);
     let paths = names
         .iter()

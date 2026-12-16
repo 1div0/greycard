@@ -4,17 +4,8 @@ use crate::SortMenu;
 use greycard_edit::Placement;
 use slint::Model;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-prefs-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> greycard_core::testing::Scratch {
+    greycard_core::testing::Scratch::new(&format!("prefs-{name}"))
 }
 
 /// Four frames: two with a sidecar beside, one under the hidden
@@ -133,7 +124,14 @@ fn the_lens_switch_decides_a_new_edits_lens_section() {
 /// and no state (§724), frame 3 none; frame 0 open.
 fn listed_with_lens_on(
     name: &str,
-) -> (PathBuf, Vec<PathBuf>, App, Rc<Shared>, Rc<Worker>, Vec<u8>) {
+) -> (
+    crate::testing::Scratch,
+    Vec<PathBuf>,
+    App,
+    Rc<Shared>,
+    Rc<Worker>,
+    Vec<u8>,
+) {
     let dir = scratch(name);
     let files: Vec<PathBuf> = (0..4)
         .map(|i| dir.join(format!("DSC_{i:04}.NEF")))
@@ -741,7 +739,7 @@ fn the_start_row_takes_a_chosen_folder_or_the_last() {
     assert_eq!(app.get_start_choice(), START_LAST);
     // A folder picked, shown under the row.
     let dir = scratch("start");
-    START_CHOSEN_IN_TEST.with(|c| *c.borrow_mut() = Some(Some(dir.clone())));
+    START_CHOSEN_IN_TEST.with(|c| *c.borrow_mut() = Some(Some(dir.to_path_buf())));
     app.invoke_start_picked(START_CHOSEN.into());
     assert_eq!(app.get_start_choice(), START_CHOSEN);
     let shown = crate::report::path_shown(&dir);
@@ -828,7 +826,8 @@ fn the_move_on_switch_in_view_is_the_settings_one() {
 
     // Kept as it is flipped, as `prefs::keep` writes it, and read back
     // into the next window as the start reads it.
-    let path = scratch("move-on").join("settings.toml");
+    let dir = scratch("move-on");
+    let path = dir.join("settings.toml");
     let flipped = state.borrow().culling.cull_move_on;
     settings::Settings::change_at(&path, |s| s.cull_move_on = flipped);
     let read = settings::Settings::load_from(&path);
@@ -1585,7 +1584,7 @@ fn kept_window() -> (
     Rc<Shared>,
     Rc<Worker>,
     slint::Timer,
-    std::path::PathBuf,
+    crate::testing::Scratch,
 ) {
     let (app, state, worker, timer, _, dir) = kept_window_over(None);
     (app, state, worker, timer, dir)
@@ -1601,7 +1600,7 @@ fn kept_window_over(
     Rc<Worker>,
     slint::Timer,
     crate::panel::startup::Choices,
-    std::path::PathBuf,
+    crate::testing::Scratch,
 ) {
     let dir = crate::testing::scratch_dir("choices-kept");
     let file = dir.join("settings.json");

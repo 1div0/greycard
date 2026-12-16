@@ -304,13 +304,13 @@ fn a_failed_read_keeps_the_stand_in() {
 /// their `.gcd`s, `c` rated in an XMP beside it and no `.gcd`, `d` with
 /// nothing; the all-roots view of it landed, every frame standing in.
 struct Marked {
-    dir: PathBuf,
     root: PathBuf,
     files: Vec<PathBuf>,
     writer: greycard_library::Library,
     app: App,
     state: Rc<Shared>,
     worker: Rc<Worker>,
+    dir: crate::testing::Scratch,
 }
 
 fn marked_under_a_root(what: &str) -> Marked {
@@ -871,7 +871,7 @@ fn following_the_frame_on_screen_moves_the_stand_in_flag() {
 fn offline_view(
     what: &str,
 ) -> (
-    PathBuf,
+    crate::testing::Scratch,
     PathBuf,
     Vec<PathBuf>,
     greycard_library::Library,
@@ -1293,7 +1293,7 @@ fn many_under_a_root(
     what: &str,
     n: usize,
 ) -> (
-    PathBuf,
+    crate::testing::Scratch,
     Vec<PathBuf>,
     greycard_library::Library,
     App,
@@ -1960,7 +1960,7 @@ fn frames_gone_before_their_request_ran_are_said_together() {
 fn three_picks_culling(
     what: &str,
 ) -> (
-    PathBuf,
+    crate::testing::Scratch,
     Vec<PathBuf>,
     greycard_library::Library,
     App,
@@ -2717,7 +2717,9 @@ fn the_last_frame_of_a_folder_deleted_goes_from_the_window() {
     let db = dir.join("index").join("library.sqlite");
     let mut writer = greycard_library::Library::open(&db).unwrap();
     writer.index_tree(&dir, &mut |_| {}).unwrap();
-    let listed = writer.paths_under(std::slice::from_ref(&dir)).unwrap();
+    let listed = writer
+        .paths_under(std::slice::from_ref(&dir.to_path_buf()))
+        .unwrap();
     let app = window(3);
     let (state, worker) = state_for(&app, listed.clone());
     {

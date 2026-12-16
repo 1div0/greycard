@@ -992,7 +992,11 @@ Enabled=true
         assert_eq!(profile_beside(&at("P2.ORI")), Some(at("P2.ORI.pp3")));
         std::fs::remove_file(at("P2.ORI.pp3")).unwrap();
         // The folder's run agrees.
-        let report = import(std::slice::from_ref(&dir), &write(false, false)).unwrap();
+        let report = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(false, false),
+        )
+        .unwrap();
         let mut files: Vec<String> = report
             .profiled
             .iter()
@@ -1035,7 +1039,11 @@ Enabled=true
                 std::fs::write(dir.join(format!("F{i:05}.pp3")), PROFILE).unwrap();
             }
             let started = std::time::Instant::now();
-            let report = import(std::slice::from_ref(&dir), &write(false, false)).unwrap();
+            let report = import(
+                std::slice::from_ref(&dir.to_path_buf()),
+                &write(false, false),
+            )
+            .unwrap();
             let seconds = started.elapsed().as_secs_f64();
             assert_eq!(report.profiled.len(), n);
             println!("{n} frames: {seconds:.2} s");
@@ -1053,7 +1061,7 @@ Enabled=true
         }
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub").join("c.cr3"), b"").unwrap();
-        let (frames, passed) = frames_named(&[dir.clone(), dir.join("a.cr3")]).unwrap();
+        let (frames, passed) = frames_named(&[dir.to_path_buf(), dir.join("a.cr3")]).unwrap();
         assert_eq!(frames, [dir.join("a.cr3"), dir.join("b.NEF")]);
         assert!(passed.is_empty());
         // `dir/*`: the profile and the sidecar named are not frames.
@@ -1134,7 +1142,11 @@ Enabled=true
         }
         std::fs::write(dir.join("IMG_0001.CR3.gcd"), "{ not json").unwrap();
         // The folder's run goes on to the next frame.
-        let report = import(std::slice::from_ref(&dir), &write(true, false)).unwrap();
+        let report = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(true, false),
+        )
+        .unwrap();
         assert!(matches!(
             &report.profiled[0].fate,
             Fate::Unreadable(why) if why.starts_with("reading the sidecar of ")
@@ -1173,7 +1185,11 @@ Enabled=true
         assert!(dry.meta && dry.edit);
         assert_eq!(dry.skipped, ["Local Contrast"]);
         assert!(Sidecar::find(&raw).is_none(), "a dry run writes nothing");
-        let folder = import(std::slice::from_ref(&dir), &write(false, false)).unwrap();
+        let folder = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(false, false),
+        )
+        .unwrap();
         assert_eq!(folder.frames, 2);
         assert_eq!(folder.profiled.len(), 1);
         assert_eq!(folder.to_write(), 1);
@@ -1223,7 +1239,7 @@ Enabled=true
         std::fs::write(dir.join("IMG_0002.CR3"), b"").unwrap();
         let notes = dir.join("notes.txt");
         std::fs::write(&notes, b"").unwrap();
-        let paths = [dir.clone(), notes.clone()];
+        let paths = [dir.to_path_buf(), notes.clone()];
         let dry = import(&paths, &write(false, false)).unwrap();
         let text = dry.to_string();
         let expected = format!(
@@ -1282,7 +1298,7 @@ Enabled=true
         let mut told = Vec::new();
         let mut done = Vec::new();
         let report = import_each(
-            &[dir.clone(), notes],
+            &[dir.to_path_buf(), notes],
             &write(false, false),
             &mut |step| match step {
                 Step::Listed { passed } => told.extend(
@@ -1329,7 +1345,11 @@ Enabled=true
         assert_eq!(waiting_in(&dir), 0, "not offered");
 
         // Unforced: held back, both kept, and said why.
-        let report = import(std::slice::from_ref(&dir), &write(true, false)).unwrap();
+        let report = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(true, false),
+        )
+        .unwrap();
         let r = &report.profiled[0];
         assert_eq!(r.fate, Fate::Held);
         assert_eq!(r.here, Here::Meta);
@@ -1347,7 +1367,11 @@ Enabled=true
         assert!(kept.history.is_empty());
 
         // Forced: the report says what it clears, the dry run first.
-        let dry = import(std::slice::from_ref(&dir), &write(false, true)).unwrap();
+        let dry = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(false, true),
+        )
+        .unwrap();
         let r = &dry.profiled[0];
         assert_eq!(r.fate, Fate::Would);
         assert_eq!(r.replaced, ["5 stars to 0", "the reject cleared"]);
@@ -1363,7 +1387,7 @@ Enabled=true
         // Forced over meta and no history, the edit is what the profile
         // sets, not its neutral too.
         assert!(!r.said.iter().any(|(k, _)| *k == "neutral"));
-        import(std::slice::from_ref(&dir), &write(true, true)).unwrap();
+        import(std::slice::from_ref(&dir.to_path_buf()), &write(true, true)).unwrap();
         let after = Sidecar::load_as_file(&raw).unwrap().unwrap();
         assert_eq!((after.meta.rating, after.meta.flag), (0, Flag::None));
         assert_eq!(after.current().light.exposure, 0.5);
@@ -1391,7 +1415,11 @@ Enabled=true
         // Run again unforced: nothing of its own would be replaced, so
         // nothing holds it; there is nothing new to write, and it is not
         // offered.
-        let again = import(std::slice::from_ref(&dir), &write(true, false)).unwrap();
+        let again = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(true, false),
+        )
+        .unwrap();
         let r = &again.profiled[0];
         assert_eq!(r.fate, Fate::Unchanged);
         assert_eq!((r.here, r.forced), (Here::Nothing, false));
@@ -1450,7 +1478,11 @@ Enabled=true
         assert_eq!(profile_beside(&jpeg), Some(dir.join("IMG_0001.JPG.pp3")));
         std::fs::remove_file(dir.join("IMG_0001.JPG.pp3")).unwrap();
         // The folder's run and the offer agree: the raw and the lone JPEG.
-        let report = import(std::slice::from_ref(&dir), &write(false, false)).unwrap();
+        let report = import(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &write(false, false),
+        )
+        .unwrap();
         let files: Vec<&PathBuf> = report.profiled.iter().map(|r| &r.file).collect();
         assert_eq!(files, [&raw, &lone]);
         assert_eq!(waiting_in(&dir), 2);
@@ -1469,8 +1501,12 @@ Enabled=true
             sidecars_in_folder: Some(true),
         };
         let mut seen = Vec::new();
-        let report =
-            import_with(std::slice::from_ref(&dir), &options, &mut |p| seen.push(p)).unwrap();
+        let report = import_with(
+            std::slice::from_ref(&dir.to_path_buf()),
+            &options,
+            &mut |p| seen.push(p),
+        )
+        .unwrap();
         assert_eq!(seen, [Progress { done: 1, of: 1 }]);
         assert_eq!(report.written(), std::slice::from_ref(&raw));
         let at = Sidecar::find(&raw).unwrap();

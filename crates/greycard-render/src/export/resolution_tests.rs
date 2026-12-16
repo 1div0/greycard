@@ -134,7 +134,8 @@ fn written(name: &str, format: Format, metadata: Metadata) -> Vec<u8> {
         metadata,
         ..Settings::default()
     };
-    let path = scratch(name).join(format!("r.{}", format.extension()));
+    let dir = scratch(name);
+    let path = dir.join(format!("r.{}", format.extension()));
     write(
         &rendered,
         &settings,

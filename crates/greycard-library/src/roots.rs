@@ -1791,7 +1791,7 @@ mod tests {
 
     /// Two roots, `local` and `nas`, the second an archive, in a scratch
     /// directory of the test's own.
-    fn local_and_nas(what: &str) -> (PathBuf, PathBuf, PathBuf, Roots) {
+    fn local_and_nas(what: &str) -> (greycard_core::testing::Scratch, PathBuf, PathBuf, Roots) {
         let dir = scratch(what);
         let (local, nas) = (dir.join("local"), dir.join("nas"));
         std::fs::create_dir_all(&local).unwrap();

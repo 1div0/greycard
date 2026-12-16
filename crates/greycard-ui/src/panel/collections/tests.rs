@@ -22,7 +22,8 @@ fn setup(what: &str) -> Setup {
     let dir = crate::testing::scratch_dir(&format!("coll-{what}"));
     std::fs::create_dir_all(dir.join("photos").join("shoot")).unwrap();
     std::fs::create_dir_all(dir.join("photos").join("selects")).unwrap();
-    let dir = dunce::canonicalize(&dir).unwrap();
+    // Canonical already; the callers remove it.
+    let dir = dir.keep();
     let root = dir.join("photos");
     let (shoot, selects) = (root.join("shoot"), root.join("selects"));
     let files: Vec<PathBuf> = ["x.tif", "y.tif", "z.tif"]

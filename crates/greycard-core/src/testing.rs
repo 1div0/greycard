@@ -10,6 +10,79 @@ pub mod own_render;
 pub mod panorama;
 pub mod raf;
 
+/// A test's scratch folder, removed when it drops: the scratch helpers
+/// return one so a passing test leaves nothing in the temporary
+/// directory. It reads as the folder's path (`dir.join(..)`, `&dir`).
+///
+/// The removal is [`remove_dir_retry`], so it waits for and then names
+/// what Windows would refuse, as a removal at the test's end does: let
+/// it drop after the index, the library, and the workers under it are
+/// closed (declare it before them, or close them first). A test that
+/// fails keeps its folder, named on stderr, for a look afterward.
+#[derive(Debug)]
+pub struct Scratch(std::path::PathBuf);
+
+impl Scratch {
+    /// A new folder `greycard-{name}-{pid}-{nanos}` under the system's
+    /// temporary directory, made.
+    pub fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "greycard-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    /// A folder already made at `dir`, removed with the guard.
+    pub fn at(dir: std::path::PathBuf) -> Self {
+        Self(dir)
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    /// The folder's path, the guard let go of: nothing removes it.
+    pub fn keep(self) -> std::path::PathBuf {
+        let this = std::mem::ManuallyDrop::new(self);
+        this.0.clone()
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl AsRef<std::path::Path> for Scratch {
+    fn as_ref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl From<&Scratch> for std::path::PathBuf {
+    fn from(dir: &Scratch) -> Self {
+        dir.0.clone()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("kept for the failed test: {}", self.0.display());
+            return;
+        }
+        remove_dir_retry(&self.0);
+    }
+}
+
 /// A test's folder removed, tried again for a while when the system
 /// refuses: on Windows a file a thread has just let go of can still be
 /// held for a moment after the thread was joined. The last refusal is

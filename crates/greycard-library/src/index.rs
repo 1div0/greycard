@@ -5031,20 +5031,12 @@ pub(crate) mod tests {
     use std::time::SystemTime;
 
     /// A scratch folder of this run's own.
-    pub(crate) fn scratch(what: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-library-{what}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+    pub(crate) fn scratch(what: &str) -> greycard_core::testing::Scratch {
+        let made = greycard_core::testing::Scratch::new(&format!("library-{what}")).keep();
         // Canonical, so paths the tests build under it compare equal
         // to the ones the index stores: on macOS the temporary
         // directory is a link (`/var` to `/private/var`).
-        crate::canonical(&dir).unwrap()
+        greycard_core::testing::Scratch::at(crate::canonical(&made).unwrap())
     }
 
     /// Three frames and their sidecars: the R5 rated and picked
@@ -7695,7 +7687,7 @@ pub(crate) mod tests {
         };
         let listed = |lib: &Library| -> Vec<String> {
             let mut got: Vec<String> = lib
-                .paths_under(std::slice::from_ref(&dir))
+                .paths_under(std::slice::from_ref(&dir.to_path_buf()))
                 .unwrap()
                 .iter()
                 .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
@@ -7740,19 +7732,20 @@ pub(crate) mod tests {
             5
         );
         assert_eq!(
-            lib.rows_under_canonical(std::slice::from_ref(&dir), crate::Order::NAME)
+            lib.rows_under_canonical(std::slice::from_ref(&dir.to_path_buf()), crate::Order::NAME)
                 .unwrap()
                 .len(),
             5
         );
         assert_eq!(
             lib.folder_counts_under_canonical(&dir).unwrap(),
-            [(dir.clone(), 5)]
+            [(dir.to_path_buf(), 5)]
         );
         // Each raw's companions, the camera's raw taking its JPEG over
         // the DNG of its name.
         assert_eq!(
-            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap(),
             [
                 (dir.join("IMG_1.dng"), vec![dir.join("IMG_1.JPG")]),
                 (dir.join("IMG_3.CR3"), vec![dir.join("img_3.jpeg")]),
@@ -7778,7 +7771,7 @@ pub(crate) mod tests {
         assert_eq!(kinds(&lib), [one("jpeg", 3), one("raw", 3), one("png", 1)]);
         assert_eq!(lib.count_in_canonical(&dir).unwrap(), 7);
         assert!(
-            lib.companions_in(std::slice::from_ref(&dir))
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
                 .unwrap()
                 .is_empty()
         );
@@ -7823,7 +7816,8 @@ pub(crate) mod tests {
         assert_eq!(sorted(names(&lib, "kind:raw")), ["P1.ORF", "P1.ORI"]);
         assert_eq!(sorted(names(&lib, "")), ["P1.ORF", "P1.ORI"]);
         assert_eq!(
-            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap(),
             [(orf.clone(), vec![jpg.clone()])]
         );
         let (a, b) = (
@@ -7859,7 +7853,8 @@ pub(crate) mod tests {
         assert_eq!(names(&lib, "kind:raw"), ["IMGP0001.PEF"]);
         assert_eq!(names(&lib, ""), ["IMGP0001.PEF"]);
         assert_eq!(
-            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap(),
             [(pef.clone(), vec![jpg.clone()])]
         );
         assert!(lib.by_path(&pef).unwrap().is_some());
@@ -7883,7 +7878,8 @@ pub(crate) mod tests {
         assert_eq!(names(&lib, "kind:raw"), ["B0001234.3FR"]);
         assert_eq!(names(&lib, ""), ["B0001234.3FR"]);
         assert_eq!(
-            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap(),
             [(raw.clone(), vec![jpg.clone()])]
         );
         assert!(lib.by_path(&raw).unwrap().is_some());
@@ -7908,7 +7904,8 @@ pub(crate) mod tests {
         assert_eq!(names(&lib, "kind:raw"), ["CRW_0099.CRW"]);
         assert_eq!(names(&lib, ""), ["CRW_0099.CRW"]);
         assert_eq!(
-            lib.companions_in(std::slice::from_ref(&dir)).unwrap(),
+            lib.companions_in(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap(),
             [(raw.clone(), vec![jpg.clone()])]
         );
         assert!(lib.by_path(&raw).unwrap().is_some());
@@ -8060,11 +8057,14 @@ pub(crate) mod tests {
         let [a1, _, b1, b2] = two_bodies(&dir);
         let mut lib = Library::open_in_memory().unwrap();
         let order = |lib: &Library| -> Vec<String> {
-            lib.rows_under_canonical(std::slice::from_ref(&dir), crate::Order::TAKEN)
-                .unwrap()
-                .iter()
-                .map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned())
-                .collect()
+            lib.rows_under_canonical(
+                std::slice::from_ref(&dir.to_path_buf()),
+                crate::Order::TAKEN,
+            )
+            .unwrap()
+            .iter()
+            .map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
         };
         let days = |lib: &Library| -> Vec<(String, usize)> {
             lib.facet_counts(crate::Facet::Date, None, &Filter::parse("").unwrap())
@@ -8098,7 +8098,10 @@ pub(crate) mod tests {
         let by_hash = lib.rows_by_hash(&e.hash).unwrap();
         assert_eq!(by_hash[0].taken.as_deref(), Some("2026-09-20 00:01:00"));
         let rows = lib
-            .rows_under_canonical(std::slice::from_ref(&dir), crate::Order::TAKEN)
+            .rows_under_canonical(
+                std::slice::from_ref(&dir.to_path_buf()),
+                crate::Order::TAKEN,
+            )
             .unwrap();
         let (_, row) = rows.iter().find(|(p, _)| p.ends_with("b1.tif")).unwrap();
         assert_eq!(row.taken.as_deref(), Some("2026-09-20 00:01:00"));
@@ -12125,7 +12128,9 @@ pub(crate) mod tests {
         assert!(!report.stopped);
         assert_eq!(report.missing, 1);
         assert_eq!(
-            lib.paths_under(std::slice::from_ref(&dir)).unwrap().len(),
+            lib.paths_under(std::slice::from_ref(&dir.to_path_buf()))
+                .unwrap()
+                .len(),
             6
         );
         greycard_core::testing::remove_dir_retry(&dir);
@@ -12601,7 +12606,7 @@ pub(crate) mod tests {
         let mut lib = Library::open_in_memory().unwrap();
         lib.index_folder(&dir, &mut quiet()).unwrap();
         let rows = lib
-            .rows_under_canonical(std::slice::from_ref(&dir), crate::Order::NAME)
+            .rows_under_canonical(std::slice::from_ref(&dir.to_path_buf()), crate::Order::NAME)
             .unwrap();
         let by_name: HashMap<String, &crate::RowMeta> = rows
             .iter()
@@ -14531,7 +14536,7 @@ pub(crate) mod tests {
         // The same, through the filter and the rows.
         assert_eq!(names(&lib, "rating>=3"), ["both.tif", "only.tif"]);
         let rows = lib
-            .rows_under_canonical(std::slice::from_ref(&dir), crate::Order::NAME)
+            .rows_under_canonical(std::slice::from_ref(&dir.to_path_buf()), crate::Order::NAME)
             .unwrap();
         assert_eq!(rows.len(), 4);
 

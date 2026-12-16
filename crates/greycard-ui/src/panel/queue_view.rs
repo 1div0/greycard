@@ -676,11 +676,11 @@ mod tests {
     use greycard_edit::{Edit, Sidecar};
 
     struct Setup {
-        dir: PathBuf,
         files: Vec<PathBuf>,
         app: App,
         state: Rc<Shared>,
         worker: Rc<Worker>,
+        dir: crate::testing::Scratch,
     }
 
     /// A folder of `n` frames (empty files: nothing decodes them), each

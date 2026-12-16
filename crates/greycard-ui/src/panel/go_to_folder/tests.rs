@@ -25,7 +25,8 @@ struct Setup {
 fn setup(what: &str, version: bool) -> Setup {
     use greycard_library::fixture::{A7, R5, R6, write_frame};
     let dir = scratch_dir(&format!("go-to-folder-{what}"));
-    let dir = dunce::canonicalize(&dir).unwrap();
+    // Canonical already; the callers remove it.
+    let dir = dir.keep();
     let root = dir.join("photos");
     let mut files = Vec::new();
     for (k, name) in ["one", "two"].into_iter().enumerate() {

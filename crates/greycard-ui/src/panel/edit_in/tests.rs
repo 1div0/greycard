@@ -327,12 +327,12 @@ fn edit_in_takes_the_sheets_metadata() {
 }
 
 struct Setup {
-    dir: PathBuf,
     files: Vec<PathBuf>,
     writer: greycard_library::Library,
     app: App,
     state: Rc<Shared>,
     worker: Rc<Worker>,
+    dir: crate::testing::Scratch,
 }
 
 /// A root of a shoot of three frames, indexed, with the grid up

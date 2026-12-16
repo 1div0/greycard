@@ -2232,7 +2232,7 @@ fn a_preset_saved_from_a_picture_carries_no_display_curve() {
     let app = window(4);
     let (state, _worker) = state_for(&app, frames_with_a_jpeg());
     let dir = crate::testing::scratch_dir("preset-curve");
-    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.clone()));
+    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.to_path_buf()));
     app.invoke_select(2);
     app.set_exposure(0.3);
     app.invoke_preset_save_open();
@@ -2244,7 +2244,7 @@ fn a_preset_saved_from_a_picture_carries_no_display_curve() {
         "{}",
         app.get_status()
     );
-    let saved = preset::Store::at(dir.clone())
+    let saved = preset::Store::at(dir.to_path_buf())
         .find("Bright")
         .expect("saved")
         .preset;
@@ -3286,13 +3286,13 @@ fn a_masks_output_sharpen_travels_with_its_mask() {
         let (app, state, _worker) = two_frames();
         sky(&state);
         let dir = crate::testing::scratch_dir("preset-output-sharpen");
-        state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.clone()));
+        state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.to_path_buf()));
         app.invoke_preset_save_open();
         press_id(&app, "CarryList::uncheck-all");
         tick(&app, "mask.1");
         app.set_preset_name("Crisp sky".into());
         app.invoke_preset_saved();
-        let saved = preset::Store::at(dir.clone())
+        let saved = preset::Store::at(dir.to_path_buf())
             .find("Crisp sky")
             .expect("saved")
             .preset;
@@ -3348,7 +3348,7 @@ fn paste_mask_leaves_a_frame_at_the_most_masks_as_it_is() {
 fn enter_on_a_preset_check_saves_once_named() {
     let (app, state, _worker) = two_frames();
     let dir = crate::testing::scratch_dir("preset-enter");
-    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.clone()));
+    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.to_path_buf()));
     app.invoke_preset_save_open();
     assert!(app.get_preset_open());
     let saves = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -3377,7 +3377,7 @@ fn enter_on_a_preset_check_saves_once_named() {
 fn the_preset_sheet_saves_a_single_part_and_a_single_mask() {
     let (app, state, _worker) = two_frames();
     let dir = crate::testing::scratch_dir("preset-parts");
-    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.clone()));
+    state.borrow_mut().develop.preset_store = Some(preset::Store::at(dir.to_path_buf()));
     app.invoke_preset_save_open();
     assert!(app.get_preset_open());
     // On to start: only the parts the edit changed.
@@ -3405,7 +3405,7 @@ fn the_preset_sheet_saves_a_single_part_and_a_single_mask() {
         app.get_status()
             .starts_with("saved Haze (1 section and 1 part)")
     );
-    let saved = preset::Store::at(dir.clone())
+    let saved = preset::Store::at(dir.to_path_buf())
         .find("Haze")
         .expect("saved")
         .preset;

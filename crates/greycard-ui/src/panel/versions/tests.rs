@@ -41,7 +41,7 @@ fn cells(st: &State) -> Vec<(usize, Option<String>)> {
 }
 
 /// A folder of `n` frames on disk, nothing written yet.
-fn disk_folder(what: &str, n: usize) -> (PathBuf, Vec<PathBuf>) {
+fn disk_folder(what: &str, n: usize) -> (crate::testing::Scratch, Vec<PathBuf>) {
     let dir = crate::testing::scratch_dir(what);
     std::fs::create_dir_all(&dir).unwrap();
     let files: Vec<PathBuf> = (0..n)
@@ -560,13 +560,13 @@ fn a_roots_view_lists_versions_from_the_index() {
 /// the version (its own line unedited); every frame standing in from its
 /// row.
 struct Indexed {
-    dir: PathBuf,
     a: PathBuf,
     id: String,
     db: PathBuf,
     app: App,
     state: Rc<Shared>,
     worker: Rc<Worker>,
+    dir: crate::testing::Scratch,
 }
 
 fn indexed_shoot(what: &str) -> Indexed {

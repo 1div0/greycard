@@ -979,7 +979,8 @@ mod tests {
     }
 
     fn scratch(what: &str) -> Scratch {
-        Scratch(greycard_engine::testing::scratch_dir(what))
+        // Our own guard removes it.
+        Scratch(greycard_engine::testing::scratch_dir(what).keep())
     }
 
     const WINDOWS: Option<Backend> = Some(Dx12);

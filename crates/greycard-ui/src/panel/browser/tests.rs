@@ -3241,7 +3241,8 @@ fn a_refused_turn_in_a_selection_keeps_its_words_over_the_develop() {
 /// the frame's raw, and the edit placed on it.
 fn owed_under_the_panel(name: &str) -> (App, Rc<crate::Shared>, Rc<Worker>, PathBuf, Edit) {
     use greycard_edit::mask::{Component, Mask, Shape};
-    let dir = crate::testing::scratch_dir(name);
+    // The callers remove it, by the raw's folder.
+    let dir = crate::testing::scratch_dir(name).keep();
     let raw = dir.join("IMG_0000.CR3");
     std::fs::write(&raw, b"not a raw").unwrap();
     let mut placed = Edit::default();

@@ -2388,7 +2388,7 @@ mod tests {
             format!("{name}.download"),
             format!("{name}.!sync"),
         ] {
-            for folder in [dir.clone(), dir.join(SIDECAR_FOLDER)] {
+            for folder in [dir.to_path_buf(), dir.join(SIDECAR_FOLDER)] {
                 let at = folder.join(&writing);
                 std::fs::write(&at, b"").unwrap();
                 assert!(!Sidecar::surely_none(&raw), "{}", at.display());

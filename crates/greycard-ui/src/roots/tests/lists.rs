@@ -461,7 +461,9 @@ fn a_frame_deleted_after_a_backup_is_gone_not_followed_to_the_copy() {
     std::fs::remove_file(&files[1]).unwrap();
     writer.index_folder(&shoot, &mut |_| {}).unwrap();
     // The all-roots view's list: the copy is under the root too.
-    let listed = writer.paths_under(std::slice::from_ref(&dir)).unwrap();
+    let listed = writer
+        .paths_under(std::slice::from_ref(&dir.to_path_buf()))
+        .unwrap();
     assert_eq!(listed.len(), 3);
     let row = merge_read(&state, &app, &worker, listed.clone(), Some(&db));
     {
@@ -1159,7 +1161,7 @@ fn a_root_that_does_not_answer_costs_one_look_and_no_more_waits() {
     let gone = dir.join("gone");
     let real = Checks::new(online);
     assert_eq!(
-        real.offline(&[dir.clone(), gone.clone()], ROOT_WAIT),
+        real.offline(&[dir.to_path_buf(), gone.clone()], ROOT_WAIT),
         HashSet::from([gone])
     );
     crate::testing::remove_dir_retry(&dir);

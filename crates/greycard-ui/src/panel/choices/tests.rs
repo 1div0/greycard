@@ -243,7 +243,8 @@ struct Archives {
 fn archives(what: &str, n: usize) -> Archives {
     let dir = crate::testing::scratch_dir(&format!("choices-{what}"));
     std::fs::create_dir_all(&dir).unwrap();
-    let dir = dunce::canonicalize(&dir).unwrap();
+    // Canonical already; the callers remove it.
+    let dir = dir.keep();
     let local = dir.join("local");
     let shoot = local.join("shoot");
     std::fs::create_dir_all(&shoot).unwrap();

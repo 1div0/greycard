@@ -2182,7 +2182,7 @@ fn four_three(
     App,
     Rc<crate::Shared>,
     std::path::PathBuf,
-    std::path::PathBuf,
+    crate::testing::Scratch,
 ) {
     let dir = crate::testing::scratch_dir(name);
     let raw = dir.join("P1010001.ORF");

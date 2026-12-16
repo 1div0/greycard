@@ -893,7 +893,7 @@ mod tests {
     #[test]
     fn the_store_keeps_a_frame_in_one_stack_and_drops_a_stack_of_one() {
         let dir = crate::testing::scratch_dir("stacks-store");
-        let mut store = Store::load(dir.clone());
+        let mut store = Store::load(dir.to_path_buf());
         let first = store.make(vec![r("/s/a", None), r("/s/b", None), r("/s/c", None)]);
         assert!(file_of(&dir, &first).exists());
         // b and d into a second: the first keeps a and c.
@@ -911,7 +911,7 @@ mod tests {
         assert!(store.set_open(&second, true));
         assert!(!store.set_open(&second, true));
         // Read back as written.
-        let back = Store::load(dir.clone());
+        let back = Store::load(dir.to_path_buf());
         assert_eq!(back.list, store.list);
         // A pass found d renamed in its folder and b rewritten.
         let third = store.make(vec![r("/s/e", None), r("/s/f", None), r("/s/g", None)]);
@@ -967,7 +967,7 @@ mod tests {
         assert_eq!(hints(&store, &fifth), ["/s/in/j", "/s/in/k"]);
         assert_eq!(hints(&store, &second), [at("/u", "d2"), at("/u", "b")]);
         assert!(store.by_hint.contains_key(&at("/u", "h")));
-        assert_eq!(Store::load(dir.clone()).list, store.list, "written");
+        assert_eq!(Store::load(dir.to_path_buf()).list, store.list, "written");
         assert!(!store.heal(Found {
             moved: &[],
             folders: &[(PathBuf::from("/s"), PathBuf::from("/u"))],
@@ -1001,7 +1001,7 @@ mod tests {
         assert!(store.stack(&third).is_none());
         assert!(store.unstack(&second));
         assert!(store.list.is_empty());
-        assert!(Store::load(dir.clone()).list.is_empty());
+        assert!(Store::load(dir.to_path_buf()).list.is_empty());
         crate::testing::remove_dir_retry(&dir);
     }
 
@@ -1012,7 +1012,7 @@ mod tests {
     #[test]
     fn a_file_changed_on_disk_is_taken_as_it_stands() {
         let dir = crate::testing::scratch_dir("stacks-disk");
-        let mut store = Store::load(dir.clone());
+        let mut store = Store::load(dir.to_path_buf());
         let gone = store.make(vec![r("/s/a", None), r("/s/b", None)]);
         std::fs::remove_file(file_of(&dir, &gone)).unwrap();
         store.set_open(&gone, true);

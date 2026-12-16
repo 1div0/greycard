@@ -5103,7 +5103,7 @@ fn a_depth_shape_without_its_model_offers_the_fetch_and_is_not_failed() {
 fn a_subject_added_and_declined(
     name: &str,
     more: &[&str],
-) -> Option<(App, Rc<Shared>, std::path::PathBuf)> {
+) -> Option<(App, Rc<Shared>, crate::testing::Scratch)> {
     let (app, state, dir) = a_mask_with_no_models(name)?;
     for kind in more {
         app.invoke_add_shape((*kind).into(), "Add".into());
@@ -5260,7 +5260,7 @@ fn a_declined_download_leaves_the_mask_its_other_shapes() {
 /// A window on the Masks tab with a new mask chosen and no model in
 /// the store, for a shape's button to be pressed in. Nothing where the
 /// runtime cannot be had at all.
-fn a_mask_with_no_models(name: &str) -> Option<(App, Rc<Shared>, std::path::PathBuf)> {
+fn a_mask_with_no_models(name: &str) -> Option<(App, Rc<Shared>, crate::testing::Scratch)> {
     let dir = crate::testing::scratch_dir(name);
     let app = window(1);
     let (state, _worker) = crate::testing::state_for(&app, Vec::new());

@@ -686,8 +686,12 @@ Enabled=true
             "RawTherapee profiles found beside 2 frames"
         );
         // Another folder open: the bar goes with its folder.
-        state.borrow_mut().views.recent.open = Some(dir.clone());
-        state.borrow_mut().rawtherapee.looked.insert(dir.clone(), 0);
+        state.borrow_mut().views.recent.open = Some(dir.to_path_buf());
+        state
+            .borrow_mut()
+            .rawtherapee
+            .looked
+            .insert(dir.to_path_buf(), 0);
         folder_opened(&mut state.borrow_mut(), &app);
         assert_eq!(app.get_rt_offer(), "");
         state.borrow_mut().views.recent.open = Some(shots.clone());
@@ -792,7 +796,7 @@ Enabled=true
         {
             let mut st = state.borrow_mut();
             st.window.write_sidecars = true;
-            st.views.library.offline.insert(dir.clone());
+            st.views.library.offline.insert(dir.to_path_buf());
             st.views.recent.open = Some(shots.clone());
         }
         folder_opened(&mut state.borrow_mut(), &app);
@@ -948,8 +952,12 @@ Enabled=true
         assert!(!state.borrow().rawtherapee.answered.contains(&shots));
         assert!(!answered_in(&settings_file, &shots));
         // Another folder, then this one again: the offer is back.
-        state.borrow_mut().views.recent.open = Some(dir.clone());
-        state.borrow_mut().rawtherapee.looked.insert(dir.clone(), 0);
+        state.borrow_mut().views.recent.open = Some(dir.to_path_buf());
+        state
+            .borrow_mut()
+            .rawtherapee
+            .looked
+            .insert(dir.to_path_buf(), 0);
         folder_opened(&mut state.borrow_mut(), &app);
         assert_eq!(app.get_rt_offer(), "");
         state.borrow_mut().views.recent.open = Some(shots.clone());

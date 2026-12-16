@@ -311,17 +311,8 @@ mod tests {
     use super::*;
     use crate::testing::{by_id, click, count_id, settle, state_for, window};
 
-    fn scratch(what: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-ui-recent-{what}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dunce::canonicalize(&dir).unwrap()
+    fn scratch(what: &str) -> crate::testing::Scratch {
+        crate::testing::scratch_dir(&format!("ui-recent-{what}"))
     }
 
     /// A folder of one frame, which the browser lists by its name.
@@ -555,8 +546,8 @@ mod tests {
         let dir = scratch("start-view");
         let (a, b) = (shoot(&dir.join("a")), shoot(&dir.join("b")));
         let view = crate::roots::View::Branch {
-            root: dir.clone(),
-            folder: dir.clone(),
+            root: dir.to_path_buf(),
+            folder: dir.to_path_buf(),
             deep: false,
         };
         let app = window(0);

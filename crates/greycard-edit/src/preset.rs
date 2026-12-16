@@ -2156,6 +2156,7 @@ mod tests {
         std::fs::write(&path, &mine).unwrap();
         store.seed();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), mine);
+        greycard_core::testing::remove_dir_retry(&d);
     }
 
     /// Every shipped preset is seeded once, into a new store and into

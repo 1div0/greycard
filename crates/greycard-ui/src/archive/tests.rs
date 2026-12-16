@@ -2,17 +2,8 @@ use super::*;
 use greycard_edit::Placement;
 use greycard_library::fixture::{A7, R5, R6, write_frame};
 
-pub fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-ui-archive-{what}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dunce::canonicalize(&dir).unwrap()
+pub fn scratch(what: &str) -> greycard_engine::testing::Scratch {
+    greycard_engine::testing::scratch_dir(&format!("ui-archive-{what}"))
 }
 
 /// A rated sidecar on `frame`, saved `times` times, in `placement`.

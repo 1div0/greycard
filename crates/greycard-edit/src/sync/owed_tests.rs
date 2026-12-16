@@ -26,7 +26,7 @@ fn stamp(at: u64, host: &str) -> Stamp {
 /// Copies of one frame's sidecar, each in a folder of its own under one
 /// scratch folder.
 struct Copies {
-    dir: PathBuf,
+    dir: greycard_core::testing::Scratch,
     n: usize,
 }
 
@@ -71,12 +71,6 @@ impl Copies {
         j.save_unchecked_stamped(&raw, Placement::Beside, &stamp(at, "join"))
             .unwrap();
         raw
-    }
-}
-
-impl Drop for Copies {
-    fn drop(&mut self) {
-        greycard_core::testing::remove_dir_retry(&self.dir);
     }
 }
 

@@ -58,20 +58,8 @@ fn the_window_pass_says_a_rename_it_completes() {
     crate::testing::remove_dir_retry(&dir);
 }
 
-fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-ui-library-{what}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    // Canonical, as the indexer makes a root before it walks it:
-    // on macOS the temp dir is a symlink, and a hang hook's prefix
-    // check on the uncanonical path would never match.
-    dunce::canonicalize(&dir).unwrap()
+fn scratch(what: &str) -> crate::testing::Scratch {
+    crate::testing::scratch_dir(&format!("ui-library-{what}"))
 }
 
 /// A folder of five frames on a library of the test's own: two
@@ -622,7 +610,7 @@ fn the_indexer_is_busy_from_an_ask_until_its_pass_is_done() {
         }
     };
     idle(&indexer);
-    indexer.roots(vec![dir.clone()]);
+    indexer.roots(vec![dir.to_path_buf()]);
     loop {
         match rx.recv_timeout(Duration::from_secs(20)) {
             Ok(Told::Background { launch: true, .. }) => break,

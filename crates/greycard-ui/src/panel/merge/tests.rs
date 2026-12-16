@@ -509,13 +509,13 @@ fn a_panorama_is_merged_named_stacked_and_given_its_reference_edit() {
 /// `heard` makes of the shoot's folder told each progress line, and
 /// what is left to look at.
 struct Turned {
-    dir: PathBuf,
     out: PathBuf,
     folder: PathBuf,
     writer: greycard_library::Library,
     app: App,
     state: Rc<Shared>,
     worker: Rc<Worker>,
+    dir: crate::testing::Scratch,
 }
 
 fn turned_merged(
@@ -769,7 +769,6 @@ fn a_panorama_whose_second_run_fails_keeps_its_first() {
 /// whose worker opens frames for real and says so to the test, and
 /// a merge of the old kind beside it, with no recipe.
 struct Rig {
-    dir: PathBuf,
     root: PathBuf,
     shoot: PathBuf,
     files: Vec<PathBuf>,
@@ -780,6 +779,7 @@ struct Rig {
     state: Rc<Shared>,
     worker: Rc<Worker>,
     heard: std::sync::mpsc::Receiver<crate::worker::Outcome>,
+    dir: crate::testing::Scratch,
 }
 
 fn rig(name: &str) -> Rig {

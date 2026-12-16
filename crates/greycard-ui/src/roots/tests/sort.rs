@@ -11,7 +11,7 @@ use slint::platform::Key;
 /// Two bodies' frames in two folders of one root, their letter prefixes
 /// apart and their capture times interleaved: `b/_DSC0001` at 10:00:00,
 /// `a/IMG_0001` at :01, `b/_DSC0002` at :02, `a/IMG_0002` at :03.
-fn two_bodies(what: &str) -> (PathBuf, PathBuf, greycard_library::Library) {
+fn two_bodies(what: &str) -> (crate::testing::Scratch, PathBuf, greycard_library::Library) {
     let dir = scratch(what);
     let root = dir.join("root");
     let (a, b) = (root.join("a"), root.join("b"));

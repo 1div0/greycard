@@ -1773,8 +1773,7 @@ fn the_primary_button_reads_export_and_the_row_names_the_subfolder() {
 
 #[test]
 fn overwrite_names_every_file_there_and_waits_for_an_answer() {
-    let dir = std::env::temp_dir().join(format!("greycard-overwrite-{}", std::process::id()));
-    crate::testing::remove_dir_retry(&dir);
+    let dir = crate::testing::scratch_dir("overwrite");
     std::fs::create_dir_all(dir.join("export")).unwrap();
     let files: Vec<PathBuf> = (0..3)
         .map(|i| {
@@ -1788,7 +1787,7 @@ fn overwrite_names_every_file_there_and_waits_for_an_answer() {
         std::fs::write(dir.join("export").join(format!("IMG_{i:04}.jpg")), b"").unwrap();
     }
     let app = crate::testing::window(3);
-    let (state, _worker) = crate::testing::state_for(&app, files);
+    let (state, worker) = crate::testing::state_for(&app, files);
     {
         let mut st = state.borrow_mut();
         st.current = Some(0);
@@ -1858,6 +1857,9 @@ fn overwrite_names_every_file_there_and_waits_for_an_answer() {
     assert!(!app.get_overwrite_open());
     assert!(state.borrow().work.exporting.is_some());
     state.borrow_mut().work.exporting = None;
+    // The sets the worker took make the export folder again if they
+    // run on past the removal.
+    assert!(worker.stop_all(Duration::from_secs(20)), "the worker stops");
     crate::testing::remove_dir_retry(&dir);
 }
 
@@ -1917,7 +1919,7 @@ fn overwrite_if_changed_asks_about_every_file_not_proved_ours() {
         std::fs::write(out, b"as-written").unwrap();
     }
     let app = crate::testing::window(4);
-    let (state, _worker) = crate::testing::state_for(&app, files.clone());
+    let (state, worker) = crate::testing::state_for(&app, files.clone());
     app.set_export_subfolder("export".into());
     app.set_export_on_exists("Overwrite if changed".into());
     {
@@ -1974,6 +1976,9 @@ fn overwrite_if_changed_asks_about_every_file_not_proved_ours() {
         .clone()
         .expect("export started after confirmation");
     assert_eq!(confirmed.on_exists, export::OnExists::OverwriteIfChanged);
+    // The set the worker took makes its folder again if it runs on
+    // past the removal.
+    assert!(worker.stop_all(Duration::from_secs(20)), "the worker stops");
     crate::testing::remove_scratch(state, &dir);
 }
 
@@ -1998,7 +2003,7 @@ fn keep_both_under_overwrite_if_changed_writes_beside_only_what_was_named() {
         std::fs::write(out, b"as-written").unwrap();
     }
     let app = crate::testing::window(4);
-    let (state, _worker) = crate::testing::state_for(&app, files.clone());
+    let (state, worker) = crate::testing::state_for(&app, files.clone());
     app.set_export_subfolder("export".into());
     app.set_export_on_exists("Overwrite if changed".into());
     {
@@ -2035,6 +2040,9 @@ fn keep_both_under_overwrite_if_changed_writes_beside_only_what_was_named() {
         .expect("export started after Keep both");
     assert_eq!(set.on_exists, export::OnExists::OverwriteIfChanged);
     assert_eq!(set.beside, vec![outs[3].clone()]);
+    // The set the worker took makes its folder again if it runs on
+    // past the removal.
+    assert!(worker.stop_all(Duration::from_secs(20)), "the worker stops");
     crate::testing::remove_scratch(state, &dir);
 }
 
@@ -2458,7 +2466,7 @@ fn a_set_of_one_ends_on_the_file_s_own_line() {
     {
         let mut st = state.borrow_mut();
         st.current = Some(0);
-        st.work.export_last_folder = Some(dir.clone());
+        st.work.export_last_folder = Some(dir.to_path_buf());
     }
     app.invoke_export();
     let set = state.borrow().work.exporting.clone().expect("the set");
@@ -2577,7 +2585,7 @@ fn an_end_that_says_more_than_success_holds_the_card() {
     {
         let mut st = state.borrow_mut();
         st.current = Some(0);
-        st.work.export_last_folder = Some(dir.clone());
+        st.work.export_last_folder = Some(dir.to_path_buf());
     }
     let source = state.borrow().files[0].clone();
     // One set run to its end: `done` for each frame, then `tally`.
@@ -4650,14 +4658,18 @@ fn a_waiting_frame_its_header_measures_is_exported_on_the_first_press() {
 
 /// Starts an export of the folder's three frames into a scratch
 /// folder, with no dialog, and hands back the set and the folder.
-fn export_three(app: &App, state: &Rc<Shared>, name: &str) -> (Arc<queue::Set>, PathBuf) {
+fn export_three(
+    app: &App,
+    state: &Rc<Shared>,
+    name: &str,
+) -> (Arc<queue::Set>, crate::testing::Scratch) {
     let dir = crate::testing::scratch_dir(name);
     std::fs::create_dir_all(&dir).unwrap();
     {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.views.picked = vec![0, 1, 2];
-        st.work.export_last_folder = Some(dir.clone());
+        st.work.export_last_folder = Some(dir.to_path_buf());
     }
     app.set_set_count(3);
     app.invoke_export();
@@ -4875,7 +4887,7 @@ fn a_failed_frame_is_said_on_the_card_until_closed() {
     wait(&app, 60);
     assert_eq!(crate::testing::count_id(&app, "App::export-card"), 1);
     // A new export takes the card back.
-    let (set, _) = export_three(&app, &state, "export-card-failed");
+    let (set, _again) = export_three(&app, &state, "export-card-failed");
     assert_eq!(card_line(&app), "exporting 3 frames...");
     assert_eq!(card_action(&app), crate::tr!("Stop"));
     deliver(

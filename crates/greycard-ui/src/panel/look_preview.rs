@@ -420,7 +420,7 @@ mod tests {
     struct Setup {
         app: App,
         state: Rc<Shared>,
-        dir: PathBuf,
+        dir: crate::testing::Scratch,
     }
 
     /// A window on three frames, the first open with Mono kept at 60%,

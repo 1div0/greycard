@@ -1495,7 +1495,7 @@ fn a_raw_with_no_camera_picture_is_developed_for_the_loupe_and_the_lightbox() {
     thumbs.seed_split(Default::default());
     let cache: crate::worker::ThumbCache = Arc::new(Mutex::new(Some(thumbs)));
     let previews = Arc::new(crate::previews::Previews::new(cache));
-    previews.set_roots(vec![dir.clone()]);
+    previews.set_roots(vec![dir.to_path_buf()]);
     let (hash, stamp) = crate::previews::Previews::key_of(&raw).unwrap();
     previews.note(&raw, crate::worker::file_stat(&raw).unwrap(), &hash);
     let run = |want: &Want| {

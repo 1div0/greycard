@@ -4692,7 +4692,7 @@ pub(crate) mod tests {
     }
 
     struct Setup {
-        dir: PathBuf,
+        dir: greycard_core::testing::Scratch,
         catalog: PathBuf,
         here: PathBuf,
         options: Options,
@@ -5831,7 +5831,10 @@ pub(crate) mod tests {
     /// the develop settings given, written by an import: where it is,
     /// where its frames are, and the report. Large enough that a 5
     /// degree turn of the whole frame runs well past the edge.
-    fn past_edge_shoot(what: &str, frames: &[(&str, String)]) -> (PathBuf, PathBuf, Report) {
+    fn past_edge_shoot(
+        what: &str,
+        frames: &[(&str, String)],
+    ) -> (greycard_core::testing::Scratch, PathBuf, Report) {
         let dir = scratch(&format!("lrcat-{what}"));
         let catalog = dir.join("Past.lrcat");
         let here = dir.join("photos");

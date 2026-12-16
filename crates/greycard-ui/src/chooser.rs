@@ -701,8 +701,8 @@ mod tests {
     fn a_chooser_opens_on_the_nearest_folder_that_is_there() {
         let dir = crate::testing::scratch_dir("nearest-folder");
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(nearest_folder(&dir), dir);
-        assert_eq!(nearest_folder(&dir.join("gone").join("deeper")), dir);
+        assert_eq!(nearest_folder(&dir), dir.path());
+        assert_eq!(nearest_folder(&dir.join("gone").join("deeper")), dir.path());
         crate::testing::remove_dir_retry(&dir);
     }
 

@@ -47,7 +47,7 @@ fn a_launch_in_cull_takes_the_open_note_off_once_the_loupe_draws() {
             crate::testing::remove_dir_retry(&self.1);
         }
     }
-    let _unload = Unload(state.clone(), dir.clone());
+    let _unload = Unload(state.clone(), dir.to_path_buf());
     let restored = state.borrow().path_of(1).clone();
     assert_eq!(crate::open_note::start_in(&dir, Some(&restored)), None);
     let note = dir.join("opening");
@@ -81,9 +81,9 @@ struct Kept {
     state: Rc<Shared>,
     worker: Rc<Worker>,
     files: Vec<PathBuf>,
-    dir: PathBuf,
     choices: crate::panel::startup::Choices,
     _timer: slint::Timer,
+    dir: crate::testing::Scratch,
 }
 
 impl Drop for Kept {
@@ -1304,6 +1304,7 @@ fn a_never_edited_tile_is_made_at_the_one_frame_view_s_edit() {
     }
     assert_eq!(edited.shows_tile(&frame), Shows::Camera);
     crate::WORKER.with(|w| *w.borrow_mut() = None);
+    assert!(worker.stop_all(Duration::from_secs(20)), "the worker stops");
     crate::testing::remove_scratch(state, &dir);
 }
 
@@ -5919,16 +5920,9 @@ fn the_filter_key_opens_the_grid_from_the_loupe() {
 /// and b.tif in its rejects folder flagged reject, a's sidecar
 /// beside it with an XMP, b's under the hidden folder. The scratch
 /// folder, the shoot, and the three frames in that order.
-fn shoot_with_rejects(what: &str) -> (PathBuf, PathBuf, Vec<PathBuf>) {
+fn shoot_with_rejects(what: &str) -> (crate::testing::Scratch, PathBuf, Vec<PathBuf>) {
     use greycard_library::fixture::{A7, R5, R6, write_frame};
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-ui-back-{what}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let dir = crate::testing::Scratch::new(&format!("ui-back-{what}"));
     let shoot = dir.join("shoot");
     let rejects = cull::rejects_dir(&shoot);
     std::fs::create_dir_all(&rejects).unwrap();
@@ -6630,7 +6624,8 @@ fn an_edited_frame_and_one_untouched(what: &str) -> (PathBuf, Vec<PathBuf>) {
     use greycard_library::fixture::{A7, R5, write_frame};
     let dir = crate::testing::scratch_dir(&format!("ui-cull-quit-{what}"));
     std::fs::create_dir_all(&dir).unwrap();
-    let dir = dunce::canonicalize(&dir).unwrap();
+    // Canonical already; the callers remove it.
+    let dir = dir.keep();
     let files = vec![dir.join("a.tif"), dir.join("b.tif")];
     write_frame(&files[0], &R5, 1);
     write_frame(&files[1], &A7, 2);
@@ -7948,7 +7943,12 @@ fn read_landed(path: &Path) {
 fn cull_on_files(
     what: &str,
     files: &[&[u8]],
-) -> (App, Rc<Shared>, Rc<crate::worker::Worker>, PathBuf) {
+) -> (
+    App,
+    Rc<Shared>,
+    Rc<crate::worker::Worker>,
+    crate::testing::Scratch,
+) {
     let dir = crate::testing::scratch_dir(what);
     let names: Vec<PathBuf> = files
         .iter()

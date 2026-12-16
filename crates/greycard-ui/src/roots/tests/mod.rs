@@ -146,17 +146,8 @@ fn merge_read(
 
 /// A folder of this test's own, canonical, as the index keys
 /// folders (macOS's temporary directory is behind a link).
-fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "greycard-ui-roots-{what}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dunce::canonicalize(&dir).unwrap()
+fn scratch(what: &str) -> crate::testing::Scratch {
+    crate::testing::scratch_dir(&format!("ui-roots-{what}"))
 }
 
 fn frames(dir: &Path, names: &[&str]) -> Vec<PathBuf> {
@@ -176,7 +167,7 @@ fn frames(dir: &Path, names: &[&str]) -> Vec<PathBuf> {
 fn three_under_a_root(
     what: &str,
 ) -> (
-    PathBuf,
+    crate::testing::Scratch,
     greycard_library::Library,
     App,
     Rc<Shared>,
@@ -246,7 +237,7 @@ fn open_three(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, dir: &Path) {
 fn rated_under_a_root(
     what: &str,
 ) -> (
-    PathBuf,
+    crate::testing::Scratch,
     Vec<PathBuf>,
     greycard_library::Library,
     App,
@@ -293,13 +284,13 @@ fn rated_under_a_root(
 /// and the all-roots view of it landed: what the review's repros
 /// start from.
 struct Shoot {
-    dir: PathBuf,
     d: PathBuf,
     e: PathBuf,
     writer: greycard_library::Library,
     app: App,
     state: Rc<Shared>,
     worker: Rc<Worker>,
+    dir: crate::testing::Scratch,
 }
 
 impl Shoot {

@@ -23,7 +23,7 @@ fn from_luma(rgb: &Rgb8) -> da3::Raw {
 }
 
 /// A frame of our own writing, in a scratch folder, and its size.
-fn frame(what: &str) -> (PathBuf, PathBuf, (usize, usize)) {
+fn frame(what: &str) -> (crate::testing::Scratch, PathBuf, (usize, usize)) {
     let dir = crate::testing::scratch_dir(what);
     let file = dir.join("frame.dng");
     crate::testing::linear_dng(&file, 192, 128, "Greycard", "Depth Test");

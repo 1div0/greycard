@@ -18,7 +18,7 @@ pub(super) fn later() -> sync::Stamp {
 
 /// A frame with a sidecar saved at 0.25, and that sidecar as a window
 /// reads it.
-fn saved(name: &str) -> (PathBuf, PathBuf, Sidecar) {
+fn saved(name: &str) -> (greycard_core::testing::Scratch, PathBuf, Sidecar) {
     let dir = scratch(name);
     let raw = dir.join("IMG_0001.CR3");
     let mut s = Sidecar::default();
@@ -31,7 +31,10 @@ fn saved(name: &str) -> (PathBuf, PathBuf, Sidecar) {
 
 /// A frame whose sidecar was last written by a build from before
 /// revisions, with `states` exposures, and that sidecar as read.
-fn saved_before_revisions(name: &str, states: &[f32]) -> (PathBuf, PathBuf, Sidecar) {
+fn saved_before_revisions(
+    name: &str,
+    states: &[f32],
+) -> (greycard_core::testing::Scratch, PathBuf, Sidecar) {
     let dir = scratch(name);
     let raw = dir.join("IMG_0001.CR3");
     let mut base = Sidecar::default();
