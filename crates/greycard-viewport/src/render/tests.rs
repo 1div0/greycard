@@ -5484,6 +5484,93 @@ fn the_shaders_hue_and_stretch_hold_at_their_ends() {
     }
 }
 
+/// The camera profile's curve in the shader takes a NaN to black, as
+/// `ProfileTone::apply` and `ToneCurve::at` do on the CPU. The NaN is
+/// made where #640 found it, in the matrix into ProPhoto: a scene
+/// pixel past f32's range on both sides, `inf - inf` in each row. The
+/// range is passed by a scale read at run time: a NaN the probe made
+/// in a branch of its own did not reach the matrix on the card. On an
+/// RX 7800 XT under Vulkan the clip compared the NaN over zero, and it
+/// came out white.
+#[test]
+fn the_profile_curve_takes_a_nan_to_black_on_the_gpu() {
+    use greycard_core::tone_curve::ToneCurve;
+    use greycard_render::profile_tone::ProfileTone;
+    let Some((device, queue)) = device("the profile curve's NaN check") else {
+        return;
+    };
+    let wgsl = include_str!("../viewport.wgsl");
+    let curve = std::sync::Arc::new(ToneCurve::new(&[[0.0, 0.0], [0.5, 0.7], [1.0, 1.0]]).unwrap());
+    let tone = ProfileTone::new(curve.clone(), None);
+    let (to, from) = ProfileTone::matrices();
+    let row = |r: &[f32; 3]| format!("vec4<f32>({:e}, {:e}, {:e}, 0.0), ", r[0], r[1], r[2]);
+    let rows: String = to.iter().chain(from.iter()).map(row).collect();
+    let table: String = curve.table().iter().map(|v| format!("{v:e}, ")).collect();
+    // A scene pixel and the scale it is taken by, each; the curve is
+    // read at its red and green summed. The first is infinite with
+    // both signs, and NaN in every channel into ProPhoto and in the
+    // sum; the second is infinite.
+    let cases: [([f32; 3], f32); 5] = [
+        ([3e38, -3e38, 3e38], 4.0),
+        ([3e38, 3e38, 3e38], 4.0),
+        ([0.18, 0.18, 0.18], 1.0),
+        ([0.4, 0.1, 0.02], 1.0),
+        ([3.0, 0.5, 0.0], 1.0),
+    ];
+    let scene = |(c, k): &([f32; 3], f32)| c.map(|v| v * k);
+    let nan = scene(&cases[0]);
+    for r in to {
+        let terms = [r[0] * nan[0], r[1] * nan[1], r[2] * nan[2]];
+        assert!(
+            terms.contains(&f32::INFINITY) && terms.contains(&f32::NEG_INFINITY),
+            "the first case is NaN into ProPhoto in any order: {terms:?}"
+        );
+    }
+    let inputs: String = cases
+        .iter()
+        .map(|(c, _)| format!("vec3<f32>({:e}, {:e}, {:e}), ", c[0], c[1], c[2]))
+        .collect();
+    let scales: String = cases.iter().map(|(_, k)| format!("{k:e}, ")).collect();
+    let source = format!(
+        "struct ProbeParams {{\n    pro_in0: vec4<f32>,\n    pro_in1: vec4<f32>,\n    \
+         pro_in2: vec4<f32>,\n    pro_out0: vec4<f32>,\n    pro_out1: vec4<f32>,\n    \
+         pro_out2: vec4<f32>,\n    profile: vec4<f32>,\n}}\n\
+         const p = ProbeParams({rows}vec4<f32>({gain:e}, 0.0, 0.0, 0.0));\n\
+         var<private> profile_curve: array<f32, {len}> = array<f32, {len}>({table});\n\
+         {}{}\
+         fn probe(i: u32) -> vec4<f32> {{\n    \
+         var cases = array<vec3<f32>, {n}>({inputs});\n    \
+         var scales = array<f32, {n}>({scales});\n    \
+         let s = cases[min(i, {last}u)] * scales[min(i, {last}u)];\n    \
+         return vec4<f32>(tone_profile(s), profile_curve_at(s.x + s.y));\n}}\n",
+        wgsl_fn(wgsl, "profile_curve_at"),
+        wgsl_fn(wgsl, "tone_profile"),
+        gain = tone.gain(),
+        len = curve.table().len(),
+        n = cases.len(),
+        last = cases.len() - 1,
+    );
+    let got = wgsl_probe(&device, &queue, &source, cases.len() as u32);
+    for (case, g) in cases.iter().zip(&got) {
+        let s = scene(case);
+        let want = tone.apply(s);
+        let at = curve.at(s[0] + s[1]);
+        for k in 0..3 {
+            assert!(
+                (g[k] - want[k]).abs() <= 1e-5,
+                "profile curve of {s:?}: {:?} against {want:?}",
+                &g[..3]
+            );
+        }
+        assert!(
+            (g[3] - at).abs() <= 1e-5,
+            "the curve at {}: {} against {at}",
+            s[0] + s[1],
+            g[3]
+        );
+    }
+}
+
 /// The viewport in a profile loaded from a file is its export: the
 /// finish into a wide one (D50) and a narrow one (inside sRGB) on the
 /// GPU is the CPU's that the export writes from, the gamut op bringing
