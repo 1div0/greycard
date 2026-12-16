@@ -936,3 +936,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§922. GPU work paced by one rule](notes/922-gpu-work-paced-by-one-rule.md) (2026-12-15)
 - [§923. An import takes the kinds and days chosen](notes/923-an-import-takes-the-kinds-and-days-chosen.md) (2026-12-15)
 - [§924. Hot pixel repair strength](notes/924-hot-pixel-repair-strength.md) (2026-12-16)
+- [§925. X-Trans CA fitted as a lens](notes/925-x-trans-ca-fitted-as-a-lens.md) (2026-12-16)

@@ -189,15 +189,11 @@ What we mean to build, in no order within a theme.
       low end leaves the mottling and color noise it asks to keep;
       the default renders as now, other stored values move, so it
       needs a look at renders first
-- [ ] The X-Trans CA correction's shortfall against Bayer's (86% and
-      98% of the error left where Bayer leaves 80% and 90%, §343): the
-      green the resample reads is the limit, a demosaic's green gains
-      0.4-0.9 dB in experiments; a sharper green that uses the red and
-      blue around each site as Markesteijn's first step does, at a
-      cost the correction can carry, then the vote again (the
-      stand-in's 0.77 under-read; a gain and votes on the sites were
-      both measured and not kept); a GPU version if the CPU's 0.65 s
-      becomes what a develop waits on
+- [ ] A sharper green for the X-Trans CA correction's resample, one
+      that uses the red and blue around each site as Markesteijn's
+      first step does: the corner fringes are fitted as a lens now
+      (§925), and the bench's figure against Bayer's (§343) has not
+      been taken again since
 - [ ] A tool for a broad out-of-focus color cast: §61's lavender bokeh
       discs, which the defringe cannot reach because the cast is wider
       than any local mean it takes (§74)

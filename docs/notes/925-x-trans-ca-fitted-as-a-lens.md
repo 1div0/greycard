@@ -1,4 +1,4 @@
-# X-Trans CA fitted as a lens (2026-12-12)
+# §925. X-Trans CA fitted as a lens
 
 The roadmap carried the X-Trans CA correction's shortfall against
 Bayer's (86% and 98% of the error left on the bench, where Bayer
@@ -186,8 +186,8 @@ on Kodak or on the frames, so it is not carried.
   needs `change`, which Bayer's resample does not make.
 - The bench's figure for the three together was not taken; the bench
   is mostly its floor, as above. The roadmap's line asked for a
-  sharper green; that remains open, and the line's figures and
-  diagnosis want rewriting from this section.
+  sharper green; that remains open, and the line is rewritten from
+  this section.
 
 The corrected red and blue of every X-Trans frame with CA correction
 on move, so this is process 9, and the edited pictures' recipes go
