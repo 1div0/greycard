@@ -207,6 +207,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Develop tools and film
 
+- [ ] Presets compared before applying: two or four applied side by
+      side for a moment, or a before/after split for one (issue 419)
+- [ ] A Reset that keeps the crop, straighten, and other geometry,
+      as Capture One's Reset Except Composition (issue 667)
 - [ ] The film's folded table for OkLCh into sRGB: ΔE up to 1.7
       between nodes at 33³ on the compression's creases, 0.27 at
       65³ (§886). Before that path is offered, a larger table for
@@ -384,6 +388,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] Compare on Developed at 1:1 from the raw's own develop, where
+      every tile shows the camera JPEG today, for checking focus on
+      bursts (issues 643 and 654)
+- [ ] Hierarchical keywords, the rest (issue 505): parents that only
+      organize, left out of exports (Lightroom's ~); aliases written
+      with a keyword; a grid of the recently applied; a rename
+      carried to every file and its sidecar, on a prompt
 - [ ] digiKam's pick labels (accepted, pending, rejected) read as
       flags, and its color labels and keyword tree
       (`digiKam:TagsList`, `lr:hierarchicalSubject`) read and
@@ -592,6 +603,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Export and interop with other apps
 
+- [ ] Edit in... in the frame menu before any app is set, choosing
+      it adding one on the spot (issue 593)
 - [ ] Lightroom catalogs older than Classic 15.2 imported, Lightroom
       6's first; today any schema but the two tested is refused,
       and it waits on a catalog to read (issue 613)

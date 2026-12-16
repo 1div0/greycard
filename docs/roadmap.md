@@ -22,11 +22,6 @@ and Diffusion, and a Lens blur by the picture's depth.
       issues 343 and 472). Not reproduced here. The switch is in
       (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
       the frame): the tester's word on it, then the default
-- [ ] On Metal the viewport's variant with a look table, a profile
-      curve, and the gamut op together drew far from the full shader
-      (issue 620; master only). It now draws through the full shader
-      there (PR 657), passing on an M3 Max; `cargo test -p
-      greycard-viewport` on an M4 confirms it
 - [ ] The Effects tab's name and key, and its sections' look and
       words, judged in the app and signed off (§874, §875, §894)
 - [ ] The Library filter's words signed off (§893): about 45 strings,
