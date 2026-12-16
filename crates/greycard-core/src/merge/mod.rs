@@ -1026,6 +1026,33 @@ pub mod testing {
         let (dx, dz) = (co * rx + s, -s * rx + co);
         let azimuth = dx.atan2(dz);
         let elevation = ry.atan2(dx.hypot(dz));
+        all_round(azimuth, elevation, c)
+    }
+
+    /// [`turned`] with the camera on its side: the frame turned `pitch`
+    /// radians about its sensor's width, the scene's horizon down the
+    /// sensor's height. Frames of it are a level panorama shot in
+    /// portrait, as the sensor lays them.
+    pub fn turned_on_side(
+        x: usize,
+        y: usize,
+        c: usize,
+        width: usize,
+        height: usize,
+        focal: f64,
+        pitch: f64,
+    ) -> f32 {
+        let rx = (x as f64 + 0.5 - width as f64 / 2.0) / focal;
+        let ry = (y as f64 + 0.5 - height as f64 / 2.0) / focal;
+        let (s, co) = pitch.sin_cos();
+        let (dy, dz) = (co * ry + s, -s * ry + co);
+        let azimuth = dy.atan2(dz);
+        let elevation = rx.atan2(dy.hypot(dz));
+        all_round(azimuth, elevation, c)
+    }
+
+    /// The light from direction `azimuth`, `elevation` at channel `c`.
+    fn all_round(azimuth: f64, elevation: f64, c: usize) -> f32 {
         let hash = |i: i64, j: i64, o: u64| {
             let mut h = (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
                 ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)

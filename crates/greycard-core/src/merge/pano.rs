@@ -505,12 +505,58 @@ impl Placement {
     /// The angles the frames span, horizontally and vertically in the
     /// reference's sensor, degrees; none for a planar model, which
     /// knows no angles.
+    ///
+    /// Measured about the sensor's height, as a cylinder down it lays
+    /// them, unless the frames turned about its width (a camera on its
+    /// side swept level): then the measure about the width, as the
+    /// cylinder across lays them, is the narrower across the turn, and
+    /// the one taken. Measured about the height, such a sweep reads
+    /// as tall as half a turn and wider than it is: a frame past
+    /// straight up reads as half a turn about the height.
     pub fn span(&self, lens: &FrameLens) -> Option<(f64, f64)> {
+        let down = self.measured(lens, Axis::Down)?;
+        if down.0 <= PLANAR_FIELD && down.1 <= PLANAR_FIELD {
+            return Some(down);
+        }
+        let across = self.measured(lens, Axis::Across)?;
+        // The turn about the width is never shorter than the elevation
+        // it crosses, and as long only where the frames went up and
+        // down, not sideways: rows of frames read taller about it.
+        let up_and_down = across.1 - down.1 < SAME_HEIGHT;
+        let refused = projection_for(down.0, down.1).is_err();
+        Some(if across.0 < down.1 && (up_and_down || refused) {
+            across
+        } else {
+            down
+        })
+    }
+
+    /// The span as the model's own projection lays it: about a
+    /// cylinder's axis, else as [`Placement::span`] chooses.
+    pub fn span_as_laid(&self, lens: &FrameLens) -> Option<(f64, f64)> {
+        match &self.model {
+            Model::Turned {
+                projection: Projection::Cylinder(axis),
+                ..
+            } => self.measured(lens, *axis),
+            _ => self.span(lens),
+        }
+    }
+
+    /// The frames' span as the cylinder about `axis` lays them: the
+    /// turn about it, and the elevation from the plane across it,
+    /// horizontally and vertically, degrees.
+    fn measured(&self, lens: &FrameLens, axis: Axis) -> Option<(f64, f64)> {
         let Model::Turned {
             focal, rotations, ..
         } = &self.model
         else {
             return None;
+        };
+        // The ray's part across the turn, its part along the axis.
+        let (side, along) = match axis {
+            Axis::Down => (0, 1),
+            Axis::Across => (1, 0),
         };
         let (cx, cy) = self.center();
         let outline = lens.outline(32);
@@ -518,24 +564,33 @@ impl Placement {
         let mut phi = (f64::MAX, f64::MIN);
         for r in rotations {
             let mid = times(r, [0.0, 0.0, 1.0]);
-            let t0 = mid[0].atan2(mid[2]);
+            let t0 = mid[side].atan2(mid[2]);
             for &(x, y) in &outline {
                 let d = times(r, [(x - cx) / focal, (y - cy) / focal, 1.0]);
                 // Unwrapped about the frame's own middle.
-                let t = t0 + wrap(d[0].atan2(d[2]) - t0);
-                // The elevation, not the turn about x: a ray far to the side
-                // is no higher for it.
-                let p = d[1].atan2(d[0].hypot(d[2]));
+                let t = t0 + wrap(d[side].atan2(d[2]) - t0);
+                // The elevation, not the turn about the other axis: a
+                // ray far round the turn is no higher for it.
+                let p = d[along].atan2(d[side].hypot(d[2]));
                 theta = (theta.0.min(t), theta.1.max(t));
                 phi = (phi.0.min(p), phi.1.max(p));
             }
         }
-        Some((
+        let (around, across) = (
             (theta.1 - theta.0).to_degrees(),
             (phi.1 - phi.0).to_degrees(),
-        ))
+        );
+        Some(match axis {
+            Axis::Down => (around, across),
+            Axis::Across => (across, around),
+        })
     }
 }
+
+/// How much taller, degrees, a sweep may read about the sensor's width
+/// than in elevation and still be one up and down: a hand's wobble
+/// reads a few degrees, a second row of frames ten or more.
+const SAME_HEIGHT: f64 = 5.0;
 
 /// An angle onto -pi to pi.
 fn wrap(a: f64) -> f64 {
@@ -1182,7 +1237,8 @@ impl Rect {
         let y = self.y.max(other.y);
         let r = (self.x + self.width).min(other.x + other.width);
         let b = (self.y + self.height).min(other.y + other.height);
-        (r > x && b > y).then_some(Rect {
+        // Lazily: apart, the sizes would go below zero.
+        (r > x && b > y).then(|| Rect {
             x,
             y,
             width: r - x,
@@ -1817,6 +1873,244 @@ mod tests {
         );
         let past = projection_for(200.0, 130.0).unwrap_err();
         assert!(past.contains("a cylinder holds up to 120"), "{past}");
+    }
+
+    /// Frames turned `step` degrees apart about the sensor's `axis`
+    /// (0 its width, 1 its height), `n` of them, the middle one the
+    /// identity.
+    fn swept(n: usize, step: f64, axis: usize) -> Vec<Mat3> {
+        (0..n)
+            .map(|k| {
+                let mut w = [0.0; 3];
+                w[axis] = (k as f64 - (n / 2) as f64) * step.to_radians();
+                rotation(w)
+            })
+            .collect()
+    }
+
+    /// The span of `rotations` at a wide lens on a landscape sensor (a
+    /// Micro Four Thirds frame at 12 mm, 72 by 51 degrees).
+    fn span_of(rotations: Vec<Mat3>) -> (f64, f64) {
+        Placement {
+            model: Model::Turned {
+                focal: 416.0,
+                rotations,
+                projection: Projection::Planar,
+            },
+            width: W,
+            height: H,
+        }
+        .span(&FrameLens::none(W, H))
+        .unwrap()
+    }
+
+    /// A level sweep with the camera on its side turns the frames about
+    /// the sensor's width: five frames 40 degrees apart go 160 degrees
+    /// plus a frame's height (51) around, seven 240 plus it, though the
+    /// outer frames pass straight up in the sensor's terms; four 40
+    /// apart and five 30 apart, which do not, read as their turn too,
+    /// not as the corners' spread about the height. The field
+    /// asks for the cylinder across, and, centered, the canvas is a
+    /// frame's width wide and the sweep's length tall.
+    #[test]
+    fn a_portrait_sweep_spans_its_turn() {
+        let height = 2.0 * (200.0f64 / 416.0).atan().to_degrees();
+        let width = 2.0 * (300.0f64 / 416.0).atan().to_degrees();
+        for (n, step) in [(4, 40.0), (5, 30.0), (5, 40.0), (7, 40.0)] {
+            let around = (n - 1) as f64 * step;
+            let rotations = swept(n, step, 0);
+            let (h, v) = span_of(rotations.clone());
+            assert!((v - (around + height)).abs() < 0.5, "{n}: {h}, {v}");
+            assert!((h - width).abs() < 0.5, "{n}: {h}, {v}");
+            let projection = projection_for(h, v);
+            assert_eq!(projection, Ok(Projection::Cylinder(Axis::Across)));
+            let lens = FrameLens::none(W, H);
+            let model = centered(
+                Model::Turned {
+                    focal: 416.0,
+                    rotations,
+                    projection: projection.unwrap(),
+                },
+                &lens,
+            );
+            let placement = Placement {
+                model,
+                width: W,
+                height: H,
+            };
+            // Each frame's middle lies down the canvas's middle line,
+            // its turn apart from the next.
+            let middles: Vec<(f64, f64)> = (0..n)
+                .map(|k| {
+                    placement
+                        .to_canvas(k, W as f64 / 2.0, H as f64 / 2.0)
+                        .unwrap()
+                })
+                .collect();
+            for p in middles.windows(2) {
+                assert!((p[0].0 - W as f64 / 2.0).abs() < 1e-6, "{p:?}");
+                assert!(((p[1].1 - p[0].1).abs() - 416.0 * step.to_radians()).abs() < 1e-6);
+            }
+            let (canvas, boxes) = canvas(&placement, &lens, n).unwrap();
+            assert!((canvas.width as f64 - W as f64).abs() <= 2.0, "{canvas:?}");
+            let tall = 416.0 * (around + height).to_radians();
+            assert!((canvas.height as f64 - tall).abs() <= 2.0, "{canvas:?}");
+            assert!(boxes.iter().all(|b| b.area() > 0), "{boxes:?}");
+            // Measured again as laid, the same field and the same
+            // cylinder.
+            let (h2, v2) = placement.span_as_laid(&lens).unwrap();
+            assert!((h2 - h).abs() < 0.5 && (v2 - v).abs() < 0.5, "{h2}, {v2}");
+            assert_eq!(
+                projection_for(h2, v2),
+                Ok(Projection::Cylinder(Axis::Across))
+            );
+        }
+    }
+
+    /// The span over a grid of sweeps, 2 to 12 frames 10 to 40 degrees
+    /// apart: a landscape sweep in one row or two reads as it did
+    /// measured about the sensor's height alone, to the bit; a
+    /// portrait one, level or wobbling two degrees each way, reads its
+    /// sweep plus a frame's height up and down, is laid on the cylinder
+    /// across (or a plane, when it fits one), and is refused only past
+    /// a full turn.
+    #[test]
+    fn the_span_is_measured_about_the_turn() {
+        let lens = FrameLens::none(W, H);
+        let height = 2.0 * (200.0f64 / 416.0).atan().to_degrees();
+        let laid = |rotations: Vec<Mat3>| {
+            let model = Model::Turned {
+                focal: 416.0,
+                rotations,
+                projection: Projection::Planar,
+            };
+            let middle = model.middle(W, H);
+            Placement {
+                model: model.onto(middle),
+                width: W,
+                height: H,
+            }
+        };
+        for n in 2..=12 {
+            for step in (10..=40).step_by(5) {
+                let step = step as f64;
+                let mut rows = vec![swept(n, step, 1)];
+                for pitch in [15.0f64, 20.0, 25.0] {
+                    rows.push(
+                        swept(n, step, 1)
+                            .iter()
+                            .flat_map(|r| {
+                                [-pitch, pitch]
+                                    .map(|p| mul(r, &rotation([p.to_radians(), 0.0, 0.0])))
+                            })
+                            .collect(),
+                    );
+                }
+                for rotations in rows {
+                    let placement = laid(rotations);
+                    assert_eq!(
+                        placement.span(&lens),
+                        placement.measured(&lens, Axis::Down),
+                        "{n} x {step}"
+                    );
+                }
+                let wobbly: Vec<Mat3> = swept(n, step, 0)
+                    .iter()
+                    .enumerate()
+                    .map(|(k, r)| {
+                        let j = |o: usize| (((k * 7 + o * 3) % 5) as f64 - 2.0).to_radians();
+                        mul(&rotation([0.0, j(1), j(2)]), r)
+                    })
+                    .collect();
+                let sweep = (n - 1) as f64 * step + height;
+                for rotations in [swept(n, step, 0), wobbly] {
+                    let (h, v) = laid(rotations).span(&lens).unwrap();
+                    // Past a full turn the frames lap themselves.
+                    let read = if sweep < CYLINDER_AROUND {
+                        (v - sweep).abs() < 4.0
+                    } else {
+                        v >= CYLINDER_AROUND
+                    };
+                    assert!(read, "{n} x {step}: {h}, {v}");
+                    match projection_for(h, v) {
+                        Ok(p) if sweep < CYLINDER_AROUND => {
+                            let fits = h <= PLANAR_FIELD && v <= PLANAR_FIELD;
+                            let want = if fits {
+                                Projection::Planar
+                            } else {
+                                Projection::Cylinder(Axis::Across)
+                            };
+                            assert_eq!(p, want, "{n} x {step}: {h}, {v}");
+                        }
+                        Err(e) if sweep >= CYLINDER_AROUND => {
+                            assert!(e.contains("degrees around"), "{n} x {step}: {e}");
+                        }
+                        got => panic!("{n} x {step}: {h}, {v}: {got:?}"),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two frames shot one above the other, the camera held level in
+    /// landscape: once a cylinder down the frames, as the height's
+    /// measure read the field's corners wider than a plane holds; the
+    /// field is a frame wide and the turn plus a frame tall, which a
+    /// plane holds up to 90 degrees, and past it the cylinder across,
+    /// whose axis is the one the frames turned about.
+    #[test]
+    fn two_frames_one_above_the_other() {
+        let span = |step: f64| span_of(swept(2, step, 0));
+        let (h, v) = span(30.0);
+        assert_eq!(projection_for(h, v), Ok(Projection::Planar), "{h}, {v}");
+        let (h, v) = span(40.0);
+        assert_eq!(
+            projection_for(h, v),
+            Ok(Projection::Cylinder(Axis::Across)),
+            "{h}, {v}"
+        );
+    }
+
+    #[test]
+    fn rects_apart_have_no_intersection() {
+        let a = Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+        };
+        for (x, y) in [(20, 0), (0, 20), (5, 20), (20, 5)] {
+            let b = Rect {
+                x,
+                y,
+                width: 10,
+                height: 10,
+            };
+            assert_eq!(a.intersect(&b), None);
+            assert_eq!(b.intersect(&a), None);
+        }
+    }
+
+    /// A full turn is refused alike whichever way the camera was held:
+    /// ten frames 40 degrees apart about the sensor's height, or its
+    /// width.
+    #[test]
+    fn a_full_turn_is_refused_either_way_up() {
+        for axis in [1, 0] {
+            let (h, v) = span_of(swept(10, 40.0, axis));
+            let past = projection_for(h, v).unwrap_err();
+            assert!(past.contains("degrees around"), "{axis}: {past}");
+        }
+    }
+
+    /// A landscape sweep's span and its tilt's: the same numbers the
+    /// measure about the vertical gives.
+    #[test]
+    fn a_landscape_sweep_spans_its_turn() {
+        let width = 2.0 * (300.0f64 / 416.0).atan().to_degrees();
+        let (h, v) = span_of(swept(5, 40.0, 1));
+        assert!((h - (160.0 + width)).abs() < 0.5, "{h}, {v}");
+        assert_eq!(projection_for(h, v), Ok(Projection::Cylinder(Axis::Down)));
     }
 
     #[test]

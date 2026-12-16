@@ -166,6 +166,11 @@ design note behind it.
   ([§914](https://github.com/jessolmstead/greycard/blob/master/docs/notes/914-a-total-naming-token.md)).
 - Exported JPEG, TIFF, and PNG files now say 300 pixels per inch, where viewers showed their own 72 or 96 (issue 555).
 
+### Merge
+
+- A panorama swept with the camera on its side is stitched, where it was refused as going over 360 degrees around (issue 681).
+- Two frames one above the other are laid flat or on a cylinder about their own turn, which changes such a panorama's shape a little.
+
 ## 0.14.1, 2026-12-12
 
 The first release with a signed Windows installer, with fixes for

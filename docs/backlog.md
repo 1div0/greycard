@@ -1432,6 +1432,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Merge: HDR, panorama, and focus stacks
 
+- [ ] A panorama's cylinder axis is chosen from two span measures 5 degrees apart: a hand-held portrait
+      sweep that is short, tilted, and wobbling over about 4 degrees still takes the wrong cylinder and is
+      refused (three frames 25 degrees apart, tilted 10, read 499 degrees around), and a portrait sweep with
+      `--reference` at an end frame is laid about 340 degrees around. Choose the axis from the plane the
+      frames' optical axes sweep, as leveling fits it (issue 681)
 - [ ] A masked DNG, the rest (§898): the outside painted white or
       left transparent, not only framed out; a turned crop in the
       file's packet honored (the camera frame has no angle); a DNG's
