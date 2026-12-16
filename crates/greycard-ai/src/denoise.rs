@@ -65,6 +65,53 @@ const CARD_FROM: u64 = 11 << 29;
 /// machine into swap.
 const UNIFIED_FROM: u64 = 15 << 30;
 
+/// What one tile of a tier's network costs the GPU, for the tile an
+/// integrated GPU is given ([`Tier::integrated_tile`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    Fast,
+    Balanced,
+    Best,
+}
+
+impl Tier {
+    /// The tier `model` is, Bayer or X-Trans; a model that is no tier
+    /// (a file named by path) is taken for the costliest.
+    pub fn of(model: &Model) -> Self {
+        match crate::registry::tier_of(model) {
+            Some("fast") => Tier::Fast,
+            Some("balanced") => Tier::Balanced,
+            _ => Tier::Best,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Tier::Fast => "fast",
+            Tier::Balanced => "balanced",
+            Tier::Best => "best",
+        }
+    }
+
+    /// The largest tile an integrated GPU runs this tier at. Its
+    /// driver resets the device when one piece of work runs past its
+    /// watchdog (two seconds on Windows), and ONNX Runtime sends a
+    /// tile's network in pieces that grow with the tile's area: on an
+    /// AMD Radeon 860M the fast tier ran at 1024 and the balanced one,
+    /// about twice the work a tile, lost the device. A tile's work goes
+    /// as its side with the margin squared times the tier's cost (fast
+    /// 1, balanced 2, best 3, the registry's seconds a frame), so 512
+    /// for fast and balanced and 384 for best keep each tier at a third
+    /// to two thirds of fast's tile at 1024 there, the one known to
+    /// pass on the weakest card seen. Best at 512 would be all of it.
+    pub fn integrated_tile(self) -> usize {
+        match self {
+            Tier::Fast | Tier::Balanced => SMALL_TILE,
+            Tier::Best => 384,
+        }
+    }
+}
+
 /// A tile's answer is checked against its input: in the stabilized
 /// space the noise is unit variance, so a denoised sample sits within a
 /// unit or so of the noisy one (measured: 0.2 to 0.7 on average over a
@@ -288,18 +335,22 @@ impl Tiling {
 /// probe); [`Denoiser::load_tiled`] runs the tiling it is handed.
 /// Only WebGPU's is chosen: from the card's own memory (`card`) on a
 /// discrete adapter, from the machine's (`machine`) on unified memory
-/// ([`runtime::webgpu_unified`]), [`DEFAULT_TILE`] where the memory
-/// is not known, as before there was a choice. `env` is
-/// `GREYCARD_DENOISE_TILE`, a tile in mosaic samples, over the choice
-/// on any provider but Core ML, whose session takes the default's
-/// shape only.
+/// ([`runtime::webgpu_adapter_kind`]), [`DEFAULT_TILE`] where the
+/// memory is not known, as before there was a choice. An integrated
+/// GPU that is not Apple silicon runs no larger than its `tier`'s
+/// [`Tier::integrated_tile`], so no one tile outlasts its driver's
+/// watchdog. `env` is `GREYCARD_DENOISE_TILE`, a tile in mosaic
+/// samples, over the choice on any provider but Core ML, whose session
+/// takes the default's shape only.
 pub fn choose_tile(
     provider: Provider,
-    unified: Option<bool>,
+    adapter: Option<runtime::AdapterKind>,
+    tier: Tier,
     card: Option<u64>,
     machine: Option<u64>,
     env: Option<&str>,
 ) -> (usize, String) {
+    let unified = adapter.map(runtime::AdapterKind::unified);
     const GIB: f64 = (1u64 << 30) as f64;
     if provider == Provider::CoreMl {
         return (
@@ -311,7 +362,7 @@ pub fn choose_tile(
     if let Some((v, Some(tile))) = asked {
         return (tile, format!("GREYCARD_DENOISE_TILE={v}"));
     }
-    let (tile, mut why) = if provider != Provider::WebGpu {
+    let (tile, why) = if provider != Provider::WebGpu {
         (DEFAULT_TILE, format!("on {}", provider.label()))
     } else {
         match (unified, card, machine) {
@@ -335,6 +386,16 @@ pub fn choose_tile(
             }
             (_, None, _) => (DEFAULT_TILE, "the card's memory not known".to_string()),
         }
+    };
+    // Past the memory's choice, an integrated GPU's watchdog.
+    let watchdog = tier.integrated_tile();
+    let integrated =
+        provider == Provider::WebGpu && adapter == Some(runtime::AdapterKind::Integrated);
+    let (tile, mut why) = if integrated && tile > watchdog {
+        let why = format!("{why}, integrated: the {} tier's tile", tier.name());
+        (watchdog, why)
+    } else {
+        (tile, why)
     };
     if let Some((v, None)) = asked {
         why.push_str(&format!(", GREYCARD_DENOISE_TILE={v} not a tile"));
@@ -452,7 +513,8 @@ impl Denoiser {
     /// provider's answer for it is remembered; use
     /// [`Denoiser::from_store`] for that.
     pub fn load(path: &Path, providers: &[Provider]) -> Result<Self> {
-        Self::load_inner(path, None, providers, None, Tiling::default(), None).map(Self::choose)
+        Self::load_inner(path, None, providers, None, Tiling::default(), None)
+            .map(|d| d.choose(Tier::Best))
     }
 
     /// [`Denoiser::load`] for a model file the user named by path (the
@@ -699,23 +761,28 @@ impl Denoiser {
             Tiling::default(),
             Some(Takes::of(model)),
         )
-        .map(Self::choose)
+        .map(|d| d.choose(Tier::of(model)))
     }
 
     /// The tile chosen for the provider the session settled on, and
     /// logged. The session was opened at the default tiling, the shape
     /// Core ML is fixed to; another provider runs whatever tile it is
-    /// handed.
-    fn choose(mut self) -> Self {
+    /// handed. `tier` is the model's, [`Tier::Best`] for a file named
+    /// by path.
+    fn choose(mut self, tier: Tier) -> Self {
         let provider = self.provider();
         let webgpu = provider == Provider::WebGpu;
-        let unified = webgpu.then(runtime::webgpu_unified).flatten();
+        let adapter = webgpu.then(runtime::webgpu_adapter_kind).flatten();
         let env = std::env::var("GREYCARD_DENOISE_TILE").ok();
         let (tile, why) = choose_tile(
             provider,
-            unified,
+            adapter,
+            tier,
             webgpu.then(runtime::webgpu_memory).flatten(),
-            (unified == Some(true)).then(crate::ram::physical).flatten(),
+            adapter
+                .is_some_and(runtime::AdapterKind::unified)
+                .then(crate::ram::physical)
+                .flatten(),
             env.as_deref(),
         );
         log::info!("denoiser tile {tile}: {why}");
@@ -1838,13 +1905,19 @@ mod tests {
 
     const GIB: u64 = 1 << 30;
 
-    fn webgpu(unified: Option<bool>, card: Option<u64>, machine: Option<u64>) -> usize {
-        choose_tile(Provider::WebGpu, unified, card, machine, None).0
+    use runtime::AdapterKind::{AppleSilicon, Card, Integrated};
+
+    fn webgpu(
+        adapter: Option<runtime::AdapterKind>,
+        card: Option<u64>,
+        machine: Option<u64>,
+    ) -> usize {
+        choose_tile(Provider::WebGpu, adapter, Tier::Best, card, machine, None).0
     }
 
     #[test]
     fn a_discrete_card_under_six_gib_gets_the_small_tile() {
-        let d = Some(false);
+        let d = Some(Card);
         assert_eq!(webgpu(d, Some(4 * GIB), None), SMALL_TILE);
         assert_eq!(webgpu(d, Some(CARD_FROM - 1), None), SMALL_TILE);
         assert_eq!(webgpu(d, Some(CARD_FROM), None), DEFAULT_TILE);
@@ -1855,15 +1928,15 @@ mod tests {
         assert_eq!(webgpu(d, None, Some(8 * GIB)), DEFAULT_TILE);
         assert_eq!(webgpu(None, None, None), DEFAULT_TILE);
         assert_eq!(webgpu(None, Some(4 * GIB), None), SMALL_TILE);
-        let (_, why) = choose_tile(Provider::WebGpu, d, Some(4 * GIB), None, None);
+        let (_, why) = choose_tile(Provider::WebGpu, d, Tier::Best, Some(4 * GIB), None, None);
         assert_eq!(why, "the card's 4.0 GiB");
-        let (_, why) = choose_tile(Provider::WebGpu, d, None, None, None);
+        let (_, why) = choose_tile(Provider::WebGpu, d, Tier::Best, None, None, None);
         assert_eq!(why, "the card's memory not known");
     }
 
     #[test]
     fn unified_memory_under_sixteen_gb_gets_the_small_tile() {
-        let u = Some(true);
+        let u = Some(AppleSilicon);
         // The machine's memory decides, not the share the driver sets
         // aside for the integrated GPU.
         assert_eq!(webgpu(u, Some(GIB), Some(8 * GIB)), SMALL_TILE);
@@ -1871,15 +1944,96 @@ mod tests {
         assert_eq!(webgpu(u, None, Some(UNIFIED_FROM)), DEFAULT_TILE);
         assert_eq!(webgpu(u, Some(GIB), Some(16 * GIB)), DEFAULT_TILE);
         assert_eq!(webgpu(u, Some(GIB), None), DEFAULT_TILE);
-        let (_, why) = choose_tile(Provider::WebGpu, u, None, Some(16 * GIB), None);
+        let (_, why) = choose_tile(Provider::WebGpu, u, Tier::Best, None, Some(16 * GIB), None);
         assert_eq!(why, "16 GiB unified");
+    }
+
+    /// An integrated GPU that is not Apple silicon runs each tier no
+    /// larger than its watchdog's tile, whatever the machine's memory;
+    /// a card and Apple silicon keep the memory's choice at every tier.
+    #[test]
+    fn an_integrated_gpu_gets_each_tiers_watchdog_tile() {
+        let tile = |adapter, tier, card, machine| {
+            choose_tile(Provider::WebGpu, adapter, tier, card, machine, None).0
+        };
+        let i = Some(Integrated);
+        for machine in [Some(32 * GIB), Some(UNIFIED_FROM), None] {
+            assert_eq!(tile(i, Tier::Fast, Some(GIB), machine), 512);
+            assert_eq!(tile(i, Tier::Balanced, Some(GIB), machine), 512);
+            assert_eq!(tile(i, Tier::Best, Some(GIB), machine), 384);
+        }
+        // Short of memory too: the smaller of the two.
+        assert_eq!(tile(i, Tier::Fast, None, Some(8 * GIB)), SMALL_TILE);
+        assert_eq!(tile(i, Tier::Best, None, Some(8 * GIB)), 384);
+        for tier in [Tier::Fast, Tier::Balanced, Tier::Best] {
+            assert_eq!(tile(Some(Card), tier, Some(16 * GIB), None), DEFAULT_TILE);
+            assert_eq!(tile(Some(Card), tier, Some(4 * GIB), None), SMALL_TILE);
+            assert_eq!(
+                tile(Some(AppleSilicon), tier, None, Some(16 * GIB)),
+                DEFAULT_TILE
+            );
+            assert_eq!(
+                tile(Some(AppleSilicon), tier, None, Some(8 * GIB)),
+                SMALL_TILE
+            );
+            assert_eq!(tile(None, tier, None, None), DEFAULT_TILE);
+            // Only WebGPU's tile is chosen, on an integrated GPU too.
+            assert_eq!(
+                choose_tile(Provider::Cpu, i, tier, None, Some(32 * GIB), None).0,
+                DEFAULT_TILE
+            );
+        }
+        let (_, why) = choose_tile(
+            Provider::WebGpu,
+            i,
+            Tier::Balanced,
+            None,
+            Some(26 * GIB),
+            None,
+        );
+        assert_eq!(why, "26 GiB unified, integrated: the balanced tier's tile");
+        // The variable still wins.
+        let (tile, why) = choose_tile(
+            Provider::WebGpu,
+            i,
+            Tier::Best,
+            None,
+            Some(26 * GIB),
+            Some("1024"),
+        );
+        assert_eq!((tile, why.as_str()), (1024, "GREYCARD_DENOISE_TILE=1024"));
+        let (tile, why) = choose_tile(Provider::WebGpu, i, Tier::Best, None, None, Some("x"));
+        assert_eq!(tile, 384);
+        assert!(why.ends_with("GREYCARD_DENOISE_TILE=x not a tile"), "{why}");
+    }
+
+    /// The registry's tiers, Bayer and X-Trans, are read as their tier;
+    /// anything else as the costliest.
+    #[test]
+    fn a_model_is_read_as_its_tier() {
+        use crate::registry as r;
+        assert_eq!(Tier::of(&r::DENOISE_FAST), Tier::Fast);
+        assert_eq!(Tier::of(&r::DENOISE_BALANCED), Tier::Balanced);
+        assert_eq!(Tier::of(&r::DENOISE_BEST), Tier::Best);
+        assert_eq!(Tier::of(&r::DENOISE_XTRANS_FAST), Tier::Fast);
+        assert_eq!(Tier::of(&r::DENOISE_XTRANS_BALANCED), Tier::Balanced);
+        assert_eq!(Tier::of(&r::DENOISE_XTRANS_BEST), Tier::Best);
+        assert_eq!(Tier::of(&r::DEPTH), Tier::Best);
     }
 
     #[test]
     fn only_webgpu_has_its_tile_chosen() {
         for p in [Provider::Cpu, Provider::Cuda, Provider::CoreMl] {
             assert_eq!(
-                choose_tile(p, Some(false), Some(2 * GIB), Some(4 * GIB), None).0,
+                choose_tile(
+                    p,
+                    Some(Card),
+                    Tier::Best,
+                    Some(2 * GIB),
+                    Some(4 * GIB),
+                    None
+                )
+                .0,
                 DEFAULT_TILE,
                 "{p:?}"
             );
@@ -1888,7 +2042,7 @@ mod tests {
 
     #[test]
     fn the_environment_overrides_the_choice_but_not_core_ml() {
-        let env = |p, v| choose_tile(p, Some(false), Some(4 * GIB), None, Some(v));
+        let env = |p, v| choose_tile(p, Some(Card), Tier::Best, Some(4 * GIB), None, Some(v));
         assert_eq!(
             env(Provider::WebGpu, "1024"),
             (1024, "GREYCARD_DENOISE_TILE=1024".to_string())

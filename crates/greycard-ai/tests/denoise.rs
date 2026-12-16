@@ -198,3 +198,90 @@ fn the_fixture_declares_its_version() {
     };
     assert_eq!(net.version(), "fixture");
 }
+
+/// A noisy RGGB mosaic `w` by `h` of a textured scene, about ISO 3200
+/// on a recent body: edges and fine detail for the network to reach
+/// across a tile's seam.
+fn noisy_bayer(w: usize, h: usize, model: &NoiseModel) -> Vec<f32> {
+    let pattern = CfaPattern::rggb();
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut normal = move || {
+        let mut uniform = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+        };
+        let (u, v) = (uniform(), uniform());
+        ((-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()) as f32
+    };
+    let mut noisy = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            let texture = 0.5 + 0.5 * ((x as f32 * 0.05).sin() * (y as f32 * 0.04).cos());
+            let edge = if (x / 37 + y / 53) % 2 == 0 { 0.1 } else { 0.0 };
+            let rgb = [
+                0.05 + 0.3 * u * texture + edge,
+                0.08 + 0.25 * v + edge,
+                0.04 + 0.2 * (1.0 - u) * texture + edge,
+            ];
+            let c = pattern.color_at(y, x).rgb_index().unwrap();
+            let sigma = (model.a[c] * rgb[c] + model.b[c]).sqrt();
+            noisy.push((rgb[c] + sigma * normal()).max(0.0));
+        }
+    }
+    noisy
+}
+
+/// Each Bayer tier on the CPU gives one picture at the default tile and
+/// at the tiles an integrated GPU runs (512 and 384): the margin of 96
+/// holds the network's reach, so the seams move and the answer does
+/// not. Set `GREYCARD_MODELS` to a store root that holds the tiers and
+/// run with `--ignored`; without it this says so and passes.
+#[test]
+#[ignore = "needs GREYCARD_MODELS, and a minute or so on the CPU"]
+fn every_tier_gives_one_picture_at_the_integrated_tiles() {
+    let Some(root) = std::env::var_os("GREYCARD_MODELS") else {
+        eprintln!("GREYCARD_MODELS is not set: no tier was run");
+        return;
+    };
+    if let Err(why) = greycard_ai::runtime::status() {
+        greycard_ai::runtime::absent_in_test(why);
+        return;
+    }
+    let store = greycard_ai::Store::at(root);
+    let noise = NoiseModel {
+        a: [4e-4, 3e-4, 5e-4],
+        b: [4e-7, 3e-7, 5e-7],
+    };
+    let pattern = CfaPattern::rggb();
+    // Two default tiles across and one down; four and three at 384.
+    let (w, h) = (1300, 900);
+    let noisy = noisy_bayer(w, h, &noise);
+    for tier in ["fast", "balanced", "best"] {
+        let model = greycard_ai::denoiser(tier).unwrap();
+        assert!(store.have(model), "{} is not in the store", model.name);
+        // By path, so nothing is written to the store's record.
+        let path = store.path(model, &model.files[0]);
+        let mut net = Denoiser::load(&path, &[Provider::Cpu]).expect("loads on the CPU");
+        let at = |net: &mut Denoiser, tile| {
+            let t = std::time::Instant::now();
+            let tiling = Tiling {
+                tile,
+                ..Tiling::default()
+            };
+            let rgb = net.run(&noisy, w, h, &pattern, &noise, tiling).unwrap();
+            println!("{tier} at {tile}: {:.1} s", t.elapsed().as_secs_f64());
+            rgb
+        };
+        let whole = at(&mut net, 1024);
+        let peak = whole.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        for tile in [512, 384] {
+            let got = at(&mut net, tile);
+            let err = max_abs_diff(&whole, &got);
+            println!("  {tile} against 1024: max difference {err:.2e} of {peak:.3}");
+            assert!(err <= 1e-5 * peak.max(1.0), "{tier} at {tile}: {err}");
+        }
+    }
+}

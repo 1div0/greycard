@@ -451,22 +451,43 @@ fn webgpu_adapter_identity() -> Option<String> {
     webgpu_adapter().map(|a| a.identity.clone())
 }
 
-/// Whether the WebGPU adapter shares the machine's memory: an
-/// integrated GPU as wgpu reports it, or any Apple silicon Mac, whose
-/// GPU is on the same memory however the backend names it; `false`
-/// for a discrete or virtual card. `None` when no adapter answers or
-/// the one that does is a CPU or of no known type. On a machine with
-/// two GPUs this follows wgpu's choice of adapter, which may not be
-/// ONNX Runtime's, the same guess the adapter's identity makes.
-pub fn webgpu_unified() -> Option<bool> {
+/// What kind of GPU the WebGPU adapter is, for what its memory and its
+/// driver's watchdog allow ([`webgpu_adapter_kind`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterKind {
+    /// A card with memory of its own: a discrete or virtual GPU.
+    Card,
+    /// An integrated GPU on the machine's memory, not Apple silicon: a
+    /// PC's AMD or Intel one, or an Intel Mac's. Weak beside a card,
+    /// and its driver resets it when one piece of work runs too long.
+    Integrated,
+    /// Apple silicon, whose GPU is on the machine's memory however the
+    /// backend names it.
+    AppleSilicon,
+}
+
+impl AdapterKind {
+    /// Whether the GPU shares the machine's memory.
+    pub fn unified(self) -> bool {
+        self != AdapterKind::Card
+    }
+}
+
+/// The kind of the WebGPU adapter: Apple silicon on any Apple silicon
+/// Mac, else as wgpu reports the adapter's type. `None` when no
+/// adapter answers or the one that does is a CPU or of no known type.
+/// On a machine with two GPUs this follows wgpu's choice of adapter,
+/// which may not be ONNX Runtime's, the same guess the adapter's
+/// identity makes.
+pub fn webgpu_adapter_kind() -> Option<AdapterKind> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Some(true);
+        return Some(AdapterKind::AppleSilicon);
     }
     #[cfg(webgpu_ep)]
     {
         match webgpu_adapter()?.device_type {
-            wgpu::DeviceType::IntegratedGpu => Some(true),
-            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::VirtualGpu => Some(false),
+            wgpu::DeviceType::IntegratedGpu => Some(AdapterKind::Integrated),
+            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::VirtualGpu => Some(AdapterKind::Card),
             wgpu::DeviceType::Cpu | wgpu::DeviceType::Other => None,
         }
     }
@@ -474,6 +495,13 @@ pub fn webgpu_unified() -> Option<bool> {
     {
         None
     }
+}
+
+/// Whether the WebGPU adapter shares the machine's memory: an
+/// integrated GPU or Apple silicon ([`webgpu_adapter_kind`]); `false`
+/// for a discrete or virtual card, `None` where the kind is not known.
+pub fn webgpu_unified() -> Option<bool> {
+    webgpu_adapter_kind().map(AdapterKind::unified)
 }
 
 /// Whether the WebGPU adapter's shaders take 16-bit floats, with its

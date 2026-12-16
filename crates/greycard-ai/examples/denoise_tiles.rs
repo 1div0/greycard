@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use greycard_ai::denoise::{Tiling, choose_tile};
+use greycard_ai::denoise::{Tier, Tiling, choose_tile};
 use greycard_ai::runtime::{self, Provider};
 use greycard_ai::{Denoiser, Store};
 use greycard_core::develop::{DevelopSettings, prepare};
@@ -57,16 +57,19 @@ fn main() {
     ];
     let store = Store::at(std::env::var_os("GREYCARD_MODELS").expect("GREYCARD_MODELS"));
 
-    let unified = runtime::webgpu_unified();
+    let adapter = runtime::webgpu_adapter_kind();
     let card = runtime::webgpu_memory();
+    let bayer = greycard_ai::denoiser(tier).expect("best, balanced, or fast");
     println!(
-        "adapter: unified {unified:?}, memory {:?} GiB; the editor would choose {:?}",
+        "adapter: {adapter:?}, memory {:?} GiB; the editor would choose {:?}",
         card.map(|b| b as f64 / (1u64 << 30) as f64),
         choose_tile(
             Provider::WebGpu,
-            unified,
+            adapter,
+            Tier::of(bayer),
             card,
-            (unified == Some(true))
+            adapter
+                .is_some_and(runtime::AdapterKind::unified)
                 .then(greycard_ai::ram::physical)
                 .flatten(),
             None
