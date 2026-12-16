@@ -83,6 +83,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] "the learned denoiser needs a Bayer or X-Trans mosaic" reaches
       the status line untranslated, and the Noise section says
       "learned: failed to run" where nothing failed (§912)
+- [ ] A denoiser for a linear (demosaiced) DNG: the learned one on
+      RGB, or the profiled one measuring the file's own noise as the
+      roadmap's JPEG and TIFF line does (issue 674)
 - [ ] A JPEG's lens found from its own tags and shown with its
       corrections off, so an old camera's uncorrected JPEG is two
       clicks from corrected, not a search (issue 343)
