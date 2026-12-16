@@ -46,6 +46,7 @@ design note behind it.
 
 ### Develop
 
+- The Demosaic section gets a **Hot pixels** choice for each photo: Off, Normal, or Aggressive, which also repairs clusters. Thanks to @jeffreycjohnson (PR 609, [§924](https://github.com/jessolmstead/greycard/blob/master/docs/notes/924-hot-pixel-repair-strength.md))!
 - Clarity, Structure, Dehaze, and the film send their GPU work in short pieces, so a weak integrated card is less likely to reset under a large frame
   ([§922](https://github.com/jessolmstead/greycard/blob/master/docs/notes/922-gpu-work-paced-by-one-rule.md)).
 - Canon CRW raws, such as the EOS D60's, are listed and opened; they carry no date or ISO yet (issue 637).
@@ -91,8 +92,7 @@ design note behind it.
   ([§923](https://github.com/jessolmstead/greycard/blob/master/docs/notes/923-an-import-takes-the-kinds-and-days-chosen.md)).
 - Grid, Loupe, Compare, and the lightbox share one toolbar; Compare shows developed pictures and the selected frames, and **C** opens it with the open frame pinned.
   Thanks to @alanqchen (PR 638, [§921](https://github.com/jessolmstead/greycard/blob/master/docs/notes/921-one-toolbar-for-the-library-views.md))!
-- Stack bursts groups an Olympus or OM System focus bracket by the camera's shot number, whatever the time between its frames (issue 585)
-  ([§910](https://github.com/jessolmstead/greycard/blob/master/docs/notes/910-focus-brackets-in-stack-bursts.md)).
+- Stack bursts groups an Olympus or OM System focus bracket by the camera's shot number, whatever the time between its frames (issue 585). Thanks to @lemerv (PR 592, [§910](https://github.com/jessolmstead/greycard/blob/master/docs/notes/910-focus-brackets-in-stack-bursts.md))!
 - A photo whose sidecar holds only a rating, flag, label, or keywords is left alone while that sidecar is out of reach, and the status line says so in a few words.
 - An index pass that cannot look at a sidecar keeps the photo's edits, exports, versions, and marks on record, where it cleared them.
 - On a network share that answers very slowly, the grid shows the indexed photos, where it stayed empty and said the folder was not reachable (issue 615).
