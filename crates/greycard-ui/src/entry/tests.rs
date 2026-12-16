@@ -374,7 +374,7 @@ fn exposure_focused() -> (
     use crate::testing;
     let app = testing::window(3);
     app.window()
-        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+        .set_size(slint::LogicalSize::new(1500.0, 950.0 + testing::STRIP_BAR));
     let (state, worker) = testing::state_for(&app, testing::folder(3));
     app.invoke_select(0);
     focus_slider(&app, EXPOSURE);
@@ -824,7 +824,7 @@ fn period_keeps_the_keys_down_to_the_output_sharpens_threshold() {
     let app = crate::testing::window(3);
     app.window().set_size(slint::LogicalSize::new(
         1500.0,
-        950.0 + crate::testing::TOP_BAR,
+        950.0 + crate::testing::TOP_BAR + crate::testing::STRIP_BAR,
     ));
     let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
     app.invoke_select(0);

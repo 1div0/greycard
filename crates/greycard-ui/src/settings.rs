@@ -133,10 +133,13 @@ pub struct Settings {
     pub range_sample: i32,
     /// The left pane, the develop panel and the strip, each as put
     /// away (F7, F8, F6, Tab for all three) or not when the window
-    /// closed.
+    /// closed. `hide_strip` is the strip under one picture (the Loupe,
+    /// Compare, and Develop); `hide_grid_strip` the one under Library's
+    /// grid, kept apart, and showing in a file from before it.
     pub hide_left: bool,
     pub hide_right: bool,
     pub hide_strip: bool,
+    pub hide_grid_strip: bool,
     /// Per-workspace sidebar fold state (`[left, right]` hidden) for
     /// `"library"` (its grid, Loupe and Compare alike) and `"develop"`; a
     /// `"cull"` from an earlier build is let be. Missing entries fall back to
@@ -971,6 +974,7 @@ impl Default for Settings {
             hide_left: false,
             hide_right: false,
             hide_strip: false,
+            hide_grid_strip: false,
             sidebars: Default::default(),
             library_right_set: None,
             left_width: None,
@@ -1630,6 +1634,7 @@ mod tests {
             hide_left: true,
             hide_right: false,
             hide_strip: true,
+            hide_grid_strip: true,
             sidebars: [("develop".to_string(), [true, true])].into(),
             library_right_set: Some(true),
             left_width: Some(300.0),

@@ -1,17 +1,19 @@
 // The saved filters' controls: a button that saves the filter on show,
 // and beside it a dropdown naming it (a saved filter, No filter, or
-// Custom filter) that picks another. Shared by the grid's filter bar
-// and the CULLING section's.
+// Custom filter) that picks another. Shared by the grid's filter bar,
+// the CULLING section's and the filmstrip's filter popover.
 
 import { IconButton, DropdownButton } from "../kit/mod.slint";
 import { FilterPresetState } from "../stores/filters.slint";
 
 export component FilterPresets inherits HorizontalLayout {
+    /// Show the Save button beside the dropdown (omitted in the strip popover).
+    in property <bool> show-save: true;
     /// After a pick or an action: the window's keys want the focus.
     callback released();
     spacing: 2px;
     alignment: end;
-    save-button := IconButton {
+    if root.show-save: save-button := IconButton {
         y: (parent.height - self.height) / 2;
         icon: @image-url("../icons/bookmark.svg");
         // The saved filters' button: keep the filter on show under a name

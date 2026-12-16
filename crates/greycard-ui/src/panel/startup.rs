@@ -708,7 +708,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
     // `--hide-panels` puts all three away for this run, whatever the
     // last one left.
     crate::panes::show_folds(&app, &remembered, cli.hide_panels);
-    app.set_strip_hidden(cli.hide_panels || remembered.hide_strip);
+    crate::panes::show_strips(&app, &remembered, cli.hide_panels);
     let (filter, facets_wanted) = opening_filter(&cli, &remembered);
     let filtering = !filter.is_empty();
     app.global::<FilterState>()
@@ -2833,6 +2833,7 @@ fn merged(
         hide_left,
         hide_right,
         hide_strip,
+        hide_grid_strip,
         sidebars,
         library_right_set,
         export_last_folder: _,
@@ -2921,6 +2922,7 @@ fn merged(
         settings.hide_left = hide_left;
         settings.hide_right = hide_right;
         settings.hide_strip = hide_strip;
+        settings.hide_grid_strip = hide_grid_strip;
         settings.sidebars = sidebars;
         settings.library_right_set = library_right_set;
     }
@@ -3147,6 +3149,7 @@ fn interface_rgb(rgb: [f32; 3]) -> [f32; 3] {
 /// lens offer's answer, each written to the file when it changes —
 /// is put back from the file by the caller.
 pub(crate) fn remember(app: &App) -> settings::Settings {
+    let strips = crate::panes::strips(app);
     settings::Settings {
         shared: settings::Shared {
             export: read_sheet(app),
@@ -3224,11 +3227,8 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
         } else {
             app.get_right_hidden()
         },
-        hide_strip: if app.get_lightbox() {
-            app.get_lightbox_strip_was()
-        } else {
-            app.get_strip_hidden()
-        },
+        hide_strip: strips.view,
+        hide_grid_strip: strips.grid,
         sidebars: crate::panes::folds(app),
         library_right_set: Some(app.get_library_right_set()),
         // The sizes stand while their panes are away, the lightbox's

@@ -795,7 +795,7 @@ mod tests {
     /// A least size for the planning tests to work with.
     const LEAST: (f32, f32) = (560.0, 509.0);
     /// The layout's least today, which the last test reads.
-    const LAYOUT_LEAST: (f32, f32) = (670.0, 483.0);
+    const LAYOUT_LEAST: (f32, f32) = (670.0, 517.0);
     /// The preferred size, which the last test reads.
     const ASKED: (f32, f32) = (1500.0, 800.0);
 

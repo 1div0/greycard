@@ -666,6 +666,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                     app.invoke_lightbox_leave();
                 }
                 app.set_grid_open(false);
+                // Out of the lightbox's loupe the grid opened and shut
+                // in one go: no change for the strip's handler to hear.
+                app.invoke_swap_strip();
             }
             compare(&mut state.borrow_mut(), &app, &worker, true);
         });

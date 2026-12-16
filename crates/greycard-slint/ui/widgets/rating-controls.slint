@@ -180,3 +180,287 @@ export component ColorLabelSwatches inherits HorizontalLayout {
         }
     }
 }
+
+component MarkFlag inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> chosen;
+    in property <bool> live: true;
+    out property <bool> pressed: ta.pressed;
+    callback clicked();
+    width: 22px;
+    height: Theme.control-height-sm - 4px;
+    border-radius: Theme.radius-sm;
+    background: root.chosen || (ta.has-hover && root.live) ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        accessible-role: none;
+        source: root.icon;
+        colorize: root.chosen || (ta.has-hover && root.live) ? Theme.text : Theme.text-secondary;
+        width: 10px;
+        height: 10px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    ta := TipArea {
+        words: root.label;
+        enabled: root.live;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Selection mark controls take the shared value (-1 when mixed or empty).
+// When `live` is false (faded out), pointer clicks are disabled while
+// accessible actions remain enabled for screen readers.
+
+/// Flag selector (Picked, Unflagged, Rejected) for the current selection.
+export component MarkFlags inherits RecessedTray {
+    in property <int> flag: -1;
+    in property <bool> live: true;
+    out property <bool> pressed: pick.pressed || unflag.pressed || reject.pressed;
+    callback flagged(int);
+    height: Theme.control-height-sm;
+    corner-radius: Theme.radius-sm;
+    item-spacing: 1px;
+    pick := MarkFlag {
+        icon: @image-url("../icons/flag-filled.svg");
+        label: @tr("Picked");
+        chosen: root.flag == 1;
+        live: root.live;
+        clicked => { root.flagged(root.flag == 1 ? 0 : 1); }
+    }
+    unflag := MarkFlag {
+        icon: @image-url("../icons/flag.svg");
+        label: @tr("Unflagged");
+        chosen: root.flag == 0;
+        live: root.live;
+        clicked => { root.flagged(0); }
+    }
+    reject := MarkFlag {
+        icon: @image-url("../icons/x.svg");
+        label: @tr("Rejected");
+        chosen: root.flag == 2;
+        live: root.live;
+        clicked => { root.flagged(root.flag == 2 ? 0 : 2); }
+    }
+}
+
+/// 5-star rating selector for the current selection. Clicking the current
+/// shared rating clears it.
+export component MarkStars inherits Rectangle {
+    in property <int> rating: -1;
+    in property <bool> live: true;
+    out property <bool> pressed;
+    callback rated(int);
+    property <int> under: 0;
+    height: Theme.control-height-sm;
+    width: stars.preferred-width;
+    border-radius: Theme.radius-sm;
+    background: Theme.base;
+    border-width: 1px;
+    border-color: Theme.border;
+    stars := HorizontalLayout {
+        // Zero spacing so moving across stars does not flicker between hits.
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 0px;
+        for s in [1, 2, 3, 4, 5]: mark-star := Rectangle {
+            property <bool> lit: s <= root.rating;
+            width: 15px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            accessible-role: button;
+            // The strip bar's stars: the rating a click sets on the photos selected
+            accessible-label: @tr("{n} star" | "{n} stars" % s);
+            accessible-checkable: true;
+            accessible-checked: s == root.rating;
+            accessible-action-default => { root.rated(s == root.rating ? 0 : s); }
+            Image {
+                accessible-role: none;
+                source: @image-url("../icons/star.svg");
+                colorize: root.under > 0 && root.live
+                    ? (s <= root.under ? Theme.text : Theme.border-strong)
+                    : (parent.lit ? Theme.text : Theme.border-strong);
+                width: 10px;
+                height: 10px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            st-ta := TouchArea {
+                enabled: root.live;
+                mouse-cursor: MouseCursor.pointer;
+                changed pressed => { root.pressed = self.pressed; }
+                changed has-hover => {
+                    if (self.has-hover) {
+                        root.under = s;
+                    } else if (root.under == s) {
+                        root.under = 0;
+                    }
+                }
+                clicked => { root.rated(s == root.rating ? 0 : s); }
+            }
+        }
+    }
+}
+
+/// Color label swatches for the current selection (`show-none` prepends
+/// a No label box). Clicking the shared label toggles it off.
+export component MarkLabels inherits HorizontalLayout {
+    in property <int> label: -1;
+    in property <bool> live: true;
+    in property <bool> show-none: false;
+    out property <bool> pressed;
+    callback labelled(int);
+    spacing: 4px;
+    for li in root.show-none ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5]: mark-swatch := Rectangle {
+        property <bool> chosen: li == root.label;
+        width: 14px;
+        height: 14px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 3.5px;
+        // The chosen swatch is ringed in the text's color. No label is
+        // an empty box, its edge in the text's color when chosen.
+        border-width: self.chosen || li == 0 ? 1.5px : 0px;
+        border-color: self.chosen ? Theme.text
+            : (sw-ta.has-hover && root.live ? Theme.text-secondary : Theme.border-strong);
+        accessible-role: button;
+        accessible-label: li == 0 ? @tr("No label")
+            : li == 1 ? @tr("Red")
+            : li == 2 ? @tr("Yellow")
+            : li == 3 ? @tr("Green")
+            : li == 4 ? @tr("Blue")
+            : @tr("Purple");
+        accessible-checkable: true;
+        accessible-checked: self.chosen;
+        accessible-action-default => { root.labelled(li); }
+        if li > 0: Rectangle {
+            x: parent.chosen ? 2.5px : 1px;
+            y: parent.chosen ? 2.5px : 1px;
+            width: parent.width - 2 * self.x;
+            height: parent.height - 2 * self.y;
+            border-radius: 2px;
+            background: Theme.label-color(li);
+            opacity: parent.chosen || (sw-ta.has-hover && root.live) ? 1.0 : 0.85;
+        }
+        sw-ta := TouchArea {
+            enabled: root.live;
+            mouse-cursor: MouseCursor.pointer;
+            changed pressed => { root.pressed = self.pressed; }
+            clicked => { root.labelled(li); }
+        }
+    }
+}
+
+/// Inline selection marks (flags, stars, color labels) for the strip bar.
+export component SelectionMarks inherits HorizontalLayout {
+    in property <int> rating: -1;
+    in property <int> flag: -1;
+    in property <int> label: -1;
+    in property <bool> live: true;
+    out property <bool> pressed: flags.pressed || stars.pressed || labels.pressed;
+    callback rated(int);
+    callback flagged(int);
+    callback labelled(int);
+    spacing: 8px;
+    alignment: center;
+    flags := MarkFlags {
+        y: (parent.height - self.height) / 2;
+        flag: root.flag;
+        live: root.live;
+        flagged(f) => { root.flagged(f); }
+    }
+    stars := MarkStars {
+        y: (parent.height - self.height) / 2;
+        rating: root.rating;
+        live: root.live;
+        rated(n) => { root.rated(n); }
+    }
+    labels := MarkLabels {
+        label: root.label;
+        live: root.live;
+        labelled(l) => { root.labelled(l); }
+    }
+}
+
+/// Compact Marks button for narrow bars, showing shared marks and muting
+/// unset or mixed ones. Opens the marks popover.
+export component MarksButton inherits Rectangle {
+    in property <int> rating: -1;
+    in property <int> flag: -1;
+    in property <int> label: -1;
+    in property <bool> live: true;
+    out property <bool> pressed: ta.pressed;
+    out property <length> natural-width: row.preferred-width;
+    callback clicked();
+    height: Theme.control-height-sm;
+    width: root.natural-width;
+    border-radius: Theme.radius-sm;
+    background: (ta.has-hover && root.live) ? Theme.hover : Theme.base;
+    border-width: 1px;
+    border-color: Theme.border;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    // The strip bar's button for the marks of the photos selected, on a narrow bar
+    accessible-label: @tr("Marks");
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 5px;
+        spacing: 6px;
+        Image {
+            source: root.flag == 1 ? @image-url("../icons/flag-filled.svg")
+                : root.flag == 2 ? @image-url("../icons/x.svg")
+                : @image-url("../icons/flag.svg");
+            colorize: root.flag == 1 || root.flag == 2 ? Theme.text : Theme.text-muted;
+            width: 10px;
+            height: 10px;
+            y: (parent.height - self.height) / 2;
+        }
+        HorizontalLayout {
+            spacing: 2px;
+            Image {
+                source: @image-url("../icons/star.svg");
+                colorize: root.rating > 0 ? Theme.text : Theme.text-muted;
+                width: 10px;
+                height: 10px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: root.rating > 0 ? root.rating : "\u{2013}";
+                color: root.rating > 0 ? Theme.text : Theme.text-muted;
+                font-size: 10px;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 2.5px;
+            background: root.label > 0 ? Theme.label-color(root.label) : transparent;
+            border-width: root.label > 0 ? 0px : 1px;
+            border-color: Theme.text-muted;
+        }
+        Image {
+            source: @image-url("../icons/chevron-up.svg");
+            colorize: ta.has-hover && root.live ? Theme.text : Theme.text-muted;
+            width: 9px;
+            height: 9px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    ta := TipArea {
+        // The strip bar's marks button, at the pointer
+        words: @tr("Marks");
+        enabled: root.live;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}

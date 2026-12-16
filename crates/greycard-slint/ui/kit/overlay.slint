@@ -1,0 +1,26 @@
+// Elevated card container for popovers.
+
+import { Theme } from "../theme.slint";
+
+export component PopoverCard inherits Rectangle {
+    in property <length> body-padding: Theme.space-3;
+    in property <length> body-spacing: Theme.space-2;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow-md;
+    height: outer.preferred-height;
+
+    // Absorb clicks inside the card.
+    TouchArea { }
+
+    outer := VerticalLayout {
+        padding: root.body-padding;
+        spacing: root.body-spacing;
+        @children
+    }
+}

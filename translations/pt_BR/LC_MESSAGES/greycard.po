@@ -125,11 +125,6 @@ msgstr "Tira de filme"
 
 #. View menu: the filmstrip
 #: crates/greycard-slint/ui/app.slint
-msgid "Hide filmstrip"
-msgstr "Ocultar tira de filme"
-
-#. View menu: the filmstrip
-#: crates/greycard-slint/ui/app.slint
 msgid "Show filmstrip"
 msgstr "Mostrar tira de filme"
 
@@ -1718,6 +1713,13 @@ msgstr ""
 msgid "Name, keyword, or camera:R6 iso>=3200"
 msgstr "Nome, palavra-chave ou camera:R6 iso>=3200"
 
+#. Spoken: the filter pill, how many groups the filter asks of
+#: crates/greycard-slint/ui/panel/filter.slint
+msgid "{n} criterion in use"
+msgid_plural "{n} criteria in use"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/greycard-slint/ui/panel/folders.slint
 msgid "FOLDERS"
 msgstr "PASTAS"
@@ -1851,7 +1853,7 @@ msgstr "Mesa de luz"
 msgid "No stars"
 msgstr "Sem estrelas"
 
-#. Spoken by a screen reader for a thumbnail: its stars
+#. The strip bar's stars: the rating a click sets on the photos selected
 #: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "{n} star"
 msgid_plural "{n} stars"
@@ -3521,6 +3523,42 @@ msgstr "Caches"
 msgid "Log"
 msgstr "Log"
 
+#. The strip's bar: what the strip and the grid show
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+msgid "Source: {}"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+msgid "No folder open"
+msgstr ""
+
+#. The strip's source menu: every root's frames
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+#, fuzzy
+msgid "All frames"
+msgstr "todas as fotos"
+
+#. The strip's source menu
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+msgid "Clear recent folders"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+#, fuzzy
+msgid "{} of {} frames"
+msgstr "{name} em {n} foto"
+
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The filmstrip's bar: the button that shuts it
+#: crates/greycard-slint/ui/panel/strip-bar.slint
+msgid "Hide filmstrip"
+msgstr "Ocultar tira de filme"
+
 #: crates/greycard-slint/ui/panel/strip.slint
 msgid "Strip scroll"
 msgstr "Rolagem da tira"
@@ -3727,6 +3765,11 @@ msgstr "Sem sinal"
 #: crates/greycard-slint/ui/widgets/rating-controls.slint
 msgid "No label"
 msgstr "Sem rótulo"
+
+#. The strip bar's button for the marks of the photos selected, on a narrow bar
+#: crates/greycard-slint/ui/widgets/rating-controls.slint
+msgid "Marks"
+msgstr ""
 
 #. Spoken by a screen reader for a thumbnail: its flag
 #: crates/greycard-slint/ui/widgets/thumb-chrome.slint

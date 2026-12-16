@@ -44,7 +44,7 @@ pub(crate) fn menu_change(kind: &str, value: i32) -> Option<Change> {
 
 /// The value every one of `values` has, or -1 when they differ (or
 /// there are none): what the menu checks.
-fn shared(values: impl IntoIterator<Item = i32>) -> i32 {
+pub(crate) fn shared(values: impl IntoIterator<Item = i32>) -> i32 {
     let mut values = values.into_iter();
     let Some(first) = values.next() else {
         return -1;

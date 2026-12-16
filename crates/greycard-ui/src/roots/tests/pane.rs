@@ -528,12 +528,11 @@ fn the_press_that_closes_a_roots_menu_is_nothing_more() {
     );
 }
 
-/// With the grid up the pane lies over the strip's left end, which
-/// the grid leaves drawn under it: a press or a wheel in the pane's
-/// empty foot reaches no strip cell. In the loupe the same point is
-/// the strip's, and answers.
+/// Library keeps the strip under the grid, and the pane stops above
+/// it: a press or a wheel on the strip's first cell is the strip's,
+/// in the loupe and with the grid up alike.
 #[test]
-fn the_pane_over_the_grid_keeps_the_strip_under_it_from_the_pointer() {
+fn the_strip_under_the_grid_answers_the_pointer_as_in_the_loupe() {
     use i_slint_backend_testing::ElementHandle;
     use slint::platform::{Key, WindowEvent};
     let app = window(40);
@@ -552,8 +551,7 @@ fn the_pane_over_the_grid_keeps_the_strip_under_it_from_the_pointer() {
             .fold(f32::INFINITY, f32::min)
     };
     // In the strip's first cell (12 to 190 across, 564 to 688
-    // down), and with the grid up in the pane's left margin, clear
-    // of its buttons.
+    // down).
     let (x, y) = (app.get_edge_l() + 14.0, 620.0);
     let press_and_wheel = || {
         crate::testing::click(&app, x, y);
@@ -570,14 +568,13 @@ fn the_pane_over_the_grid_keeps_the_strip_under_it_from_the_pointer() {
     assert_eq!(*clicked.borrow(), 1, "the strip's cell in the loupe");
     assert!(strip_at() < before, "the strip scrolled in the loupe");
     app.invoke_scroll_by(-1e9);
-    // The grid up: the point is the pane's, and nothing reaches the
-    // strip under it.
+    // The grid up: the strip is still there under it, and answers.
     app.set_grid_open(true);
     let before = strip_at();
     *clicked.borrow_mut() = 0;
     press_and_wheel();
-    assert_eq!(*clicked.borrow(), 0, "a strip cell under the pane");
-    assert_eq!(strip_at(), before, "the strip scrolled under the pane");
+    assert_eq!(*clicked.borrow(), 1, "the strip's cell under the grid");
+    assert!(strip_at() < before, "the strip scrolled under the grid");
 }
 
 /// With the grid up, the pane's Import asks for the sheet, and
@@ -953,9 +950,12 @@ fn a_roots_count_changing_moves_nothing_in_the_left_pane() {
     writer.index_tree(&archive, &mut |_| {}).unwrap();
     let app = window(0);
     // Short enough that the pane scrolls, with every place watched
-    // still in view.
-    app.window()
-        .set_size(slint::LogicalSize::new(1200.0, 580.0));
+    // still in view, over the strip (146) and its bar that Library
+    // keeps under the grid.
+    app.window().set_size(slint::LogicalSize::new(
+        1200.0,
+        580.0 + crate::testing::STRIP_BAR + 146.0,
+    ));
     app.set_grid_open(true);
     let (state, worker) = state_for(&app, Vec::new());
     {

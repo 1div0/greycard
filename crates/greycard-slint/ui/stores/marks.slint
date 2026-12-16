@@ -1,0 +1,15 @@
+// Shared marks of the current selection for the filmstrip bar.
+
+export global StripMarks {
+    /// Shared rating (0..=5), flag code (0 none, 1 pick, 2 reject), and
+    /// label code (0 none, 1..=5); -1 when mixed or nothing is selected.
+    in property <int> rating: -1;
+    in property <int> flag: -1;
+    in property <int> label: -1;
+    /// Number of selected photos.
+    in property <int> count: 0;
+    /// True while the pointer is over the filmstrip or a drag started there.
+    in property <bool> pointer-in: false;
+    /// Apply a mark ("rating", "flag", or "label") and value to the selection.
+    callback set(string, int);
+}

@@ -11,7 +11,7 @@ import { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
 // The theme's name, the label column, and the menus' fit are read on
 // the Rust side's tests.
 export { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
-import { Tips, EdgeArrow, PanelButton, Segmented, Typing, SliderKeys, SliderHold, BrushFeather, ButtonKeys, Folds, ScrollPane, DragEdge, HeldKeys, SectionStack, SectionSlot, SectionDrag, FrameDrag } from "controls.slint";
+import { Tips, EdgeArrow, EdgeStrip, PanelButton, Segmented, Typing, SliderKeys, SliderHold, BrushFeather, ButtonKeys, Folds, ScrollPane, DragEdge, HeldKeys, SectionStack, SectionSlot, SectionDrag, FrameDrag } from "controls.slint";
 // The typed numbers are read on the Rust side (`entry.rs`).
 export { Typing, TypedNumber, SliderKeys, SliderHold, ButtonKeys, Names, Lists, MaskModels } from "controls.slint";
 import { CacheLine, GridHead, GridPlace, StripPlace, StripSpan, LightroomRoot, ReportLine, Pt, ScopeMark, WheelPoint, WheelGuide, Thumb, ThumbCell, MaskBox, MaskPick, PersonBox, CompareTile, FacetChip, RootChip, CollectionChip, CollectionChoice, CollectionHeld, SortMenu, RecentFolder, FolderRow, FolderTile, HistoryRow, SectionResets, LookRow, ProfileRow, MatchGroup, CarryRow, PresetRow, KeyRow, BindRow, ModelLine, KeywordChip, Fact, Renamed, PathLine, PartLine, FrameTexts, FrameMarks, QueueRow, Panes, TabPanes, SidebarEntry, JobRow } from "structs.slint";
@@ -26,6 +26,7 @@ import { WhiteBalanceSection, ColorSection, MixerSection, BlackWhiteSection, Gra
 import { CurvesSection } from "panel/curve.slint";
 import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, SharpenSection, VignetteSection, GrainSection, BloomSection, HalationSection, DiffusionSection, LensBlurSection, FilmSection, DemosaicSection } from "panel/edit.slint";
 export { DetailWords, NoiseWords } from "panel/edit.slint";
+export { StripMarks } from "stores/marks.slint";
 export { FilterPresetState, FilterState } from "stores/filters.slint";
 import { MenuOption } from "kit/dropdown.slint";
 export { MenuOption } from "kit/dropdown.slint";
@@ -62,6 +63,7 @@ export { LanguageWords } from "panel/settings-sheet.slint";
 import { GridSheet } from "panel/grid.slint";
 import { LoadingCard } from "panel/loading.slint";
 import { Filmstrip } from "panel/strip.slint";
+import { StripBar } from "panel/strip-bar.slint";
 import { Viewport } from "panel/viewport.slint";
 import { FrameMenu } from "panel/frame-menu.slint";
 import { RootSheet } from "panel/root-sheet.slint";
@@ -100,6 +102,14 @@ export component App inherits Window {
     // The viewport: the texture the engine renders, at the size of the
     // element in physical pixels, and the interaction on it.
     in property <image> texture <=> view.source;
+    /// Filmstrip bounds (bar + thumbnails) in logical pixels, used by
+    /// `window_events` to reveal the bar's marks on hover.
+    out property <length> strip-area-left: strip.absolute-position.x;
+    out property <length> strip-area-top: strip.absolute-position.y - root.strip-head-h;
+    out property <length> strip-area-wide: strip.width;
+    out property <length> strip-area-high:
+        (root.strip-hidden || root.lightbox || root.sheet-open())
+            ? 0px : root.strip-head-h + strip.height;
     out property <int> view-width: view.width / 1phx;
     out property <int> view-height: view.height / 1phx;
     callback zoom(float, length, length);
@@ -486,7 +496,7 @@ export component App inherits Window {
     /// Tell Rust which frames are on screen. Sent on every move; the
     /// Rust side drops a repeat of the range it last acted on.
     function strip-report() {
-        if (root.thumbs.length == 0 || strip.width <= 0px || root.grid-open) { return; }
+        if (root.thumbs.length == 0 || strip.width <= 0px || root.strip-hidden) { return; }
         let span = root.strip-shown(-strip.content-x, strip.width, root.grid-shape);
         root.strip-range(span.first, span.last);
     }
@@ -582,6 +592,7 @@ export component App inherits Window {
     callback grid-range(length, length, int, length);
     changed grid-open => {
         if (root.grid-open) { root.library-in-loupe = false; } else if (root.cull-mode) { root.library-in-loupe = true; }
+        root.swap-strip();
         root.library-right-default();
         // A field or a slider in the panel lets go of the keys: the
         // grid takes the window.
@@ -717,6 +728,7 @@ export component App inherits Window {
         root.tab-kept = root.lightbox-tab-was;
         root.grid-open = true;
         root.swap-folds();
+        root.swap-strip();
         root.lightbox-changed();
     }
     /// The loupe on the frame chosen, and back.
@@ -923,14 +935,17 @@ export component App inherits Window {
             root.develop-right-away = root.right-hidden;
             root.develop-tab-kept = root.tab-kept;
         }
+        // The strip's part of Tab's memory goes with the strip, the
+        // grid's or one picture's (`swap-strip`), not the workspace.
+        let strip = root.tab-kept.strip;
         if (root.workspace == "library") {
             root.left-hidden = root.library-left-away;
             root.right-hidden = root.library-right-away;
-            root.tab-kept = root.library-tab-kept;
+            root.tab-kept = { left: root.library-tab-kept.left, right: root.library-tab-kept.right, strip: strip };
         } else {
             root.left-hidden = root.develop-left-away;
             root.right-hidden = root.develop-right-away;
-            root.tab-kept = root.develop-tab-kept;
+            root.tab-kept = { left: root.develop-tab-kept.left, right: root.develop-tab-kept.right, strip: strip };
         }
         root.folds-for = root.workspace;
     }
@@ -973,6 +988,7 @@ export component App inherits Window {
                 root.queue-leave(true);
                 root.cull-leave();
             }
+            root.swap-strip();
             return;
         }
         if (w == "library") {
@@ -994,6 +1010,7 @@ export component App inherits Window {
             root.grid-open = false;
             root.cull-leave();
         }
+        root.swap-strip();
     }
     /// The Loupe's Cull asked for.
     callback cull-asked();
@@ -1003,6 +1020,7 @@ export component App inherits Window {
         if (root.selected >= 0 || root.thumbs.length > 0) {
             root.grid-open = false;
         }
+        root.swap-strip();
     }
     /// Where a double-click on a photo in Library opens it: "Loupe" or
     /// "Develop" (Settings).
@@ -1039,6 +1057,7 @@ export component App inherits Window {
         root.lightbox-leave();
         if (v == "grid") {
             root.grid-open = true;
+            root.swap-strip();
             return;
         }
         root.show-loupe();
@@ -1390,7 +1409,10 @@ export component App inherits Window {
         root.look-list-gone();
         root.turn-sliders-gone();
     }
-    changed strip-hidden => { root.tip-text = ""; }
+    changed strip-hidden => {
+        root.tip-text = "";
+        if (root.strip-hidden) { root.strip-hovered = ""; }
+    }
     // What a TipArea has to say, from the controls' own global, and the
     // panel scrolled from under the pointer takes it down.
     property <int> tips-serial: Tips.serial;
@@ -2919,6 +2941,9 @@ export component App inherits Window {
     /// the picture on screen is not that develop yet.
     in property <string> placeholder-status;
     in property <string> file-name;
+    /// Filename of the thumbnail under the pointer, or empty.
+    in-out property <string> strip-hovered;
+    changed open-folder-name => { root.strip-hovered = ""; }
     // The camera's JPEG beside the frame's raw, in a line under its
     // name: "With the camera's JPEG, IMG_0001.JPG"; empty for none.
     in property <string> file-companion;
@@ -3801,6 +3826,40 @@ export component App inherits Window {
     in-out property <bool> left-hidden: false;
     in-out property <bool> right-hidden: false;
     in-out property <bool> strip-hidden: false;
+    /// The strip is put away apart over Library's grid and over one
+    /// picture (the Loupe, Compare, and Develop): `strip-hidden` is the
+    /// one on screen, whose `strip-for-grid` says, and the other waits
+    /// in its own flag, handed over as the grid opens or closes. Both
+    /// kept in the settings (`panes::strips`). What Tab put away of
+    /// the strip (`tab-kept.strip`) is handed over with it.
+    ///
+    /// `changed grid-open` misses a handler that writes `grid-open` and
+    /// writes it back (out of the lightbox's loupe: `lightbox-leave`
+    /// opens the grid, and Develop or the Loupe closes it again), so
+    /// those call `swap-strip` themselves. A call when the strip
+    /// already matches returns at once; a trip to the grid and back
+    /// swaps twice, which leaves it as it was.
+    in-out property <bool> strip-for-grid: false;
+    in-out property <bool> grid-strip-away: false;
+    in-out property <bool> view-strip-away: false;
+    property <bool> grid-strip-tab: false;
+    property <bool> view-strip-tab: false;
+    public function swap-strip() {
+        if (root.lightbox || root.grid-open == root.strip-for-grid) { return; }
+        let kept = root.tab-kept;
+        if (root.strip-for-grid) {
+            root.grid-strip-away = root.strip-hidden;
+            root.grid-strip-tab = kept.strip;
+            root.strip-hidden = root.view-strip-away;
+            root.tab-kept = { left: kept.left, right: kept.right, strip: root.view-strip-tab };
+        } else {
+            root.view-strip-away = root.strip-hidden;
+            root.view-strip-tab = kept.strip;
+            root.strip-hidden = root.grid-strip-away;
+            root.tab-kept = { left: kept.left, right: kept.right, strip: root.grid-strip-tab };
+        }
+        root.strip-for-grid = root.grid-open;
+    }
     // The widths a drag on the panes' inner edges asked for, kept in
     // the settings beside the hidden flags; a double-click on an edge
     // goes back to the default.
@@ -3840,6 +3899,13 @@ export component App inherits Window {
     // The strip's foot grows with the scroll bar's size, so a wider
     // thumb still keeps off the frames.
     out property <length> strip-h: root.strip-hidden ? 0px : root.strip-pad + root.strip-cell-h + root.strip-foot;
+    /// Filmstrip header bar height; collapses with the strip.
+    out property <length> strip-head-h: root.strip-hidden ? 0px : 34px;
+    /// Combined height of the filmstrip and its header bar.
+    out property <length> strip-room: root.strip-h + root.strip-head-h;
+    /// Bottom expand handle height when the filmstrip is hidden.
+    out property <length> edge-b: root.strip-hidden && !root.lightbox ? Theme.edge-handle : 0px;
+    callback recent-cleared();
     pure function all-hidden() -> bool {
         return root.left-hidden && root.right-hidden && root.strip-hidden;
     }
@@ -3888,9 +3954,9 @@ export component App inherits Window {
     }
     /// The strips and the top bar go with the panes Tab puts away, and
     /// in the lightbox, so the picture has the whole window. Panes put
-    /// away by hand (F6, F7, F8) leave them. The grid has no filmstrip.
+    /// away by hand (F6, F7, F8) leave them.
     out property <bool> chrome-away: root.lightbox
-        || (root.left-hidden && root.right-hidden && (root.grid-open || root.strip-hidden)
+        || (root.left-hidden && root.right-hidden && root.strip-hidden
             && (root.tab-kept.left || root.tab-kept.right || root.tab-kept.strip));
     out property <length> edge-l: root.chrome-away ? 0px : Theme.sidebar-strip;
     out property <length> edge-r: root.chrome-away ? 0px : Theme.sidebar-strip;
@@ -4320,24 +4386,10 @@ export component App inherits Window {
                 root.panes-by-hand(true, false, false);
                 return accept;
             }
-            // Over Library's grid, Tab toggles the left and right sidebars
-            // without touching the filmstrip, which is not shown in the grid.
-            if (chord == "Tab" && root.grid-open && !root.lightbox && !root.sheet-open()) {
-                let step = root.tab-panes(
-                    { left: root.left-hidden, right: root.right-hidden, strip: true },
-                    { left: root.tab-kept.left, right: root.tab-kept.right, strip: false });
-                root.left-hidden = step.hidden.left;
-                root.right-hidden = step.hidden.right;
-                root.tab-kept = {
-                    left: step.kept.left,
-                    right: step.kept.right,
-                    strip: root.tab-kept.strip,
-                };
-                return accept;
-            }
-            // In the Loupe, Tab toggles both sidebars and the filmstrip,
-            // remembering which ones were open so manually hidden panes stay hidden.
-            if (chord == "Tab" && !root.sheet-open() && !root.grid-open) {
+            // Tab toggles both sidebars and the filmstrip, in Library's grid
+            // as in the Loupe, remembering which ones were open so manually
+            // hidden panes stay hidden.
+            if (chord == "Tab" && !root.sheet-open() && !(root.grid-open && root.lightbox)) {
                 let step = root.tab-panes(
                     { left: root.left-hidden, right: root.right-hidden, strip: root.strip-hidden },
                     root.tab-kept);
@@ -4347,8 +4399,8 @@ export component App inherits Window {
                 root.tab-kept = step.kept;
                 return accept;
             }
-            // F7 and F8 toggle the left and right sidebars; F6 toggles the filmstrip in the Loupe.
-            if ((chord == "F7" || chord == "F8" || (chord == "F6" && !root.grid-open))
+            // F7 and F8 toggle the left and right sidebars, F6 the filmstrip.
+            if ((chord == "F6" || chord == "F7" || chord == "F8")
                 && !root.sheet-open() && !(root.grid-open && root.lightbox)) {
                 if (chord == "F6") { root.strip-hidden = !root.strip-hidden; }
                 if (chord == "F7") { root.left-hidden = !root.left-hidden; }
@@ -4912,12 +4964,6 @@ export component App inherits Window {
                     // No width of its own from the picture it shows: the row
                     // gives it the room, beside the Original's pane too.
                     preferred-width: 0px;
-                    // Side by side, the edit's half starts at the window's
-                    // middle, where the filmstrip's arrow sits: its status
-                    // line starts past the arrow.
-                    plate-inset: root.beside-shows && !root.beside-split
-                        ? max(0px, strip-arrow.x + strip-arrow.width - self.absolute-position.x)
-                        : 0px;
                     beside-split: root.beside-shows && root.beside-split;
                     beside: root.beside-texture;
                     beside-at <=> root.beside-at;
@@ -5128,7 +5174,7 @@ export component App inherits Window {
                         // What the panel has under its head (the
                         // scope, whose height is the scope's) and over
                         // the footer, none of which reads the list.
-                        room: root.height - root.top-h - root.strip-h - head-box.preferred-height - panel-foot.height;
+                        room: root.height - root.top-h - root.strip-room - root.edge-b - head-box.preferred-height - panel-foot.height;
                         adjustment-names <=> root.adjustment-names;
                         target <=> root.target;
                         adjustment-on <=> root.adjustment-on;
@@ -6450,8 +6496,26 @@ export component App inherits Window {
             }
         }
 
+        if root.strip-head-h > 0: strip-bar := StripBar {
+            height: root.strip-head-h;
+            queue-view: root.frozen;
+            open-folder-name: root.open-folder-name;
+            collections: root.collections;
+            recent-folders: root.recent-folders;
+            thumb-count: root.thumbs.length;
+            set-count: root.set-count;
+            file-name: root.strip-hovered != "" ? root.strip-hovered : root.file-name;
+            open-name: root.file-name;
+            library-root-picked(r) => { root.library-root-picked(r); }
+            collection-picked(id) => { root.collection-picked(id); }
+            recent-chosen(p) => { root.recent-chosen(p); }
+            recent-cleared => { root.recent-cleared(); }
+            menu-done => { root.menu-done(); }
+            collapse-strip => { root.strip-hidden = true; root.panes-by-hand(false, false, true); keys.focus(); }
+        }
         // Filmstrip.
         strip := Filmstrip {
+            hovered-name <=> root.strip-hovered;
             height: root.strip-h;
             visible: !root.strip-hidden;
             thumbs: root.thumbs;
@@ -6490,6 +6554,7 @@ export component App inherits Window {
             bar-awake <=> root.strip-bar-awake;
             focus-keys => { keys.focus(); }
         }
+        Rectangle { height: root.edge-b; }
     }
 
     // The arrows on the viewport's edges, one for each thing that
@@ -6497,7 +6562,7 @@ export component App inherits Window {
     // the viewport, not beside it, so they take no width from the
     // picture; under the grid and the sheets, which are declared
     // after. With all three away they go quiet (see EdgeArrow).
-    property <length> view-mid: (root.height - root.top-h - root.strip-h) / 2;
+    property <length> view-mid: (root.height - root.top-h - root.strip-room - root.edge-b) / 2;
     // The crop the arrows step off: the crop as it stands, or while a
     // handle is held or a crop drawn, the crop at the press. Read live,
     // a dragged edge crossing an arrow's band moved the arrow aside and
@@ -6544,7 +6609,7 @@ export component App inherits Window {
     // under its picture-wide press area too. `ax` is the arrow's left
     // and `hx` the handles' column, in the window.
     pure function arrow-clears(top: length) -> bool {
-        if (top < 0 || top + 40px > root.height - root.top-h - root.strip-h) { return false; }
+        if (top < 0 || top + 40px > root.height - root.top-h - root.strip-room - root.edge-b) { return false; }
         // A handle is 20 px; 2 px more of air either side.
         let ct = root.arrow-crop-top;
         let cm = root.arrow-crop-top + root.arrow-crop-height / 2;
@@ -6565,44 +6630,19 @@ export component App inherits Window {
         if (root.arrow-clears(root.arrow-crop-top - 52px)) { return root.arrow-crop-top - 52px; }
         return rest;
     }
-    // The strip's arrow the same way along the foot, off a
-    // full-height crop's bottom handles.
-    pure function strip-arrow-clears(left: length) -> bool {
-        if (left < root.edge-l + root.left-w || left + 40px > root.width - root.edge-r - root.right-w) { return false; }
-        let cl = root.edge-l + root.left-w + root.arrow-crop-left;
-        let cm = cl + root.arrow-crop-width / 2;
-        let cr = cl + root.arrow-crop-width;
-        return !(cl > left - 12px && cl < left + 52px) && !(cm > left - 12px && cm < left + 52px)
-            && !(cr > left - 12px && cr < left + 52px);
-    }
-    pure function strip-arrow-left() -> length {
-        let rest = root.edge-l + root.left-w + (root.width - root.edge-l - root.edge-r - root.left-w - root.right-w - 40px) / 2;
-        let cb = root.arrow-crop-top + root.arrow-crop-height;
-        if (!root.crop-mode || root.grid-open || root.placeholder
-            || abs(cb - (root.height - root.top-h - root.strip-h - 8px)) >= 18px || root.strip-arrow-clears(rest)) {
-            return rest;
-        }
-        let cl = root.edge-l + root.left-w + root.arrow-crop-left;
-        let cm = cl + root.arrow-crop-width / 2;
-        if (root.strip-arrow-clears(cm + 12px)) { return cm + 12px; }
-        if (root.strip-arrow-clears(cm - 52px)) { return cm - 52px; }
-        if (root.strip-arrow-clears(cl + root.arrow-crop-width + 12px)) { return cl + root.arrow-crop-width + 12px; }
-        if (root.strip-arrow-clears(cl - 52px)) { return cl - 52px; }
-        return rest;
-    }
-    strip-arrow := EdgeArrow {
-        x: root.strip-arrow-left();
-        y: root.height - root.strip-h - self.height;
-        width: 40px;
-        height: 16px;
-        quiet: root.all-hidden() || root.quiet-arrows;
-        light-ground: root.canvas-light;
+    if root.strip-hidden && !root.lightbox: bottom-strip := EdgeStrip {
+        x: root.edge-l;
+        y: root.height - root.edge-b;
+        width: root.width - root.edge-l - root.edge-r;
+        height: root.edge-b;
+        across: true;
+        inner-border: true;
         // View menu: the filmstrip
         label: @tr("Filmstrip");
         // View menu: the filmstrip
-        words: root.strip-hidden ? @tr("Show filmstrip") : @tr("Hide filmstrip");
-        icon: root.strip-hidden ? @image-url("icons/chevron-up.svg") : @image-url("icons/chevron-down.svg");
-        clicked => { root.strip-hidden = !root.strip-hidden; root.panes-by-hand(false, false, true); keys.focus(); }
+        words: @tr("Show filmstrip");
+        icon: @image-url("icons/chevron-up.svg");
+        clicked => { root.strip-hidden = false; root.panes-by-hand(false, false, true); keys.focus(); }
     }
 
     // A view's load in the loupe: over the viewport's bottom, above
@@ -6619,7 +6659,7 @@ export component App inherits Window {
         // held there for the whole of culling so the card does not jump
         // as the notice comes and goes.
         // And above the job cards when they share its place.
-        y: root.height - root.strip-h - self.height
+        y: root.height - root.strip-room - root.edge-b - self.height
             - (root.cull-mode ? 56px + 40px + Theme.space-2 : 24px + Theme.space-3 + Theme.space-4)
             - (root.job-view-room && jobs.height > 0 ? jobs.height + Theme.space-2 : 0px);
         fraction: root.loading-fraction;
@@ -6642,7 +6682,8 @@ export component App inherits Window {
         && (root.folds-for == "library" ? !root.right-hidden : !root.library-right-away);
 
     // The grid, over the window: the folder as a contact sheet, in
-    // place of the viewport, the strip and both panels. It is drawn
+    // place of the viewport and both panels, above the filmstrip and
+    // its bar, which Library keeps under it. It is drawn
     // over them rather than swapped in for them so the viewport's
     // texture, and everything named inside it, stays where the rest
     // of the window can reach it.
@@ -6650,7 +6691,7 @@ export component App inherits Window {
         x: root.edge-l + root.left-w;
         y: root.top-h;
         width: root.width - root.edge-l - root.edge-r - root.left-w - (root.library-right ? root.right-w : 0px);
-        height: root.height - root.top-h;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
         head-room: root.library-bar-h;
         thumbs: root.thumbs;
         cells: root.grid-cells;
@@ -6796,12 +6837,13 @@ export component App inherits Window {
         archive-rejects-all(title) => { root.choice-sheet-ask("archive-rejects", title); }
     }
 
-    // Library's right sidebar: METADATA beside the grid.
+    // Library's right sidebar: METADATA beside the grid, above the
+    // filmstrip and its bar.
     if root.library-right: Rectangle {
         x: root.width - root.edge-r - root.right-w;
         y: root.top-h;
         width: root.right-w;
-        height: root.height - root.top-h;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
         background: Theme.surface;
         TouchArea {
             scroll-event(e) => { return accept; }
@@ -6864,7 +6906,7 @@ export component App inherits Window {
         x: root.edge-l;
         y: root.top-h;
         width: root.left-w;
-        height: (root.grid-open ? root.height : root.height - root.strip-h) - root.top-h;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
         background: Theme.surface;
         // Over the grid the pane lies over the strip's left end, which
         // the grid leaves drawn under it: a press or a wheel in the
@@ -7368,7 +7410,7 @@ export component App inherits Window {
         x: root.edge-l + root.left-w - 4px;
         y: root.top-h;
         width: 4px;
-        height: (root.grid-open ? root.height : root.height - root.strip-h) - root.top-h;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
         started => { root.size-from = root.left-w; }
         dragged(d) => { root.left-size = clamp(root.size-from + d, 200px, root.left-most); }
         evened => { root.left-size = 240px; }
@@ -7378,14 +7420,14 @@ export component App inherits Window {
         x: root.width - root.edge-r - root.right-w;
         y: root.top-h;
         width: 4px;
-        height: (root.grid-open ? root.height : root.height - root.strip-h) - root.top-h;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
         started => { root.size-from = root.right-w; }
         dragged(d) => { root.right-size = clamp(root.size-from - d, 280px, root.right-most); }
         evened => { root.right-size = 334px; }
     }
-    if !root.strip-hidden && !root.grid-open: strip-edge := DragEdge {
+    if !root.strip-hidden: strip-edge := DragEdge {
         x: root.edge-l;
-        y: root.height - root.strip-h;
+        y: root.height - root.strip-room;
         width: root.width - root.edge-l - root.edge-r;
         height: 4px;
         started => { root.size-from = root.strip-photo; }
@@ -7403,7 +7445,7 @@ export component App inherits Window {
     // pointer asks; there its ground is the canvas.
     left-arrow := EdgeArrow {
         x: root.edge-l + root.left-w;
-        y: root.top-h + (root.grid-open ? (root.height - root.top-h - self.height) / 2 : root.arrow-top(self.x, root.edge-l + root.left-w + root.arrow-crop-left));
+        y: root.top-h + (root.grid-open ? (root.height - root.top-h - root.strip-room - root.edge-b - self.height) / 2 : root.arrow-top(self.x, root.edge-l + root.left-w + root.arrow-crop-left));
         width: 16px;
         height: 40px;
         quiet: (root.all-hidden() && !root.grid-open) || (root.lightbox && root.grid-open)
@@ -7431,9 +7473,9 @@ export component App inherits Window {
     property <bool> job-view-room: root.job-view-right - root.job-view-left >= 240px + 2 * Theme.space-4;
     property <length> job-left: root.job-view-room ? root.job-view-left : root.edge-l;
     property <length> job-right: root.job-view-room ? root.job-view-right : root.width - root.edge-r;
-    property <length> job-foot: root.grid-open ? root.height - Theme.space-4
+    property <length> job-foot: root.grid-open ? root.height - root.strip-room - root.edge-b - Theme.space-4
         : !root.job-view-room ? root.height - Theme.space-2
-        : root.height - root.strip-h
+        : root.height - root.strip-room - root.edge-b
             - (root.cull-mode ? 56px + 40px + Theme.space-2 : 24px + Theme.space-3 + Theme.space-4);
     jobs := VerticalLayout {
         width: min(420px, root.job-right - root.job-left - 2 * Theme.space-4);

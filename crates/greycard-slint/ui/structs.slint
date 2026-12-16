@@ -347,6 +347,14 @@ export struct FilterChip {
     code: int,
 }
 
+/// Single item in the filmstrip filter pill summary.
+/// `kind` is "pick", "unflagged", "reject", "stars" (`value`+), "stars-exact",
+/// "no-label", "label" (label code in `value`), "text", "facets", "dot", or "more".
+export struct FilterMark {
+    kind: string,
+    value: int,
+}
+
 /// A keyword on the selection, in the METADATA section: the word, and
 /// whether every frame chosen carries it (one on only some is dimmed).
 export struct KeywordChip {

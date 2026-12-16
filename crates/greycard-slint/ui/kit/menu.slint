@@ -62,8 +62,11 @@ export global MenuState {
     in-out property <int> opened: 0;
     /// A menu about to open (`sub` is true for a submenu), for Rust to
     /// record how many popups stand under the root menu so a popover it
-    /// sits in stays up when the menu shuts.
+    /// sits in stays up when the menu shuts, and to report that popover's
+    /// window origin (`under-x`, `under-y`, or 0 in the main window).
     callback opening(bool);
+    in-out property <length> under-x;
+    in-out property <length> under-y;
     /// The open menus shut now, before anything the pick set off takes
     /// the keys: Slint gives a closing popup's keys back to what had
     /// them when it opened.
@@ -160,6 +163,9 @@ export component PopMenu inherits Rectangle {
     out property <int> number;
     property <length> at-x;
     property <length> at-y;
+    // Enclosing popover's window origin; `absolute-position` is relative to it.
+    property <length> base-x;
+    property <length> base-y;
     // No size of its own: outside a layout it covers its parent, so
     // `open`'s point is measured from the parent's top left, as
     // Slint's `ContextMenuArea` measures it (an element given a size and no
@@ -183,6 +189,9 @@ export component PopMenu inherits Rectangle {
         MenuState.building-depth = root.depth;
         MenuState.opened += 1;
         MenuState.opening(root.is-sub);
+        // Submenu rows already live in a full-window menu popup.
+        root.base-x = root.is-sub ? 0 : MenuState.under-x;
+        root.base-y = root.is-sub ? 0 : MenuState.under-y;
         pop.show();
     }
     function pass-on(x: length, y: length, press: bool) {
@@ -200,10 +209,12 @@ export component PopMenu inherits Rectangle {
     // The popup covers the window, so the pointer over the menus under
     // it, or outside them all, reaches its backdrop: Slint gives the
     // pointer to the topmost popup alone. Elements in a popup report
-    // `absolute-position` from its corner, which is the window's.
+    // `absolute-position` from its corner, which is the window's for
+    // this one, and a popover's (`base-x`, `base-y`) for a menu
+    // declared in one.
     pop := PopupWindow {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
+        x: -root.absolute-position.x - root.base-x;
+        y: -root.absolute-position.y - root.base-y;
         width: MenuFit.window-width;
         height: MenuFit.window-height;
         close-policy: no-auto-close;
@@ -245,8 +256,8 @@ export component PopMenu inherits Rectangle {
         }
         card := Rectangle {
             // In the window, kept inside it.
-            x: root.is-sub && root.anchor-x + self.width > MenuFit.window-width ? max(0px, root.anchor-left - self.width) : max(0px, min(root.is-sub ? root.anchor-x : root.absolute-position.x + root.at-x, MenuFit.window-width - self.width));
-            y: max(0px, min(root.is-sub ? root.anchor-y : root.absolute-position.y + root.at-y, MenuFit.window-height - self.height));
+            x: root.is-sub && root.anchor-x + self.width > MenuFit.window-width ? max(0px, root.anchor-left - self.width) : max(0px, min(root.is-sub ? root.anchor-x : root.base-x + root.absolute-position.x + root.at-x, MenuFit.window-width - self.width));
+            y: max(0px, min(root.is-sub ? root.anchor-y : root.base-y + root.absolute-position.y + root.at-y, MenuFit.window-height - self.height));
             property <MenuCard> place: {
                 number: root.number,
                 x: self.x,

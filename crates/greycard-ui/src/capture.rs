@@ -144,6 +144,10 @@ pub(crate) enum Shown {
     Guides,
     /// The Crop tab's Aspect list, open.
     Aspects,
+    /// Filmstrip bar filter popover open.
+    StripFilter,
+    /// Filmstrip bar selection marks revealed (as on hover).
+    StripMarks,
 }
 
 /// Which step of the RawTherapee profiles' offer and sheet a capture
@@ -208,6 +212,8 @@ impl Shown {
             "wb-presets" => Ok(Self::WhitePresets),
             "guides" => Ok(Self::Guides),
             "aspects" => Ok(Self::Aspects),
+            "strip-filter" => Ok(Self::StripFilter),
+            "strip-marks" => Ok(Self::StripMarks),
             _ => Err(format!(
                 "want export, preset, fetch, lenses, settings, sync, synced, \
                  preset-onto-set, preset-remove, preset-report, paste, pasted, import, \
@@ -215,7 +221,8 @@ impl Shown {
                  time-shift, root-name, \
                  delete, archive, archive-rejects, parts, landscape, lightroom, \
                  lightroom-report, lightroom-written, rawtherapee-offer, rawtherapee, \
-                 rawtherapee-written, sort, keys, help, jobs, zoom, or wb-presets, not {name}"
+                 rawtherapee-written, sort, keys, help, jobs, zoom, wb-presets, strip-filter, \
+                 or strip-marks, not {name}"
             )),
         }
     }
@@ -460,6 +467,8 @@ impl Shown {
                 app.set_panel_tab("Crop".into());
                 app.set_crop_aspects_shown(true);
             }
+            Self::StripFilter => app.global::<crate::FilterState>().set_popover_shown(true),
+            Self::StripMarks => app.global::<crate::StripMarks>().set_pointer_in(true),
         }
         app.window().request_redraw();
     }

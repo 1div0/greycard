@@ -1467,15 +1467,6 @@ mod tests {
         assert_eq!(pane.size(), view.size(), "one size");
         let gap = view.absolute_position().x - (pane.absolute_position().x + pane.size().width);
         assert!((gap - 4.0).abs() < 0.01, "a gap of {gap}");
-        // The edit's status line clear of the filmstrip's arrow.
-        let arrow = element("App::strip-arrow").expect("the strip's arrow");
-        let plate = element("Viewport::plate").expect("the status line's plate");
-        let arrow_right = arrow.absolute_position().x + arrow.size().width;
-        assert!(
-            plate.absolute_position().x >= arrow_right,
-            "the plate at {} under the arrow to {arrow_right}",
-            plate.absolute_position().x
-        );
         assert!((pane.size().width * 2.0 + gap - whole).abs() < 0.5);
         with_modifier(&app, Key::Shift, || press(&app, "Y"));
         crate::testing::settle(&app);

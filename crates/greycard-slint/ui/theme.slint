@@ -407,4 +407,12 @@ export global Theme {
     /// Button and icon sizes shared by the strips and top bar.
     out property <length> strip-button: 36px;
     out property <length> strip-icon: 20px;
+    /// Collapsed panel expand handle thickness.
+    out property <length> edge-handle: 14px;
+}
+
+/// Animation easings. Separate from `Theme` because Rust binds `Theme` and
+/// Slint easings cannot cross the FFI boundary.
+export global Motion {
+    out property <easing> glide: ease-out-quad;
 }

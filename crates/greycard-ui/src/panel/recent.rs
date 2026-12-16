@@ -275,12 +275,35 @@ fn checked(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, dir: &Path, there
 
 pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     app.set_recent_folders(ModelRc::from(state.borrow().views.recent.rows.clone()));
-    let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
-    app.on_recent_chosen(move |path| {
-        if let Some(app) = app_weak.upgrade() {
-            chosen(&state, &app, &worker, &path);
-        }
+    {
+        let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
+        app.on_recent_chosen(move |path| {
+            if let Some(app) = app_weak.upgrade() {
+                chosen(&state, &app, &worker, &path);
+            }
+        });
+    }
+    let (state, app_weak) = (state.clone(), app.as_weak());
+    app.on_recent_cleared(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let mut st = state.borrow_mut();
+        cleared(&mut st);
+        show(&st, &app);
     });
+}
+
+/// Clears the recent-folders list and persists the change when a settings
+/// file is configured.
+pub(crate) fn cleared(st: &mut State) {
+    match &st.window.settings_file {
+        Some(path) => {
+            st.views.recent.folders =
+                settings::Settings::change_at(path, |s| s.recent_folders.clear()).recent_folders;
+        }
+        None => st.views.recent.folders.clear(),
+    }
 }
 
 #[cfg(test)]
@@ -325,6 +348,29 @@ mod tests {
             .iter()
             .map(|r| (r.path.to_string(), r.open))
             .collect()
+    }
+
+    /// The strip bar shows the active source and Clear recent folders empties
+    /// the list without closing the open folder.
+    #[test]
+    fn the_strips_bar_names_the_source_and_clear_empties_the_list() {
+        let dir = scratch("bar");
+        let (a, b) = (shoot(&dir.join("a")), shoot(&dir.join("b")));
+        let app = window(0);
+        let (state, worker) = state_for(&app, Vec::new());
+        open_folder(&state, &app, &worker, &a);
+        open_folder(&state, &app, &worker, &b);
+        settle(&app);
+        assert_eq!(count_id(&app, "StripBar::strip-source"), 1);
+        assert!(
+            crate::testing::spoken(&app, &format!("Source: {}", app.get_open_folder_name())).len()
+                == 1,
+            "the source named to a screen reader"
+        );
+        assert_eq!(listed(&app).len(), 2);
+        app.invoke_recent_cleared();
+        assert!(listed(&app).is_empty(), "the list emptied");
+        assert_eq!(app.get_open_folder_name(), "b", "the folder still open");
     }
 
     #[test]

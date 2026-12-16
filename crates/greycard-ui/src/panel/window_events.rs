@@ -1,6 +1,7 @@
 //! The window's own winit events, heard before Slint routes them: the
-//! mouse's side buttons and what goes with them (`side_buttons`), and
-//! no frame drawn while the window is minimized.
+//! mouse's side buttons and what goes with them (`side_buttons`), the
+//! pointer over the filmstrip, and no frame drawn while the window is
+//! minimized.
 //!
 //! A minimized window shows nothing, but Slint draws whenever it is
 //! asked to: a develop landing, a scope's bins, a slider's timer. On
@@ -96,17 +97,74 @@ fn ask_for_frame(window: &slint::Window) {
     window.with_winit_window(|w| w.request_redraw());
 }
 
-/// The window's events heard from now on: the side buttons, and its
-/// frames held while it is minimized. Nothing on a backend other than
-/// winit's.
+/// Returns whether `at` lies inside `area` (`(left, top, width, height)` in
+/// logical pixels). Returns `false` when `at` is `None`.
+fn over_area(at: Option<(f32, f32)>, area: (f32, f32, f32, f32)) -> bool {
+    let (left, top, wide, high) = area;
+    at.is_some_and(|(x, y)| x >= left && x < left + wide && y >= top && y < top + high)
+}
+
+/// Tracks pointer position and button state for filmstrip hover reveal.
+#[derive(Debug, Default)]
+struct Pointer {
+    at: Option<(f32, f32)>,
+    down: bool,
+}
+
+impl Pointer {
+    /// Updates pointer state from `event` and returns whether the pointer is
+    /// over the filmstrip area, or `None` if the state should not change.
+    /// While a mouse button is held, leaving the strip does not clear hover
+    /// until the button is released or the window loses focus.
+    fn event(&mut self, app: &App, window: &slint::Window, event: &WindowEvent) -> Option<bool> {
+        use slint::winit_030::winit::event::ElementState;
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                let at = position.to_logical::<f32>(f64::from(window.scale_factor()));
+                self.at = Some((at.x, at.y));
+            }
+            WindowEvent::CursorLeft { .. } => self.at = None,
+            WindowEvent::MouseInput { state, .. } => {
+                self.down = *state == ElementState::Pressed;
+            }
+            WindowEvent::Focused(false) => {
+                self.down = false;
+                self.at = None;
+                return Some(false);
+            }
+            _ => return None,
+        }
+        let strip = (
+            app.get_strip_area_left(),
+            app.get_strip_area_top(),
+            app.get_strip_area_wide(),
+            app.get_strip_area_high(),
+        );
+        let over = over_area(self.at, strip);
+        (over || !self.down).then_some(over)
+    }
+}
+
+/// Installs the winit window-event hook for mouse side buttons, filmstrip
+/// pointer tracking, and pausing redraws while minimized. No-op on other
+/// backends.
 pub(crate) fn install(app: &App) {
     use slint::winit_030::WinitWindowAccessor;
     let weak = app.as_weak();
     let mut buttons = SideButtons::default();
     let mut held = Held::default();
+    let mut pointer = Pointer::default();
     app.window().on_winit_window_event(move |window, event| {
         let redraw = matches!(event, WindowEvent::RedrawRequested);
         let frame = held.event(redraw, || minimized(window));
+        if let Some(app) = weak.upgrade()
+            && let Some(over) = pointer.event(&app, window, event)
+        {
+            let marks = app.global::<crate::StripMarks>();
+            if marks.get_pointer_in() != over {
+                marks.set_pointer_in(over);
+            }
+        }
         let result = weak
             .upgrade()
             .map_or(EventResult::Propagate, |app| buttons.event(&app, event));
@@ -133,6 +191,16 @@ pub(crate) fn install(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pointer_is_over_an_area_inside_its_box() {
+        let strip = (48.0, 700.0, 1200.0, 200.0);
+        assert!(over_area(Some((48.0, 700.0)), strip));
+        assert!(over_area(Some((1247.0, 899.0)), strip));
+        assert!(!over_area(Some((1248.0, 800.0)), strip), "right edge");
+        assert!(!over_area(Some((600.0, 699.0)), strip), "above strip");
+        assert!(!over_area(None, strip));
+    }
 
     /// Events as winit hands them, each with the window minimized or
     /// not as winit says; what the hook does with each, and how often

@@ -7,6 +7,8 @@ import { StripPlace, Thumb, ThumbCell } from "../structs.slint";
 import { FrameDrag, NameTip, ScrollBand, ThumbBadges, ThumbMarks, ThumbStack, ThumbTag } from "../controls.slint";
 
 export component Filmstrip inherits Rectangle {
+    /// Filename of the hovered thumbnail, or empty when none is hovered.
+    in-out property <string> hovered-name;
     /// Every row; the cells are drawn from `cells`, the rows on screen
     /// and a margin, each placed by its row.
     in property <[Thumb]> thumbs;
@@ -133,6 +135,9 @@ export component Filmstrip inherits Rectangle {
             // pixels taller than the strip, and a wheel would
             // nudge the thumbnails up instead of along.
             content-height: self.height;
+            // Disable mouse-drag panning so clicking a thumbnail always
+            // selects; wheel, trackpad, scrollbar, and touch still scroll.
+            mouse-drag-pan-enabled: false;
             changed content-x => { root.strip-report(); }
             // The first layout, and a new width.
             changed width => { root.strip-relay(); }
@@ -361,6 +366,13 @@ export component Filmstrip inherits Rectangle {
                 // Control+click is one, and its click is then
                 // not also a click.
                 tt := TouchArea {
+                    changed has-hover => {
+                        if (self.has-hover) {
+                            root.hovered-name = t.name;
+                        } else if (root.hovered-name == t.name) {
+                            root.hovered-name = "";
+                        }
+                    }
                     property <bool> ctrl;
                     property <bool> shift;
                     property <bool> menu;

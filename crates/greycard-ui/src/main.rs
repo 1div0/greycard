@@ -434,8 +434,10 @@ struct Cli {
     /// Sort menu, open; with --grid), keys (the keys sheet, as ?
     /// opens it), help (the Help menu, open), jobs (the jobs list,
     /// open over a sample of jobs), zoom (the Fit
-    /// button's menu of zooms, open), or wb-presets (the white
-    /// balance's presets, open off Auto)
+    /// button's menu of zooms, open), wb-presets (the white
+    /// balance's presets, open off Auto), strip-filter (the strip
+    /// bar's filter popover, open), or strip-marks (the strip bar's
+    /// marks of the selection, up as under the pointer)
     #[arg(long, value_name = "NAME", value_parser = capture::Shown::sheet, conflicts_with = "tool")]
     sheet: Option<capture::Shown>,
     /// Open the frame menu over this row of the strip (from 0), or of
@@ -1273,6 +1275,7 @@ pub(crate) fn install_callbacks(app: &App, state: Rc<Shared>, worker: Rc<Worker>
     panel::prefs::install(app, &state, &worker);
     panel::sync::install(app, &state, &worker);
     panel::menu::install(app, &state, &worker);
+    panel::strip_bar::install(app, &state, &worker);
     panel::pop_menu::install(app);
     picture_tip::install(app, &state);
     panel::edit_in::install(app, &state, &worker);

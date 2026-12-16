@@ -35,3 +35,39 @@ export component EdgeArrow inherits Rectangle {
         }
     }
 }
+
+/// Thin strip along the window's bottom (or side) edge that restores a
+/// collapsed panel without overlapping the viewport.
+export component EdgeStrip inherits Rectangle {
+    in property <image> icon;
+    in property <string> words;
+    in property <string> label;
+    /// Horizontal strip along the bottom rather than vertical along a side.
+    in property <bool> across: false;
+    /// Draw a 1 px border on the content-facing inner edge.
+    in property <bool> inner-border: false;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    background: touch.has-hover ? Theme.hover : Theme.base;
+    animate background { duration: Theme.quick; }
+    if root.inner-border: Rectangle {
+        x: root.across ? 0px : parent.width - 1px;
+        y: 0px;
+        width: root.across ? parent.width : 1px;
+        height: root.across ? 1px : parent.height;
+        background: Theme.border;
+    }
+    touch := TipArea {
+        words: root.words;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Image {
+        width: root.across ? 10px : 8px;
+        height: root.across ? 8px : 10px;
+        source: root.icon;
+        colorize: touch.has-hover ? Theme.text : Theme.text-muted;
+    }
+}

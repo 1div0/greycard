@@ -90,7 +90,7 @@ fn the_defaults_are_the_windows() {
     // The edges sit inside the panes, along their lines.
     assert_eq!(line(&app, "left-edge"), el + LEFT);
     assert_eq!(line(&app, "right-edge"), W - er - RIGHT);
-    assert_eq!(line(&app, "strip-edge"), H - app.get_strip_h());
+    assert_eq!(line(&app, "strip-edge"), H - app.get_strip_room());
     assert_eq!(view(&app).0, W - el - er - LEFT - RIGHT);
 }
 
@@ -126,7 +126,10 @@ fn the_left_edge_drags_over_the_grid_too() {
         at(&app, "right-edge").is_none(),
         "the grid covers the panel"
     );
-    assert!(at(&app, "strip-edge").is_none(), "and the strip");
+    assert!(
+        at(&app, "strip-edge").is_some(),
+        "the strip stays under the grid"
+    );
     drag_by(&app, "left-edge", 40.0, 0.0);
     assert_eq!(app.get_left_size(), 280.0);
 }

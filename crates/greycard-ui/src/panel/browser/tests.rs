@@ -582,6 +582,29 @@ fn a_file_with_no_picture_marks_its_cell_and_fills_the_grid() {
     assert!(grid_filled(&state.borrow(), &app));
 }
 
+/// Under Library's grid the strip's report gives its rows their cells
+/// and says nothing to the worker: what is near and that no frame is
+/// being edited are the grid's to say. Out of the grid it says both.
+#[test]
+fn the_strip_under_the_grid_leaves_the_worker_to_the_grid() {
+    let app = window(1000);
+    let (state, worker) = crate::testing::state_for(&app, crate::testing::folder(1000));
+    state.borrow_mut().current = Some(0);
+    app.set_grid_open(true);
+    app.invoke_grid_range(0.0, 773.0, 8, 0.0);
+    let near = state.borrow().views.near_rows;
+    assert!(near.is_some());
+    assert!(!worker.edited().any_open());
+    app.invoke_strip_range(295, 305);
+    assert_eq!(state.borrow().views.near_rows, near);
+    assert!(!worker.edited().any_open(), "no frame open in the grid");
+    assert!(cells::window(&app, cells::View::Strip).1 > 0, "its cells");
+    app.set_grid_open(false);
+    app.invoke_strip_range(295, 305);
+    assert_eq!(state.borrow().views.near_rows, Some((295, 305)));
+    assert!(worker.edited().any_open(), "the editor's frame");
+}
+
 /// A row carries its picture while the grid or the strip has a cell
 /// for it, and only then: one delivered for a row without a cell is
 /// kept in hand, goes on when a view comes to the row, and comes
@@ -1193,7 +1216,7 @@ fn a_portraits_cell_shows_its_name_whole_and_a_landscapes_is_its_picture() {
 
 /// The strip and the grid make cells for the rows on screen and a
 /// margin, however long the list: five thousand frames are a strip
-/// of a screen's width and a grid of eight rows, and no more rows
+/// of a screen's width and a grid of seven rows, and no more rows
 /// than those carry a picture.
 #[test]
 fn five_thousand_frames_make_cells_for_the_screen_alone() {
@@ -1207,23 +1230,23 @@ fn five_thousand_frames_make_cells_for_the_screen_alone() {
     assert_eq!(cells_on_screen(&app, "GridSheet::cell"), 0);
     press(&app, "g");
     // Six columns beside the left pane; under the header with its
-    // filter's sections shut, four rows on screen at the top and part
-    // of a fifth; and cells for a row either side.
-    assert_eq!(cells_on_screen(&app, "GridSheet::cell"), 5 * 6);
+    // filter's sections shut and over the strip, three rows on screen
+    // at the top and part of a fourth; and cells for a row either side.
+    assert_eq!(cells_on_screen(&app, "GridSheet::cell"), 4 * 6);
     let grid = app.get_grid_cells().row_count();
-    assert_eq!(grid, 8 * 6);
+    assert_eq!(grid, 7 * 6);
     assert_eq!(app.get_cells_made() as usize, strip + grid);
-    assert_eq!(cell_rows(app.get_grid_cells()), (0..48).collect::<Vec<_>>());
+    assert_eq!(cell_rows(app.get_grid_cells()), (0..42).collect::<Vec<_>>());
     // What carries a picture is what has a cell.
     let rows = app.get_thumbs();
     let pictured = (0..5000)
         .filter(|&r| rows.row_data(r).unwrap().image.size().width > 0)
         .count();
-    assert_eq!(pictured, 48, "the grid's cells take in the strip's");
+    assert_eq!(pictured, 42, "the grid's cells take in the strip's");
     let st = state.borrow();
     assert_eq!(
         st.views.thumb_shown.iter().filter(|s| s.is_some()).count(),
-        48
+        42
     );
 }
 
@@ -1312,7 +1335,7 @@ fn a_far_frame_made_current_is_revealed_with_a_cell() {
         app.get_thumbs().row_data(4321).unwrap().image.size().width,
         2
     );
-    assert_eq!(cells_on_screen(&app, "GridSheet::cell"), 6 * 6);
+    assert_eq!(cells_on_screen(&app, "GridSheet::cell"), 5 * 6);
     // The strip, out of the grid.
     press(&app, "g");
     app.set_selected(3210);
@@ -1539,7 +1562,7 @@ fn the_mouse_side_buttons_go_back_and_forward_over_the_grid() {
     press(middle, PointerEventButton::Forward);
     press(middle, PointerEventButton::Back);
     // Below the one row of three: the sheet, no cell.
-    let below = slint::LogicalPosition::new(middle.x, 900.0);
+    let below = slint::LogicalPosition::new(middle.x, at.y + size.height + 40.0);
     press(below, PointerEventButton::Forward);
     press(below, PointerEventButton::Left);
     assert_eq!(*visits.borrow(), [false, true, false]);
@@ -1599,7 +1622,7 @@ fn the_grid_lays_out_and_reports_what_it_shows() {
     let grid_h = app.get_grid_h();
     assert_eq!(*steps.borrow(), 6);
     assert_eq!(*seen.borrow(), vec![(0.0, grid_h, 6)]);
-    assert_eq!(shaped(120).visible(0.0, grid_h, 0.0), Some((0, 35)));
+    assert_eq!(shaped(120).visible(0.0, grid_h, 0.0), Some((0, 29)));
     // A frame at the foot of the sheet scrolls it there, and what
     // it says it shows follows the scroll.
     seen.borrow_mut().clear();
@@ -1610,7 +1633,7 @@ fn the_grid_lays_out_and_reports_what_it_shows() {
     let scrolled = shaped(120).reveal(0.0, grid_h, 119, 0.0);
     assert_eq!(scrolled, shaped(120).max_scroll(grid_h, 0.0));
     assert_eq!(*seen.borrow(), vec![(scrolled, grid_h, 6)]);
-    assert_eq!(shaped(120).visible(scrolled, grid_h, 0.0), Some((84, 119)));
+    assert_eq!(shaped(120).visible(scrolled, grid_h, 0.0), Some((90, 119)));
     // The pane put away, by F7 as in the loupe: the sheet takes
     // the whole width between the sidebars (seven cells a row).
     seen.borrow_mut().clear();
@@ -2100,7 +2123,8 @@ fn the_scroll_bar_sits_at_the_sheets_edge_and_its_thumb_drags() {
     let (at, size) = crate::testing::by_id(&app, "GridSheet::band");
     // The band down the sheet's right edge, under the header.
     assert_eq!((at.x, size.width), (1500.0 - app.get_edge_r() - 14.0, 14.0));
-    assert_eq!((at.y, size.height), (950.0 - grid_h, grid_h));
+    let foot = 950.0 - app.get_strip_room();
+    assert_eq!((at.y, size.height), (foot - grid_h, grid_h));
     // A drag of the thumb, taken 10 px into it, 150 px down in
     // steps with no time between them, as a fast mouse sends them
     // within a frame: the moves are gathered into one step, which
@@ -2206,7 +2230,7 @@ fn a_press_on_the_bar_never_reaches_the_cell_under_it() {
         // In frame 7's cell, in the band.
         let (x, y) = (
             app.get_edge_l() + 1460.0 - 13.0,
-            950.0 - app.get_grid_h() + 100.0,
+            950.0 - app.get_strip_room() - app.get_grid_h() + 100.0,
         );
         crate::testing::click(&app, x, y);
         let position = slint::LogicalPosition::new(x, y);
@@ -3346,4 +3370,42 @@ fn frames_read_while_the_window_waits_are_measured_by_the_mapped_header() {
     }
     drop(st);
     crate::testing::remove_scratch(state, &dir);
+}
+
+/// The strip's bar names the file under the pointer while it rests on
+/// a cell, and the open one again once it leaves.
+#[test]
+fn the_strip_bar_names_the_cell_under_the_pointer() {
+    use i_slint_backend_testing::ElementHandle;
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let files = crate::testing::folder(3);
+    let (_state, _worker) = crate::testing::state_for(&app, files.clone());
+    app.invoke_select(0);
+    crate::testing::settle(&app);
+    let summary = || {
+        ElementHandle::find_by_element_id(&app, "StripBar::summary")
+            .next()
+            .expect("the strip's bar")
+            .accessible_label()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let before = summary();
+    let cell = ElementHandle::find_by_element_id(&app, "Filmstrip::cell")
+        .find(|e| e.accessible_label().as_deref() == Some("f02.CR3"))
+        .expect("the third cell");
+    let (at, size) = (cell.absolute_position(), cell.size());
+    // Not `settle`, which puts the pointer in the corner.
+    let move_to = |x: f32, y: f32| {
+        app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(x, y),
+        });
+        slint::platform::update_timers_and_animations();
+    };
+    move_to(at.x + size.width / 2.0, at.y + size.height / 3.0);
+    assert!(summary().ends_with("/ f02.CR3"), "{}", summary());
+    move_to(at.x + size.width / 2.0, 5.0);
+    assert_eq!(summary(), before, "the open one's again");
 }

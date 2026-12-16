@@ -1,9 +1,9 @@
 // The browser's filter, which Rust owns. Both bars, the grid header's
-// and the CULLING section's, read it and call back through this
+// and the CULLING section's, and the strip's filter read it and call back through this
 // global, so we keep one filter and never two that drift; what is a
 // view's own, such as which sections are open, stays on the view.
 
-import { FacetRow, FilterChip } from "../structs.slint";
+import { FacetRow, FilterChip, FilterMark } from "../structs.slint";
 import { MenuOption } from "../kit/dropdown.slint";
 
 export global FilterState {
@@ -32,6 +32,11 @@ export global FilterState {
     in property <int> total: 0;
     /// True when any filter criterion is active.
     in property <bool> on: false;
+    /// Summary items and active group count for the strip bar's filter pill.
+    in property <[FilterMark]> summary: [];
+    in property <int> criteria: 0;
+    /// Set by Rust (for snapshots) to open the strip filter popover.
+    in-out property <bool> popover-shown: false;
     /// Set by Rust when a shortcut requests focus on the filter text field;
     /// the active FilterBar focuses its field and resets this to false.
     in-out property <bool> focus: false;

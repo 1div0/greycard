@@ -1309,7 +1309,8 @@ mod tests {
         press(&app, Key::Escape);
         assert!(!app.get_lightbox());
         settle(&app);
-        assert_eq!(hidden(&app), (false, true, true), "Library's own");
+        // The grid's own strip, showing: the one put away was Develop's.
+        assert_eq!(hidden(&app), (false, true, false), "Library's own");
         app.set_grid_open(false);
         settle(&app);
         assert_eq!(

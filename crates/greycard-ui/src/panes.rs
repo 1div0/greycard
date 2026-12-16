@@ -5,9 +5,9 @@
 //! The memory lives on `App` (`tab-kept`). A pane shown or put away
 //! by hand (F6, F7, F8, its button) leaves it, so a later Tab never
 //! undoes the hand; a pane shown by hand and still showing at the next
-//! Tab joins it again. In Library's grid Tab toggles the left and right
-//! sidebars without touching the filmstrip; in the lightbox grid Tab is
-//! the left pane's alone and counts as a hand. The lightbox keeps the
+//! Tab joins it again. In Library's grid Tab puts away the grid's own
+//! strip with the sidebars; in the lightbox grid Tab is the left
+//! pane's alone and counts as a hand. The lightbox keeps the
 //! memory with the panes it puts back. It is never saved: a session
 //! opened with all three away has none, and Tab brings all three back.
 
@@ -112,6 +112,51 @@ pub(crate) fn folds(app: &App) -> std::collections::BTreeMap<String, [bool; 2]> 
             (view.to_string(), pair)
         })
         .collect()
+}
+
+/// The strip put away or not, over Library's grid and over one
+/// picture (the Loupe, Compare, and Develop), each kept apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Strips {
+    pub grid: bool,
+    pub view: bool,
+}
+
+/// Set both strips from the settings, the one on screen by whether the
+/// grid is open; `all_away` (`--hide-panels`) puts the one on screen
+/// away for this run only.
+pub(crate) fn show_strips(app: &App, settings: &crate::settings::Settings, all_away: bool) {
+    let on_grid = app.get_grid_open();
+    app.set_grid_strip_away(settings.hide_grid_strip);
+    app.set_view_strip_away(settings.hide_strip);
+    app.set_strip_for_grid(on_grid);
+    let shown = if on_grid {
+        settings.hide_grid_strip
+    } else {
+        settings.hide_strip
+    };
+    app.set_strip_hidden(all_away || shown);
+}
+
+/// Both strips for saving, the one on screen as it was before the
+/// lightbox if the lightbox is open.
+pub(crate) fn strips(app: &App) -> Strips {
+    let shown = if app.get_lightbox() {
+        app.get_lightbox_strip_was()
+    } else {
+        app.get_strip_hidden()
+    };
+    if app.get_strip_for_grid() {
+        Strips {
+            grid: shown,
+            view: app.get_view_strip_away(),
+        }
+    } else {
+        Strips {
+            grid: app.get_grid_strip_away(),
+            view: shown,
+        }
+    }
 }
 
 fn slot(app: &App, view: &str) -> [bool; 2] {

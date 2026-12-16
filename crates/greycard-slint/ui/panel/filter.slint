@@ -1,14 +1,15 @@
 // The browser's filter bar and its chips: the grid's header holds one
-// and the CULLING section another.
+// and the CULLING section another. The strip's bar has its own filter
+// button and popover, at the end of this file.
 
 import { PopMenu, PopItem, PopLine } from "../kit/menu.slint";
 import { Theme } from "../theme.slint";
-import { FilterChip, FacetChip, FacetRow, SortMenu } from "../structs.slint";
+import { FilterChip, FacetChip, FacetRow, FilterMark, SortMenu } from "../structs.slint";
 import { PanelButton, TipArea, Typing, TextField } from "../controls.slint";
-import { IconButton } from "../kit/mod.slint";
+import { IconButton, PopoverCard } from "../kit/mod.slint";
 import { FlagTray, StarRatingRow, ColorLabelSwatches } from "../widgets/rating-controls.slint";
 import { FilterPresets } from "../widgets/filter-presets.slint";
-import { FilterState } from "../stores/filters.slint";
+import { FilterState, FilterPresetState } from "../stores/filters.slint";
 
 // The Sort button and its menu: at the end of the filter bar, and on
 // the grid's top row while the bar is put away. The button says what
@@ -922,6 +923,352 @@ export component FilterBar inherits Rectangle {
                     words: @tr("Add column");
                     min-width: self.preferred-width;
                     clicked => { FilterState.column-added(); root.released(); }
+                }
+            }
+        }
+    }
+}
+
+// Single item in the filter pill summary. Label swatches use their own
+// color; all other icons use `Theme.accent-text`.
+component MarkIcon inherits Rectangle {
+    in property <FilterMark> mark;
+    property <bool> icon: root.mark.kind == "pick" || root.mark.kind == "unflagged"
+        || root.mark.kind == "reject" || root.mark.kind == "text" || root.mark.kind == "facets";
+    property <bool> star: root.mark.kind == "stars" || root.mark.kind == "stars-exact";
+    property <bool> swatch: root.mark.kind == "label" || root.mark.kind == "no-label";
+    width: root.star ? 11px + stars-words.preferred-width
+        : root.mark.kind == "dot" ? 3px
+        : root.mark.kind == "more" ? more.preferred-width
+        : root.swatch ? 8px
+        : 10px;
+    height: 10px;
+    accessible-role: none;
+    Image {
+        visible: root.icon || root.star;
+        source: root.mark.kind == "pick" ? @image-url("../icons/flag-filled.svg")
+            : root.mark.kind == "unflagged" ? @image-url("../icons/flag.svg")
+            : root.mark.kind == "reject" ? @image-url("../icons/x.svg")
+            : root.mark.kind == "text" ? @image-url("../icons/search.svg")
+            : root.mark.kind == "facets" ? @image-url("../icons/columns-3.svg")
+            : @image-url("../icons/star.svg");
+        colorize: Theme.accent-text;
+        x: 0;
+        width: 10px;
+        height: 10px;
+    }
+    stars-words := Text {
+        visible: root.star;
+        x: 11px;
+        text: root.mark.kind == "stars" ? root.mark.value + "+" : root.mark.value;
+        color: Theme.accent-text;
+        font-size: 10px;
+        font-weight: Theme.weight-medium;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+    Rectangle {
+        visible: root.swatch;
+        y: 1px;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        // No label is an empty box in the accent, a label its color.
+        border-width: root.mark.kind == "no-label" ? 1px : 0px;
+        border-color: Theme.accent-text;
+        background: root.mark.kind == "label" ? Theme.label-color(root.mark.value) : transparent;
+    }
+    Rectangle {
+        visible: root.mark.kind == "dot";
+        y: 3.5px;
+        width: 3px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.accent-text;
+    }
+    more := Text {
+        visible: root.mark.kind == "more";
+        text: "\u{2026}";
+        color: Theme.accent-text;
+        font-size: 10px;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+}
+
+// Filmstrip bar filter control: icon button when inactive, summary pill with
+// clear button when active (or criteria count below 640 px), plus popover.
+export component StripFilter inherits Rectangle {
+    in property <length> bar-width: 800px;
+
+    property <bool> wide: root.bar-width >= 640px;
+    // True when the active filter matches a saved preset exactly.
+    property <bool> preset: FilterPresetState.current != "" && FilterPresetState.current != "none";
+    property <int> active-star: FilterState.stars.length > 5 && FilterState.stars[5].on ? 5
+        : FilterState.stars.length > 4 && FilterState.stars[4].on ? 4
+        : FilterState.stars.length > 3 && FilterState.stars[3].on ? 3
+        : FilterState.stars.length > 2 && FilterState.stars[2].on ? 2
+        : FilterState.stars.length > 1 && FilterState.stars[1].on ? 1
+        : 0;
+
+    width: FilterState.on ? pill.width : filter-btn.width;
+    property <bool> asked: FilterState.popover-shown;
+    changed asked => {
+        if (self.asked) {
+            FilterState.popover-shown = false;
+            pop.show();
+        }
+    }
+    height: Theme.control-height - 4px;
+
+    // Off: the filter icon alone.
+    filter-btn := Rectangle {
+        visible: !FilterState.on;
+        width: FilterState.on ? 0px : Theme.icon + 2 * Theme.space-1 + 6px;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: button-ta.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.quick; }
+        accessible-role: button;
+        // The strip's bar: the button that opens its filter
+        accessible-label: @tr("Filter");
+        accessible-action-default => { pop.show(); }
+        Image {
+            source: @image-url("../icons/list-filter.svg");
+            colorize: button-ta.has-hover ? Theme.text : Theme.text-secondary;
+            width: Theme.icon;
+            height: Theme.icon;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        button-ta := TipArea {
+            // The strip's bar: the filter button, at the pointer
+            words: @tr("Filter");
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { pop.show(); }
+        }
+    }
+
+    // On: the pill. Its body opens the popover, its × clears.
+    pill := Rectangle {
+        visible: FilterState.on;
+        height: 22px;
+        y: (parent.height - self.height) / 2;
+        width: FilterState.on ? pill-row.preferred-width : 0px;
+        border-radius: self.height / 2;
+        background: Theme.selection;
+        border-width: 1px;
+        border-color: Theme.accent-muted;
+        pill-body := Rectangle {
+            x: 0;
+            width: parent.width - clear-box.width - 6px;
+            height: parent.height;
+            accessible-role: button;
+            // The strip's bar: the filter pill, opening the filter's controls
+            accessible-label: @tr("Filter");
+            accessible-description:
+                // Spoken: the filter pill, how many groups the filter asks of
+                @tr("{n} criterion in use" | "{n} criteria in use" % FilterState.criteria);
+            accessible-action-default => { pop.show(); }
+            body-ta := TipArea {
+                // The strip's bar: the filter pill's body, at the pointer
+                words: @tr("Filter");
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { pop.show(); }
+            }
+        }
+        pill-row := HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 3px;
+            spacing: 5px;
+            Image {
+                source: @image-url("../icons/list-filter.svg");
+                colorize: Theme.accent-text;
+                width: 12px;
+                height: 12px;
+                y: (parent.height - self.height) / 2;
+            }
+            // A saved filter in force exactly: its name says it.
+            if root.wide && root.preset: pill-name := Text {
+                text: FilterPresetState.label;
+                color: Theme.accent-text;
+                font-size: Theme.font-xs;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+                overflow: elide;
+                max-width: 140px;
+            }
+            if root.wide && !root.preset: pill-marks := HorizontalLayout {
+                spacing: 4px;
+                for m in FilterState.summary: MarkIcon {
+                    mark: m;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if !root.wide: pill-count := Text {
+                text: FilterState.criteria;
+                color: Theme.accent-text;
+                font-size: 10px;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                width: 1px;
+                height: 12px;
+                y: (parent.height - self.height) / 2;
+                background: Theme.accent-muted;
+            }
+            clear-box := Rectangle {
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 8px;
+                background: clear-ta.has-hover ? Theme.hover : transparent;
+                animate background { duration: Theme.quick; }
+                accessible-role: button;
+                // The strip's bar: the × at the filter pill's end
+                accessible-label: @tr("Clear the filter");
+                accessible-action-default => { FilterState.cleared(); }
+                Image {
+                    accessible-role: none;
+                    source: @image-url("../icons/x.svg");
+                    colorize: Theme.accent-text;
+                    width: 9px;
+                    height: 9px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                clear-ta := TipArea {
+                    // The strip's bar: the × at the filter pill's end, at the pointer
+                    words: @tr("Clear the filter");
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { FilterState.cleared(); }
+                }
+            }
+        }
+    }
+
+    property <length> pop-w: 380px;
+    property <length> pop-h: 144px;
+    pop := PopupWindow {
+        x: root.width - root.pop-w;
+        y: -root.pop-h - 4px;
+        width: root.pop-w;
+        height: root.pop-h;
+        close-policy: close-on-click-outside;
+        PopoverCard {
+            width: parent.width;
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                height: Theme.control-height - 4px;
+                Text {
+                    // The strip's filter popover: its title
+                    text: @tr("Filter");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    font-weight: Theme.weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                FilterPresets { show-save: false; }
+                if FilterState.on: strip-clear := PanelButton {
+                    y: (parent.height - self.height) / 2;
+                    text: @tr("Clear");
+                    quiet: true;
+                    clicked => { FilterState.cleared(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                height: 24px;
+                Text {
+                    width: 48px;
+                    text: @tr("Rating");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: Theme.control-height-sm;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius-sm;
+                    background: FilterState.exact ? Theme.selection : (op-ta.has-hover ? Theme.hover : Theme.raised);
+                    border-width: 1px;
+                    border-color: FilterState.exact ? Theme.accent-muted : Theme.border;
+                    accessible-role: button;
+                    accessible-label: FilterState.exact ? @tr("exactly") : @tr("or more");
+                    accessible-checkable: true;
+                    accessible-checked: FilterState.exact;
+                    accessible-action-default => { FilterState.exact-toggled(); }
+                    Text {
+                        accessible-role: none;
+                        text: FilterState.exact ? "=" : "\u{2265}";
+                        color: FilterState.exact ? Theme.accent-text : Theme.text;
+                        font-size: Theme.font-xs;
+                        font-weight: Theme.weight-semibold;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    op-ta := TipArea {
+                        words: FilterState.exact ? @tr("exactly") : @tr("or more");
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { FilterState.exact-toggled(); }
+                    }
+                }
+                StarRatingRow {
+                    y: (parent.height - self.height) / 2;
+                    stars: FilterState.stars;
+                    active: root.active-star;
+                    unrated: FilterState.exact && root.active-star == 0;
+                    star-size: 11px;
+                    cell-width: 14px;
+                    item-spacing: 3px;
+                    pad-x: 6px;
+                    picked(s) => { FilterState.star-picked(s); }
+                }
+                Text {
+                    text: FilterState.exact ? "= " + root.active-star
+                        : root.active-star == 0 ? "" : root.active-star + "+";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                height: 24px;
+                Text {
+                    width: 48px;
+                    text: @tr("Flag");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    vertical-alignment: center;
+                }
+                FlagTray {
+                    horizontal-stretch: 1;
+                    flags: FilterState.flags;
+                    compact: false;
+                    toggled(idx, ctrl) => { FilterState.flag-toggled(idx, ctrl); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                height: 24px;
+                Text {
+                    width: 48px;
+                    text: @tr("Label");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    vertical-alignment: center;
+                }
+                ColorLabelSwatches {
+                    labels: FilterState.labels;
+                    show-none: true;
+                    swatch-size: 16px;
+                    swatch-radius: 4px;
+                    toggled(li, ctrl) => { FilterState.label-toggled(li, ctrl); }
                 }
             }
         }

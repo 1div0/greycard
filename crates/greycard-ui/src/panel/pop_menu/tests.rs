@@ -482,3 +482,55 @@ fn a_click_outside_the_menus_shuts_them_all() {
     left_click(&app, (x, y));
     assert!(rows(&app).is_empty(), "both shut");
 }
+
+/// A PopMenu opened from inside a popover (such as Saved Filters in the strip
+/// filter popover) opens under its button in window coordinates rather than
+/// near the window's top-left corner.
+#[test]
+fn a_dropdown_in_a_popover_opens_its_menu_under_its_button() {
+    use i_slint_core::window::PopupWindowLocation;
+    use slint::private_unstable_api::re_exports::WindowInner;
+    let app = window(3);
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 950.0));
+    let (_state, _worker) = state_for(&app, folder(3));
+    settle(&app);
+    ElementHandle::find_by_element_id(&app, "StripFilter::filter-btn")
+        .next()
+        .expect("the strip's filter button")
+        .invoke_accessible_default_action();
+    settle(&app);
+    let popover = WindowInner::from_pub(app.window())
+        .active_popups()
+        .iter()
+        .map(|p| match &p.location {
+            PopupWindowLocation::ChildWindow(at) => (at.x, at.y),
+            PopupWindowLocation::TopLevel(_) => panic!("a popover in a window of its own"),
+        })
+        .next_back()
+        .expect("the filter popover up");
+    assert!(popover.0 > 200.0 && popover.1 > 200.0, "{popover:?}");
+    let drop = ElementHandle::find_by_element_id(&app, "FilterPresets::preset-drop")
+        .next()
+        .expect("the saved filters' dropdown");
+    let (at, size) = (drop.absolute_position(), drop.size());
+    let (left, top) = (popover.0 + at.x, popover.1 + at.y);
+    drop.invoke_accessible_default_action();
+    settle(&app);
+    let [(card_at, card)] = cards(&app)[..] else {
+        panic!("one menu up");
+    };
+    assert!(
+        card_at.x < left + size.width && card_at.x + card.width > left,
+        "under its button: the card {card_at:?} {card:?}, the button at {left}, {top}, {size:?}"
+    );
+    assert!(
+        (card_at.y - (top + size.height)).abs() < 12.0,
+        "at its button's foot: the card {card_at:?}, the button at {left}, {top}, {size:?}"
+    );
+    // Shut by Esc, the popover left up.
+    press(&app, Key::Escape);
+    settle(&app);
+    assert!(rows(&app).is_empty());
+    assert_eq!(WindowInner::from_pub(app.window()).active_popups().len(), 1);
+}

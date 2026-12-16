@@ -36,8 +36,8 @@ own and leaves the window alone.
 Library has four views, chosen by the switch at the end of its
 toolbar:
 
-- **Grid** fills the window with thumbnails, for browsing and sorting
-  a whole shoot. Press **G**.
+- **Grid** fills the window above the filmstrip with thumbnails, for
+  browsing and sorting a whole shoot. Press **G**.
 - **Loupe** shows one frame large, for culling. Press **E**.
 - **Compare** shows two to four frames side by side. Press **C**.
 - **Lightbox** lays the frames out large and as edited on the canvas,
@@ -99,8 +99,7 @@ set its width, and the filmstrip's top edge to set the size of its
 pictures; double-click an edge to put it back. The sizes are kept
 between sessions. **F7** puts the left pane away, **F6** the
 filmstrip, and **F8** the right panel. **Tab** hides all of them and brings back the ones it hid, or all
-three when it hid none; over the grid it toggles the left pane and
-Info. **Tab** also hides the edge strips and top bar so the frame
+three when it hid none, in the grid as in the Loupe. **Tab** also hides the edge strips and top bar so the frame
 fills the window, just as in the lightbox. **F11** takes the window
 full screen and back, in any view; on a Mac the window's green button
 does.
@@ -383,6 +382,26 @@ A range writes its terms into the Text field (`iso>=400 iso<=1600`),
 and terms you type there show as the values picked. A frame with no
 ISO or focal length in its data, such as a scan, is hidden while a
 range is on.
+
+### The filmstrip bar
+
+A bar runs along the top of the filmstrip. On the left, the source menu shows what the filmstrip and grid are displaying. Click it to switch to **All frames**, a collection, or a recent folder, or choose **Clear recent folders** to empty that list. Next to it are the photo count, the number of selected photos, and the active photo's name (or the name of the thumbnail under the pointer).
+
+Scroll the filmstrip with the wheel, the trackpad, or its scrollbar. Dragging along it with the mouse does not scroll it, so a press on a thumbnail always selects that photo.
+
+While the pointer is over the filmstrip, the center of the bar shows the flags, stars, and color labels shared by the selected photos. Shared marks are highlighted, and mixed values appear unset. Click a flag, star, or label to apply it to every selected photo, just like the keyboard shortcuts. Clicking the current rating clears it, and clicking a shared label removes it from all selected photos.
+
+On a narrow bar, a single **Marks** button replaces the inline controls and shows the shared marks (with a dash or empty box where values are unset or mixed). Click it to open a popover with the same flag, rating, and label controls (including **No label**). The popover stays open so you can apply several marks in a row.
+
+**Hide filmstrip**, at the right end of the bar, hides the filmstrip and its bar together. Click the strip handle along the bottom edge or press **F6** to bring them back.
+
+### The filmstrip filter
+
+The filter button at the right end of the filmstrip bar opens a popover with **Rating** (**≥** or **=**), **Flag**, **Label**, saved filters, and **Clear**.
+
+When a filter is active, the button becomes a pill showing the active criteria as icons: flags, star rating, color swatches (with an empty box for No label), a magnifying glass for text, and columns for Metadata facets. When a saved filter matches exactly, the pill shows its name instead. On a narrow bar, the pill shows the number of active criteria groups. Click the pill to adjust the filter, or click **×** to clear it.
+
+This is the same filter as the grid's, so changes in either place stay in sync.
 
 ### Typing
 

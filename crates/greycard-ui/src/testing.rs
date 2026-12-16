@@ -134,6 +134,9 @@ pub(crate) const TOP_BAR: f32 = 40.0;
 /// Height of Library's toolbar with no filter section open.
 pub(crate) const LIBRARY_BAR: f32 = 40.0;
 
+/// Height of the filmstrip header bar.
+pub(crate) const STRIP_BAR: f32 = 34.0;
+
 /// An App with a folder of eleven frames on it, shown and
 /// focused, on a backend that opens no window.
 pub(crate) fn window(count: usize) -> App {
