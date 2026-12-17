@@ -1394,11 +1394,25 @@ impl FrameDevelop {
     /// Reduce the developed picture once in linear light to `long_edge`,
     /// using the same filter [`Self::finish`] uses for `settings.long_edge`.
     /// Callers that finish one develop at several exposures at that edge
-    /// avoid repeating the full-size resize on each pass.
+    /// avoid repeating the full-size resize on each pass. Nothing
+    /// changes when the picture already fits.
+    ///
+    /// The finish places masks and reads the guide by the source's
+    /// size, so the source becomes the reduced picture's. The guide
+    /// plane's cells and the masks' detail bands were made on the
+    /// full-size develop and cannot be carried to the reduced grid, so
+    /// they go: a tone shift then reads each pixel's own luminance, as
+    /// it does where no plane was made, and a mask's detail is left
+    /// out. The full develop's size (`full`) stays what it was, as it
+    /// does for a binned develop.
     pub(crate) fn fit_long_edge(&mut self, long_edge: u32) {
-        if let Some(fitted) = greycard_render::export::fit(&self.image, Some(long_edge)) {
-            self.image = Arc::new(fitted);
-        }
+        let Some(fitted) = greycard_render::export::fit(&self.image, Some(long_edge)) else {
+            return;
+        };
+        self.input.source = (fitted.width as u32, fitted.height as u32);
+        self.input.guide = None;
+        self.input.planes = None;
+        self.image = Arc::new(fitted);
     }
 
     /// The developed picture finished under `edit` (whose develop is

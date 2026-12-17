@@ -1064,6 +1064,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       of its body's list once renamed; the rename tests' doc at
       look_rename/tests.rs:330 describes an unmarked table as a fitted
       one
+- [ ] A develop reduced for the camera match, what the fix left: the
+      finish takes the reduced picture's own width as the frame's, so
+      the span the mixer, black and white, and color windows read from
+      is too wide, and the guide is dropped; passing the full-size
+      width through `finish::render` would keep both (the render
+      already takes a picture smaller than its frame); no caller reads
+      either today
 
 ### Raw development: cameras, lenses, and image quality
 

@@ -11625,3 +11625,59 @@ fn a_save_s_pictures_wait_for_the_window_to_rest() {
     }
     panic!("every try's moves overslept the quiet");
 }
+
+/// A develop of a `w` by `h` ramp carrying a guide plane and the
+/// masks' detail bands made on it, as a full-size develop has them.
+fn develop_with_planes(w: usize, h: usize) -> FrameDevelop {
+    let mut image = WorkingImage::new(w, h);
+    for (i, px) in image.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+        let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+        *px = [0.05 + 0.5 * x, 0.05 + 0.4 * y, 0.3];
+    }
+    let guide = greycard_render::finish::guide_plane(&image);
+    let planes = greycard_render::detail::DetailPlanes::make(
+        &image,
+        None,
+        1.0,
+        greycard_edit::DetailWants {
+            texture: true,
+            ..Default::default()
+        },
+    )
+    .expect("texture asks for the bands");
+    let mut develop = FrameDevelop::of_image(image);
+    develop.input.guide = Some(Arc::new(guide));
+    develop.input.planes = Some(Arc::new(planes));
+    develop
+}
+
+#[test]
+fn a_develop_fitted_to_a_long_edge_describes_the_reduced_picture() {
+    let mut develop = develop_with_planes(160, 100);
+    develop.fit_long_edge(64);
+    let image = develop.image();
+    assert_eq!((image.width, image.height), (64, 40));
+    assert_eq!(develop.input.source, (64, 40));
+    // The full develop's size is still the full develop's.
+    assert_eq!(develop.input.full, (160, 100));
+    assert!(develop.input.guide.is_none());
+    assert!(develop.input.planes.is_none());
+}
+
+#[test]
+fn a_develop_that_already_fits_is_left_as_it_was() {
+    let mut develop = develop_with_planes(60, 40);
+    let image = develop.image.clone();
+    let guide = develop.input.guide.clone().unwrap();
+    let planes = develop.input.planes.clone().unwrap();
+    develop.fit_long_edge(64);
+    assert!(Arc::ptr_eq(&develop.image, &image));
+    assert_eq!(develop.input.source, (60, 40));
+    assert_eq!(develop.input.full, (60, 40));
+    assert!(Arc::ptr_eq(develop.input.guide.as_ref().unwrap(), &guide));
+    assert!(Arc::ptr_eq(develop.input.planes.as_ref().unwrap(), &planes));
+    // At exactly the long edge it fits too.
+    develop.fit_long_edge(60);
+    assert!(Arc::ptr_eq(&develop.image, &image));
+    assert_eq!(develop.input.source, (60, 40));
+}
