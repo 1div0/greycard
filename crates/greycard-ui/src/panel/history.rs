@@ -671,7 +671,8 @@ pub(crate) fn same_develop(a: &Edit, b: &Edit) -> bool {
         && *lift == b.lift
         && *own_render == b.own_render
         && a.detail_wants() == b.detail_wants()
-        && (!(exposure_read(a) || exposure_read(b)) || a.light.exposure == b.light.exposure)
+        && (!(exposure_read(a) || exposure_read(b))
+            || a.light.effective().exposure == b.light.effective().exposure)
 }
 
 /// The mark an undo (`back`) or a redo out of culling would step, as

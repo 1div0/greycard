@@ -2309,6 +2309,34 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 leave_cull(&mut st, &app, &worker, with);
                 return;
             }
+            // The Exposure where the develop reads it (the film spends
+            // it on the negative, and the finish puts none on the
+            // print; a Bloom's threshold): a develop control then, as
+            // the film's own Exposure is, Light's switch with it. The
+            // Exposure alone is asked about: a mask's Detail asks for
+            // its planes below. Asked before the Original is put away,
+            // which would develop the edit before the move. A mask's
+            // Light is the finish's alone.
+            let light = greycard_edit::Light {
+                enabled: app.get_light_enabled(),
+                exposure: app.get_exposure(),
+                ..st.develop.edit.light
+            };
+            if st.develop.target.is_none()
+                && light.effective().exposure != st.develop.edit.light.effective().exposure
+            {
+                let mut moved = st.develop.edit.clone();
+                moved.light = light;
+                if !crate::panel::history::same_develop(&moved, &st.develop.edit)
+                    && !crate::panel::beside::develops_alike(&st, &app, &moved, &st.develop.edit)
+                {
+                    crate::panel::mask::look_edited(&mut st, &app);
+                    crate::panel::look_preview::panel_moved(&st, &app);
+                    drop(st);
+                    app.invoke_develop_changed();
+                    return;
+                }
+            }
             crate::panel::cull::leave_developed(&mut st, &app);
             crate::panel::original::off(&mut st, &app, false);
             // A look control drawn by the shader alone (Exposure, the

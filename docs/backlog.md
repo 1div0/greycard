@@ -1308,6 +1308,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Structure's strength judged on real frames (§507): +100 reads
       as about Clarity +35; the gain is one constant (1.5; the review
       suggests 2.5 to 3, or epsilon 0.1 with 2)
+- [ ] A luminance range mask on a scene raw is refined with the stored
+      Exposure even when Light is switched off; the window and the
+      export agree, so only the mask's reach is off
+- [ ] The film's data is one store for the whole process, so a UI test
+      of a raw under a film cannot run beside the others; the Exposure
+      and Light switch tests under the Film use a picture instead
 
 ### Library, sidecars, culling, and search
 

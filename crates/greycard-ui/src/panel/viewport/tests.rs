@@ -6634,3 +6634,87 @@ fn a_zoom_about_the_pointer_keeps_the_pixel_drawn_under_it() {
     }
     assert_eq!(state.borrow().develop.zoom, 2.0);
 }
+
+/// Light's Exposure is the shader's alone, but under the film (which
+/// spends it on the negative, the finish putting none on the print)
+/// or a Bloom (whose threshold reads it) the develop reads it: a move
+/// asks for a develop there, and nowhere else (it did nothing under
+/// the film). With `raw` a decoded frame behind it, so the engine's own
+/// test decides.
+fn exposure_develops(change: impl Fn(&mut Edit), raw: bool) -> bool {
+    moving_develops(change, raw, |app| app.set_exposure(1.0))
+}
+
+/// Whether `act` on the panel, a change the shader draws, asks for a
+/// develop of the open frame under the edit `change` makes.
+fn moving_develops(change: impl Fn(&mut Edit), raw: bool, act: impl Fn(&App)) -> bool {
+    use greycard_core::color::profile_from_frame;
+    let app = window(1);
+    let (state, worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    if raw {
+        let frame = daylight_frame();
+        let profile = profile_from_frame(&frame).unwrap();
+        state.borrow_mut().develop.frame = Some((Arc::new(frame), Box::new(profile)));
+    }
+    {
+        let mut st = state.borrow_mut();
+        let mut edit = st.develop.edit.clone();
+        change(&mut edit);
+        st.line_mut(0).expect("the open frame's line").record(edit);
+        crate::panel::history::take_current_settled(&mut st, &app, &worker);
+        st.develop.debounce.stop();
+    }
+    let before = state.borrow().develop.edit.light;
+    act(&app);
+    app.invoke_view_changed();
+    let st = state.borrow();
+    let asked = st.develop.debounce.running();
+    assert_eq!(
+        st.develop.edit.light != before,
+        asked,
+        "the develop's edit takes the move it develops"
+    );
+    drop(st);
+    crate::STATE.with(|s| *s.borrow_mut() = None);
+    asked
+}
+
+#[test]
+fn lights_exposure_develops_under_the_film_or_a_bloom() {
+    let film = |e: &mut Edit| {
+        e.film.enabled = true;
+        e.film.negative = "kodak_portra_400".into();
+        e.film.paper = "kodak_portra_endura".into();
+    };
+    let bloom = |e: &mut Edit| {
+        e.effects.bloom.enabled = true;
+        e.effects.bloom.amount = 0.5;
+    };
+    // The film by the window's test only: on a raw the engine's list
+    // decides, and whether the film is in it turns on the process's
+    // film data, which other tests set.
+    assert!(exposure_develops(film, false), "the film");
+    for raw in [false, true] {
+        assert!(exposure_develops(bloom, raw), "a Bloom, raw {raw}");
+        assert!(!exposure_develops(|_| {}, raw), "neither, raw {raw}");
+    }
+}
+
+/// Light's switch off takes the Exposure off the negative too: under
+/// the film it asks for a develop, and without it it does not.
+#[test]
+fn lights_switch_develops_under_the_film() {
+    let film = |e: &mut Edit| {
+        e.light.exposure = 1.5;
+        e.film.enabled = true;
+        e.film.negative = "kodak_portra_400".into();
+        e.film.paper = "kodak_portra_endura".into();
+    };
+    let off = |app: &App| app.set_light_enabled(false);
+    assert!(moving_develops(film, false, off), "the film");
+    assert!(
+        !moving_develops(|e| e.light.exposure = 1.5, false, off),
+        "no film"
+    );
+}

@@ -1793,7 +1793,9 @@ fn effects_stops(edit: &Edit, facts: &Facts) -> f32 {
         ),
         InputKind::Picture { .. } => 0.0,
     };
-    baseline + edit.light.exposure
+    // The Exposure as the finish reads it: none with Light's switch
+    // off.
+    baseline + edit.light.effective().exposure
 }
 
 /// The version of the learned highlight fill `edit` names, when this
@@ -2795,6 +2797,11 @@ mod tests {
         let mut brighter = on.clone();
         brighter.light.exposure += 1.0;
         assert_eq!(stops(&brighter), stops(&on) + 1.0);
+        // Light's switch off puts no Exposure on the negative, as the
+        // finish puts none on the picture: the baseline alone.
+        let mut switched_off = brighter.clone();
+        switched_off.light.enabled = false;
+        assert_eq!(stops(&switched_off), stops(&on));
         // The film's halation stands in for ours while its switch is
         // on; off, ours runs again, as it does with no film.
         let halation = |e: &Edit| {

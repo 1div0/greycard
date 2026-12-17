@@ -464,3 +464,57 @@ fn a_room_decline_in_a_drags_walk_leaves_the_quick_print() {
     assert!(round.quick.is_some(), "the settle follows");
     assert!(gpu.is_some(), "a decline keeps the device");
 }
+
+/// Light's Exposure under the film is spent on the negative
+/// (`stages::effects_stops`, the finish cancelling it on the print):
+/// a move of it, at rest and in a drag, prints the frame again, and
+/// the picture changes, on the CPU and on the device.
+#[test]
+fn lights_exposure_prints_the_film_again() {
+    let (input, _, _) = frame();
+    let mut gpus = vec![None];
+    match greycard_gpu::Context::own() {
+        Ok(ctx) => gpus.push(Some(ctx)),
+        Err(_) => skipped("Light's Exposure under the film on the device"),
+    }
+    for mut gpu in gpus {
+        let on = gpu.is_some();
+        let (mut base, _) = opened(&input, &mut gpu);
+        let mut round = Round::first();
+        let at_rest = go(
+            &input,
+            &film_edit(0.0),
+            &mut base,
+            &mut gpu,
+            &mut round,
+            &NoHold,
+        );
+        let at_rest = picture(&gpu, &at_rest);
+        let mut brighter = film_edit(0.0);
+        brighter.light.exposure = 1.0;
+        take_prints();
+        let mut round = Round::first();
+        let moved = go(&input, &brighter, &mut base, &mut gpu, &mut round, &NoHold);
+        assert!(!take_prints().is_empty(), "printed again (device {on})");
+        assert!(picture(&gpu, &moved) != at_rest, "at rest (device {on})");
+        // A drag back to zero, at a fit view.
+        take_prints();
+        let mut round = Round::first_seen(Some(FIT));
+        let dragged = go(
+            &input,
+            &film_edit(0.0),
+            &mut base,
+            &mut gpu,
+            &mut round,
+            &NoHold,
+        );
+        assert!(
+            !take_prints().is_empty(),
+            "printed in the drag (device {on})"
+        );
+        assert!(
+            picture(&gpu, &dragged) != picture(&gpu, &moved),
+            "in a drag (device {on})"
+        );
+    }
+}
