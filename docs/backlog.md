@@ -216,6 +216,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       mask to Global, as PhotoLab's Esc does (issue 686)
 - [ ] A key held to turn the brush to Erase, with a minus on the cursor,
       back to Add on release (discussion 59, 2026-12-07)
+- [ ] A second Object shape joined by Subtract or Intersect while an
+      Object is the chosen shape: the Object button turns to Pick and
+      adds clicks to it, so a mask of one Object can never take a second
+      (Facebook, 2026-12-17)
 
 ### Develop tools and film
 
@@ -718,6 +722,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       Immich and Flickr among them, after the post-export command
       (discussion 292, issue 265); no service logins in settings
       until it is designed
+- [ ] The Export menu kept off the picture or made movable: today it
+      sits over the frame in the middle of the window, with no drag
+      (Facebook, 2026-12-17)
 
 ### Speed and memory
 
@@ -1278,6 +1285,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A part's "pick a person" ask surviving into a new mask: making
       a mask clears the tool in hand but not the ask (found reviewing
       issue 363)
+- [ ] "Needs a GPU with WebGPU" said where the cause is the AI runtime:
+      `on_webgpu` asks only whether the runtime offers WebGPU, so a
+      processor without AVX2 or a runtime not yet loaded blames the
+      card; a reason of its own wants new words (Facebook, 2026-12-17)
 
 ### Develop tools and film
 
