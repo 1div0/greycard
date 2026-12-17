@@ -69,6 +69,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       color work, beside the camera profile (issue 131, 2026-11-11)
 - [ ] A look named by its file, not the .cube's TITLE (pixls,
       2026-11-18; issue 224)
+- [ ] Fit this camera's look offered from the Library view too, using
+      the default display curve when no photo is open (discussion 89,
+      2026-12-16)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -207,6 +210,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A Cancel for a model download under way, which today cannot be
       stopped once started (issue 378)
 - [ ] A toggle that keeps every shape's handles and the repairs' pins off the picture until turned back on; Esc hides the chosen Linear or Radial's for now (an email, 2026-12-13)
+- [ ] Esc with no tool in hand and the handles away steps out of the
+      mask to Global, as PhotoLab's Esc does (issue 686)
+- [ ] A key held to turn the brush to Erase, with a minus on the cursor,
+      back to Add on release (discussion 59, 2026-12-07)
 
 ### Develop tools and film
 
@@ -388,6 +395,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Retouching in greycard itself, frequency separation and skin
       retouching among it (issue 346); far out, Edit in covers it
       meanwhile
+- [ ] A Heal or Clone chosen by clicking it on the picture, perhaps with
+      a held key, so a long repair list need not be scrolled (discussion
+      385, 2026-12-16)
+- [ ] Light's Auto and the white balance's Auto run on every selected
+      frame, each from its own picture (issue 699)
 
 ### Library, sidecars, culling, and search
 
@@ -588,6 +600,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A folder opened from the disk outside any root showing a tile
       for a folder whose frames are only further down, which today
       has none (issue 440)
+- [ ] While culling a stack's frames, the frame's place in it shown (3
+      of 7), so the end of a burst is seen before the next one starts
+      (issue 684)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -984,6 +999,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A shorter top bar (discussion 602; PR 638 cuts it to 40 px)
 - [ ] A neutral grey accent, or a theme with one, so no blue sits at
       the edge of view while editing (discussion 385, 2026-12-07)
+- [ ] Themes of one's own: colors, font, size, and corner radius, saved
+      as a file and shared; the UI font chosen alone among them
+      (discussion 59, 2026-12-07 and 2026-12-16)
 
 ## Leftovers
 
