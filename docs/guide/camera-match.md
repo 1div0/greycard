@@ -158,7 +158,7 @@ held out. **Stop** ends the run after the frame in hand, or after the
 group whose look is being fitted; the groups already done are kept.
 The run is also a job on the jobs list at the right of the top bar,
 with the same bar and words; the square on its row is the same Stop.
-You can close the sheet while a run is going — it keeps running in the
+You can close the sheet while a run is going. It keeps running in the
 background, and opening **Fit this camera's look…** again returns to it.
 
 ### Reading the result

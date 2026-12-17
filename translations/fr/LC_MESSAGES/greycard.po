@@ -363,6 +363,11 @@ msgstr "Supprimer ce rendu..."
 msgid "Fit this camera's look..."
 msgstr "Ajuster le rendu de cet appareil..."
 
+#: crates/greycard-slint/ui/panel/assets.slint
+#, fuzzy
+msgid "Fitting look..."
+msgstr "Ajuster le rendu de cet appareil..."
+
 #. Spoken by a screen reader: a box with some of its parts checked
 #: crates/greycard-slint/ui/panel/carry-list.slint
 msgid "partly checked"

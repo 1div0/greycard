@@ -359,6 +359,11 @@ msgstr "이 룩 제거..."
 msgid "Fit this camera's look..."
 msgstr "룩 맞추기..."
 
+#: crates/greycard-slint/ui/panel/assets.slint
+#, fuzzy
+msgid "Fitting look..."
+msgstr "룩 맞추기..."
+
 #. Spoken by a screen reader: a box with some of its parts checked
 #: crates/greycard-slint/ui/panel/carry-list.slint
 msgid "partly checked"

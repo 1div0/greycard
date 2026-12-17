@@ -150,6 +150,8 @@ design note behind it.
 - A film simulation that tints its greys on purpose is no longer refused when several frames show those greys along the ramp (discussion 247)
   ([§936](https://github.com/jessolmstead/greycard/blob/master/docs/notes/936-the-grey-check-counts-what-the-frames-showed.md)).
 - A new recipe group can be named in the camera match menu before its first fit, so its look is written under that name. Thanks to @fmontagut (PR 682)!
+- The camera match menu can be closed while a fit runs; the fit carries on, and the LOOK section says so. Thanks to @fmontagut (PR 708)!
+- A camera match fit is quicker, about 15% on one measured set: each frame is reduced once, and capture sharpening is skipped. Thanks to @fmontagut (PR 710)!
 - A Fujifilm DR100 recipe with 20 or more frames gets its own named group and look; those frames leave the film simulation's own group
   ([§901](https://github.com/jessolmstead/greycard/blob/master/docs/notes/901-fujifilm-recipe-groups.md)).
 - The camera match reads a Ricoh GR's Image Control, so GR III, IIIx, and IV frames group by style; the five color styles with the standard settings are fitted (issue 377)

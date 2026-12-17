@@ -73,6 +73,8 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] A failed develop's status line with the sidecar's reason signed
       off (PR 691): "failed: {message}; {why}"
 - [ ] The demosaic menu's "mimizan" signed off (§927)
+- [ ] The LOOK section's line under a running fit signed off (PR 708):
+      "Fitting look..."
 - [ ] Mimizan stays on the processor where the GPU is the slower of the
       two: an integrated Radeon took about 20 s against the processor's 7
       (§935)
