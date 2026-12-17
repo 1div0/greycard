@@ -3244,6 +3244,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 Some(crate::jobs::Kind::Film) => {
                     crate::panel::film_data::stop(&mut state.borrow_mut(), &app);
                 }
+                Some(crate::jobs::Kind::Previews) => {
+                    crate::panel::local_previews::stop(&mut state.borrow_mut(), &app);
+                }
                 _ => {}
             }
         });
