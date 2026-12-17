@@ -1682,6 +1682,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       lens test binary with SIGSEGV after its first test (CI,
       2026-11-07); 26.2.6 here passes. CI runs on ubuntu-24.04 until
       the crash is found, as the release already does
+- [ ] A worker test's process killed by SIGSEGV after its test passed,
+      on CI's Linux runner (`a_save_waits_for_its_develop_past_another_job`,
+      2026-12-17): the test said ok, then the exit crashed; not seen
+      here in the gates
 - [ ] A worker test that fails can take the whole test process down
       with SIGABRT, so the run names no cause: seen twice at
       `a_cached_thumbnail_job_finds_what_the_pool_kept` under load
