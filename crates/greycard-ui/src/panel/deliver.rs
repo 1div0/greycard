@@ -960,6 +960,10 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 return;
             }
             st.develop.settle_for = settles.then_some(generation);
+            // In full, whatever was asked: nothing is owed after it.
+            if !matches!(image, crate::worker::Developed::Reduced { .. }) {
+                st.develop.held_reduced.owed = None;
+            }
             if st.culling.cull.is_some() {
                 // Culling takes the develop and not its planes: a mask's
                 // Detail asks again when the panel is back.

@@ -102,7 +102,11 @@ pub fn base_on_device(steps: &Steps, places: &[Place]) -> bool {
 /// pictures, the models' pictures, and a merge's frames are all the
 /// CPU's.
 pub fn plan(steps: &Steps, purpose: &Purpose, lent: bool) -> Vec<Place> {
-    let shader = lent && matches!(purpose, Purpose::Viewport | Purpose::Prefetch);
+    let shader = lent
+        && matches!(
+            purpose,
+            Purpose::Viewport | Purpose::Held(_) | Purpose::Prefetch
+        );
     let runs = shader || (lent && matches!(purpose, Purpose::Export(_)));
     places(steps, shader, runs, runs)
 }
@@ -1244,6 +1248,14 @@ impl Kept {
         self.uploaded = None;
         self.haze = None;
         self.blurred = None;
+    }
+
+    /// Let go of the picture before the sharpen where the device holds
+    /// it: the last develop's, under the Detail section as it was. A
+    /// Detail slider that moves has no more use for it.
+    pub fn forget_pre_sharpen(&mut self) {
+        self.points
+            .retain(|p| p.keep != Keep::PreSharpen || !matches!(p.buf, KeptBuf::Device(_)));
     }
 
     /// The picture on screen rests ([`greycard_gpu::Context::at_rest`]):
@@ -3109,6 +3121,14 @@ fn cpu_op(
             let image = working(&mut st.buf);
             st.meta.bin = *bin;
             st.buf = Buf::Working(Arc::new(greycard_render::reduce::reduce(&image, *bin)));
+        }
+        Stage::ReduceHeld(factor) => {
+            let image = working(&mut st.buf);
+            st.meta.bin = *factor as usize;
+            st.buf = Buf::Working(Arc::new(greycard_render::reduce::reduce_to_cover(
+                &image,
+                *factor as usize,
+            )));
         }
         Stage::Lens(corrections) => match &mut st.buf {
             // In camera space, before the move into the working space:

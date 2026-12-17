@@ -83,6 +83,12 @@ pub(crate) fn picture_up(develop: &mut owners::Develop, landed: &crate::panel::d
             }
             true
         }
+        // A held slider's, drawn over the frame of the develop it is
+        // reduced from, so nothing of the view moves.
+        Developed::Reduced { texture, full } => {
+            renderer.set_source_sized(texture.clone(), *full);
+            true
+        }
     };
     // A card with no room for the picture even reduced took the one
     // before down too and shows none: no guide or planes to go with it,
