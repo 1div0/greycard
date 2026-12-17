@@ -68,6 +68,13 @@ const DW: u64 = TS as u64 - 10;
 /// The most a batch's tile buffers take on the device, about.
 const BATCH_BYTES: u64 = 320 << 20;
 
+/// The mosaic goes up a strip at a time, between tile rows that read
+/// it, and each strip ends on a multiple of this many rows. On an Apple
+/// M5 Max a strip that ended elsewhere now and then left a block of the
+/// texture holding values nobody wrote: at 8 rows still, at 16 and at
+/// 32 never.
+const STRIP_ROWS: usize = 16;
+
 /// What a pass dispatches.
 #[derive(Clone, Copy)]
 enum Shape {
@@ -355,7 +362,7 @@ impl Context {
         let submit = |r: usize| -> Result<(wgpu::SubmissionIndex, _)> {
             let top = tops[r];
             // A tile reads the mosaic three rows past its last.
-            let reach = (top + TS + 3).min(height);
+            let reach = (top + TS + 3).next_multiple_of(STRIP_ROWS).min(height);
             if uploaded.get() < reach {
                 self.upload_mosaic_rows(&mosaic, samples, w, uploaded.get(), reach)?;
                 uploaded.set(reach);
