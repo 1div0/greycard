@@ -72,6 +72,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Fit this camera's look offered from the Library view too, using
       the default display curve when no photo is open (discussion 89,
       2026-12-16)
+- [ ] A tick all and an untick all in Fit this camera's look's list of
+      groups (issue 706)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -442,8 +444,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A filter term for a version's name, `version:` for contains and
       `version=` for the exact name, in the bar, a smart collection,
       and `greycard library list` (issue 549)
-- [ ] Frames renamed on disk from the Library, their sidecars with them
-      (pixls, 2026-12-08)
+- [ ] Frames renamed on disk from the Library, their sidecars with them,
+      by the import's name tokens with a preview (pixls, 2026-12-08;
+      issue 711)
 - [ ] Filter chips for edited and unedited frames, and for frames with
       and without keywords (pixls, 2026-12-08)
 - [ ] A time zone set for a camera that records none, so its frames'
@@ -596,6 +599,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] While culling a stack's frames, the frame's place in it shown (3
       of 7), so the end of a burst is seen before the next one starts
       (issue 684)
+- [ ] Sigma X3F raws (the Merrills) listed in the Library by their
+      embedded preview, though not developed, so a folder of them never
+      looks empty (issue 706)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -997,6 +1003,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Themes of one's own: colors, font, size, and corner radius, saved
       as a file and shared; the UI font chosen alone among them
       (discussion 59, 2026-12-07 and 2026-12-16)
+- [ ] Keys that step each side through hiding its panel, then its icon
+      toolbar, then showing both, and the same for the top bar, as
+      darktable's Shift+Ctrl+T and B do (discussion 602, 2026-12-17)
+- [ ] The scopes in a section of their own with an icon, every scope one
+      height, and that height dragged taller or shorter (issue 709)
 
 ## Leftovers
 
