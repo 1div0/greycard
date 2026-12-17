@@ -226,6 +226,107 @@ fn a_look_in_a_folder_is_renamed_within_it() {
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// A table the match fitted on the R6 Mark II, as it writes one: its
+/// title, its mark, and its header.
+fn fitted_table(store: &Path, name: &str) -> PathBuf {
+    let camera = greycard_core::raw::camera_name("Canon", "EOS R6m2");
+    let mut comments = vec![look::FITTED.to_string()];
+    comments.extend(
+        look::fitted_declarations(
+            DisplayCurve::Channels,
+            "Canon",
+            "EOS R6m2",
+            "Canon Faithful",
+            &camera,
+            40,
+            2,
+        )
+        .into_iter()
+        .map(|(k, v)| format!("{k}: {v}")),
+    );
+    let comments: Vec<&str> = comments.iter().map(String::as_str).collect();
+    let path = table(store, &format!("{name}.cube"), &comments);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let title = look::fitted_title(name, &camera, Some(40));
+    std::fs::write(&path, format!("TITLE \"{title}\"\n{text}")).unwrap();
+    path
+}
+
+/// A fitted look renamed shows its new name in the list at once and
+/// once the folder is read again, though its file's title still
+/// names the old; the sheet has no title to warn of. A film's own
+/// title is what the list shows before and after its rename.
+#[test]
+fn a_renamed_fitted_look_is_listed_by_its_new_name() {
+    let dir = scratch("fitted");
+    let store = dir.join("looks");
+    std::fs::create_dir_all(&store).unwrap();
+    let old = "Canon EOS R6m2 Faithful";
+    fitted_table(&store, old);
+    let plain = table(&store, "Plain.cube", &[]);
+    std::fs::write(
+        store.join("Film.cube"),
+        format!(
+            "TITLE \"Kodak Portra\"\n{}",
+            std::fs::read_to_string(&plain).unwrap()
+        ),
+    )
+    .unwrap();
+    let app = window(1);
+    let (state, _worker, _files) = renaming(&app, &dir, &store, 1);
+    let rows = |app: &App| -> Vec<String> {
+        app.get_look_rows()
+            .iter()
+            .map(|r| r.label.to_string())
+            .collect()
+    };
+    let rename = |look: &str, new: &str| {
+        {
+            let mut st = state.borrow_mut();
+            st.current = Some(0);
+            st.develop.edit.look_lut = named(look);
+            show_looks(&st, &st.develop.edit.look_lut, &app);
+        }
+        ask(&mut state.borrow_mut(), &app);
+        let asked = state.borrow_mut().sheets.look_rename.take().unwrap();
+        let said = note(look, new, asked.own.as_ref());
+        start(&mut state.borrow_mut(), &app, &asked, new).unwrap();
+        run_sent(&state, &app);
+        said
+    };
+    // Never renamed: listed by its name, as the match wrote it (its
+    // body's heading open, the look being the chosen one).
+    {
+        let mut st = state.borrow_mut();
+        st.develop.edit.look_lut = named(old);
+        show_looks(&st, &st.develop.edit.look_lut, &app);
+    }
+    assert!(rows(&app).iter().any(|l| l == old), "{:?}", rows(&app));
+
+    let said = rename(old, "My Faithful");
+    assert!(!said.contains("title"), "{said}");
+    assert!(!store.join(format!("{old}.cube")).exists());
+    let labels = rows(&app);
+    assert!(labels.iter().any(|l| l == "My Faithful"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l.contains(old)), "{labels:?}");
+    // The file's title is as the match wrote it, and a new start
+    // reads the folder to the same list.
+    let fresh = list_in(Some(store.clone()));
+    let mine = &look::tables_of(&fresh, "My Faithful")[0];
+    assert!(mine.title.as_deref().unwrap().starts_with(old));
+    assert_eq!(mine.label(), "My Faithful");
+
+    // A film's own title stays the list's, renamed or not.
+    assert!(rows(&app).iter().any(|l| l == "Kodak Portra"));
+    let said = rename("Film", "Portra");
+    assert!(said.contains("\"Kodak Portra\""), "{said}");
+    let labels = rows(&app);
+    assert!(labels.iter().any(|l| l == "Kodak Portra"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "Portra"), "{labels:?}");
+    STORE.with(|s| *s.borrow_mut() = None);
+    crate::testing::remove_scratch(state, &dir);
+}
+
 /// The note says what the list will show the look by when its file's
 /// title, not its new name, is what the list shows: a film's own
 /// title, or a fitted look's title once its name no longer starts

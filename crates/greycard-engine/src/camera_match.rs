@@ -4237,6 +4237,16 @@ mod tests {
             store.join("fitted/My Faithful.cube"),
         )
         .unwrap();
+        // The list shows it by its new name before any refit, and
+        // after each.
+        let label = || {
+            let looks = greycard_edit_io::looks::list_in(&store);
+            greycard_edit::look::tables_of(&looks, &at("My Faithful"))
+                .iter()
+                .map(|e| e.label().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(label(), ["My Faithful"]);
         // Subsequent runs (same curve and AgX) update `fitted/My Faithful`
         // in place and never recreate `fitted/Canon EOS R6m2 Faithful`.
         for curve in [CH, DisplayCurve::Agx] {
@@ -4246,6 +4256,7 @@ mod tests {
                 "{results:?}"
             );
             assert_eq!(results[0].name, "My Faithful");
+            assert!(label().iter().all(|l| l == "My Faithful"), "{:?}", label());
         }
         assert_eq!(written(&store), [at("My Faithful"), at("My Faithful.agx")]);
         assert_eq!(

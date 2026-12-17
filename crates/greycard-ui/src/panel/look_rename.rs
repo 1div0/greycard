@@ -6,7 +6,9 @@
 //! picture's sidecar, every state of it (the history, what was undone,
 //! the snapshots), the presets, the settings clipboard and the export
 //! queue. The table's TITLE line, which the list shows when it has one,
-//! is inside the file and stays as it is.
+//! is inside the file and stays as it is; a title the camera match
+//! wrote under the old name is not shown once the name is another
+//! (`Entry::label`), so a fitted look is listed by its new name.
 //!
 //! The order is what keeps a stop midway from leaving an edit
 //! "(missing)": every file is first made under the new name beside the

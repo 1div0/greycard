@@ -505,6 +505,10 @@ impl Entry {
     /// it is not simply the file's name again. A fitted look's title
     /// that only says what its name already does, the body it was
     /// fitted on being the one it is named or declared for, is the name.
+    /// So is the title the match gave a table it marked fitted under
+    /// another name: the look was renamed since, and the title, which
+    /// the rename leaves in the file, names what it no longer is (the
+    /// picker's [`Self::fitted_note`] still says a borrowed one's body).
     pub fn label(&self) -> &str {
         let file = self.file_name();
         match &self.title {
@@ -513,6 +517,14 @@ impl Entry {
                     if (file.starts_with(camera)
                         || self.declared_body().as_deref() == Some(camera))
                         && *title == fitted_title(file, camera, frames) =>
+                {
+                    file
+                }
+                Some((camera, frames))
+                    if self.is_fitted()
+                        && title
+                            .strip_suffix(&fitted_title("", camera, frames))
+                            .is_some_and(|was| was != file) =>
                 {
                     file
                 }
@@ -1290,6 +1302,79 @@ mod tests {
             borrowed.label(),
             "Reggie's Portra (fitted on Fujifilm X-Pro2, 40 frames)"
         );
+    }
+
+    /// A fitted look renamed since its fit shows its new name, not the
+    /// title the match wrote under the old one, whether fitted on its
+    /// own body or borrowed (whose body the picker's note then says);
+    /// a look never renamed reads as before, and a title the match did
+    /// not mark as its own is shown whatever it says.
+    #[test]
+    fn a_renamed_fitted_look_shows_its_new_name() {
+        let r6 = |name: &str| fitted(name, DisplayCurve::Channels, "Canon", "EOS R6m2");
+        let mut renamed = r6("Canon EOS R6m2 Faithful");
+        renamed.name = "fitted/My Faithful".into();
+        assert_eq!(renamed.label(), "My Faithful");
+        let mut agx = fitted(
+            "Canon EOS R6m2 Faithful",
+            DisplayCurve::Agx,
+            "Canon",
+            "EOS R6m2",
+        );
+        agx.name = "My Faithful".into();
+        assert_eq!(agx.label(), "My Faithful");
+        // Never renamed: the name, as before.
+        assert_eq!(
+            r6("Canon EOS R6m2 Faithful").label(),
+            "Canon EOS R6m2 Faithful"
+        );
+
+        // Borrowed: the whole title until renamed, then the name.
+        let mut borrowed = fitted(
+            "Canon EOS R5m2 Faithful",
+            DisplayCurve::Channels,
+            "Canon",
+            "EOS R5m2",
+        );
+        borrowed.title = Some(fitted_title(
+            "Canon EOS R5m2 Faithful",
+            "Canon EOS R6m2",
+            Some(40),
+        ));
+        borrowed.comments = std::iter::once(FITTED.to_string())
+            .chain(
+                fitted_declarations(
+                    DisplayCurve::Channels,
+                    "Canon",
+                    "EOS R5m2",
+                    "Canon Faithful",
+                    "Canon EOS R6m2",
+                    40,
+                    2,
+                )
+                .into_iter()
+                .map(|(k, v)| format!("{k}: {v}")),
+            )
+            .collect();
+        assert_eq!(
+            borrowed.label(),
+            "Canon EOS R5m2 Faithful (fitted on Canon EOS R6m2, 40 frames)"
+        );
+        borrowed.name = "R5 Faithful".into();
+        assert_eq!(borrowed.label(), "R5 Faithful");
+        assert_eq!(
+            borrowed.fitted_note("Canon EOS R5m2").as_deref(),
+            Some("fitted on Canon EOS R6m2")
+        );
+
+        // A title of the same shape in a table the match did not mark,
+        // and any other title, are the table's own.
+        let theirs = "Portra 400 (fitted on Canon EOS R6m2, 40 frames)";
+        assert_eq!(entry("Portra", Some(theirs)).label(), theirs);
+        let mut titled = r6("Canon EOS R6m2 Faithful");
+        titled.title = Some("Kodak Portra".into());
+        titled.name = "My Faithful".into();
+        assert_eq!(titled.label(), "Kodak Portra");
     }
 
     /// The Look section's line over Refit: for the chosen look's table

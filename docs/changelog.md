@@ -146,6 +146,7 @@ design note behind it.
 
 ### Camera match
 
+- A fitted look that was renamed shows its new name in the Look list instead of the name it was fitted under (discussion 247).
 - A film simulation that tints its greys on purpose is no longer refused when several frames show those greys along the ramp (discussion 247)
   ([§936](https://github.com/jessolmstead/greycard/blob/master/docs/notes/936-the-grey-check-counts-what-the-frames-showed.md)).
 - A new recipe group can be named in the camera match menu before its first fit, so its look is written under that name. Thanks to @fmontagut (PR 682)!
