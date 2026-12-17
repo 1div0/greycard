@@ -154,7 +154,7 @@ pub const LEVELS: &[Level] = &[
     },
     // 2026-12-16: a lift under zero, which a DNG's own
     // `BaselineExposure` under its body's number gives a new edit of it
-    // (`baseline::file_lift`). A build at 25 reads the lift as none,
+    // (`baseline::file_lift`). A build at 26 reads the lift as none,
     // draws the frame that much bright, and would drop it.
     Level {
         level: 27,
