@@ -70,6 +70,8 @@ and Diffusion, and a Lens blur by the picture's depth.
       folder open", "All frames", "Clear recent folders", "{} of {}
       frames", "{n} frame", "{n} selected", "{n} criterion in use",
       "Hide filmstrip", and "Marks"
+- [ ] A failed develop's status line with the sidecar's reason signed
+      off (PR 691): "failed: {message}; {why}"
 - [ ] The demosaic menu's "mimizan" signed off (§927)
 - [ ] Mimizan stays on the processor where the GPU is the slower of the
       two: an integrated Radeon took about 20 s against the processor's 7
