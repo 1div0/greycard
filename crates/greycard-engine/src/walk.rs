@@ -624,7 +624,8 @@ pub trait Hold {
     /// session its context, this walk going on on the CPU: a walk
     /// nobody waits on (a prefetch) or a file's (an export) is not
     /// worth the session's device over a failure that may be its own,
-    /// such as running out of memory on a large frame.
+    /// such as running out of memory on a large frame. A failed read
+    /// back leaves it to every walk ([`keeps_device`]).
     fn keeps_device(&self) -> bool {
         false
     }
@@ -643,11 +644,31 @@ fn on_xtrans(st: &Carried) -> bool {
     matches!(&st.buf, Buf::Mosaic(p) if p.pattern.as_ref().is_some_and(|p| p.is_xtrans()))
 }
 
-/// Whether `e`, met by a walk under `hold`, leaves the session its
-/// context.
-fn keeps_device(hold: &dyn Hold, e: &greycard_gpu::Error) -> bool {
-    hold.keeps_device() && !matches!(e, greycard_gpu::Error::Lost(_))
+/// Whether `e`, met by a walk under `hold` on `ctx`, leaves the session
+/// its context. A read back that failed short of a lost device leaves
+/// it to any walk (issue 694: one map's callback another thread
+/// dropped had put the window's develop on the CPU until a restart),
+/// the rest of the frame on the CPU, unless [`READ_BACK_TRIES`] have
+/// failed running: a device whose read backs keep failing costs every
+/// frame its run there and again here.
+fn keeps_device(
+    hold: &dyn Hold,
+    e: &greycard_gpu::Error,
+    ctx: Option<&greycard_gpu::Context>,
+) -> bool {
+    match e {
+        greycard_gpu::Error::Lost(_) => false,
+        _ if hold.keeps_device() => true,
+        greycard_gpu::Error::ReadBack(_) => {
+            ctx.is_some_and(|ctx| !ctx.is_lost() && ctx.read_back_failed() < READ_BACK_TRIES)
+        }
+        _ => false,
+    }
 }
+
+/// The read backs failed running, with none landed between, at which
+/// a walk the session waits on lets the context go.
+const READ_BACK_TRIES: u32 = 3;
 
 /// Nothing to hold and never a give-way: the viewport's walk, and the
 /// tests'.
@@ -2448,7 +2469,7 @@ fn attempt(
                             keep_context: true,
                         });
                     }
-                    Err(e) if keeps_device(hold, &e) => {
+                    Err(e) if keeps_device(hold, &e, Some(ctx)) => {
                         log::warn!(
                             "the GPU's {}: {e}; this frame on the CPU",
                             steps_name(steps, i)
@@ -2760,7 +2781,7 @@ fn device_failed(
                 ctx.release();
             }
         }
-        e if keeps_device(hold, &e) => {
+        e if keeps_device(hold, &e, gpu.as_ref()) => {
             log::warn!("the GPU's {name}: {e}; this frame on the CPU");
             if let Some(ctx) = gpu.as_ref() {
                 ctx.release();
@@ -5118,6 +5139,81 @@ mod tests {
         assert!(
             kept.picture(Keep::Base).unwrap().data == reference.picture(Keep::Base).unwrap().data
         );
+    }
+
+    /// The viewport's walk over a read back that fails short of a lost
+    /// device (issue 694): the frame finishes on the CPU with the
+    /// reference's base, the context kept, and the next develop's
+    /// demosaic is the device's again.
+    #[test]
+    fn a_failed_read_back_keeps_the_device_for_the_next_develop() {
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame_of(64, 48, [1.0, 1.0]));
+        let mut e = Edit::default();
+        e.lens.chromatic_aberration = false;
+        let steps = stages::stages(&e, &Purpose::Viewport, &input.facts(0), None);
+        let at = steps
+            .steps
+            .iter()
+            .position(|s| matches!(s, Step::Op(Stage::Demosaic(..))))
+            .unwrap();
+        let places = plan(&steps, &Purpose::Viewport, true);
+        assert_eq!(places[at], Place::Gpu);
+        let go = |kept: &mut Kept, gpu: &mut Option<greycard_gpu::Context>| {
+            walk(&steps, &places, &input, kept, &mut NoModels, gpu, &NoHold)
+                .expect("the develop goes on")
+        };
+        let mut reference = Kept::new();
+        walk_cpu(&e, &Purpose::Viewport, &input, 0, &mut reference);
+        for _ in 0..READ_BACK_TRIES {
+            gpu.as_ref().unwrap().fail_read_backs(1);
+            let mut kept = Kept::new();
+            let failed = go(&mut kept, &mut gpu);
+            assert!(gpu.is_some(), "the device is kept");
+            assert_eq!(failed.places[at], Place::Cpu);
+            assert!(
+                kept.picture(Keep::Base).unwrap().data
+                    == reference.picture(Keep::Base).unwrap().data
+            );
+            // A read back that lands between failures starts the count
+            // again.
+            let next = go(&mut Kept::new(), &mut gpu);
+            assert_eq!(
+                next.places[at],
+                Place::Gpu,
+                "the next develop's on the card"
+            );
+        }
+    }
+
+    /// Read backs that keep failing, with none landed between, let the
+    /// context go at the [`READ_BACK_TRIES`]th, as a lost device does.
+    #[test]
+    fn read_backs_failing_running_let_the_device_go() {
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let input = Input::Raw(frame_of(64, 48, [1.0, 1.0]));
+        let mut e = Edit::default();
+        e.lens.chromatic_aberration = false;
+        let steps = stages::stages(&e, &Purpose::Viewport, &input.facts(0), None);
+        let places = plan(&steps, &Purpose::Viewport, true);
+        gpu.as_ref().unwrap().fail_read_backs(u32::MAX);
+        for tried in 1..=READ_BACK_TRIES {
+            walk(
+                &steps,
+                &places,
+                &input,
+                &mut Kept::new(),
+                &mut NoModels,
+                &mut gpu,
+                &NoHold,
+            )
+            .expect("the develop goes on");
+            assert_eq!(gpu.is_some(), tried < READ_BACK_TRIES, "after {tried}");
+        }
     }
 
     /// A device that declines a headroom frame's CA (a side past what

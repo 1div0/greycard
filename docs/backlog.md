@@ -1587,6 +1587,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       paces against. It does not say which op; the reporter's log
       named the demosaic once, which §922 does not pace. Time the
       demosaic's batches on a weak integrated card
+- [ ] A frame whose CA correction fell back to the CPU misses the
+      learned denoiser's cache: the key hashes the corrected mosaic
+      bit for bit, and the two paths differ in the last bit (issue
+      694)
 
 ### Platforms, packaging, and code health
 
