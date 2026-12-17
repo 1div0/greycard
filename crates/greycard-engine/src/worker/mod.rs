@@ -1391,6 +1391,16 @@ impl FrameDevelop {
         self.lift
     }
 
+    /// Reduce the developed picture once in linear light to `long_edge`,
+    /// using the same filter [`Self::finish`] uses for `settings.long_edge`.
+    /// Callers that finish one develop at several exposures at that edge
+    /// avoid repeating the full-size resize on each pass.
+    pub(crate) fn fit_long_edge(&mut self, long_edge: u32) {
+        if let Some(fitted) = greycard_render::export::fit(&self.image, Some(long_edge)) {
+            self.image = Arc::new(fitted);
+        }
+    }
+
     /// The developed picture finished under `edit` (whose develop is
     /// the one this was made under) and `settings`, as an export
     /// finishes it, or refused as an export refuses a frame too large

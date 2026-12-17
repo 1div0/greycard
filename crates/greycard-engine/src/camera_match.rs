@@ -1245,14 +1245,20 @@ pub(crate) fn camera_jpeg(path: &Path) -> Result<Picture, String> {
 }
 
 /// The edit a frame is developed under for the fit: the default, on
-/// the run's display curve. Before tables declared their curve this
-/// was the default edit alone, so every table fitted then was fitted
-/// under per channel whatever the open picture was on; before fit 3
-/// (`greycard_match::FIT_VERSION`) the finish clamped per channel
-/// where it now has the gamut op.
+/// the run's display curve, with capture sharpening off (the fit
+/// downscales to [`LONG_EDGE`] and averages flat blocks, where capture
+/// sharpening adds CPU cost without changing the color table). Before
+/// tables declared their curve this was the default edit alone, so
+/// every table fitted then was fitted under per channel whatever the
+/// open picture was on; before fit 3 (`greycard_match::FIT_VERSION`)
+/// the finish clamped per channel where it now has the gamut op.
 pub(crate) fn fit_edit(curve: DisplayCurve) -> Edit {
     Edit {
         display_curve: curve,
+        sharpen: greycard_edit::Sharpen {
+            enabled: false,
+            ..greycard_edit::Sharpen::default()
+        },
         ..Edit::default()
     }
 }
@@ -1270,6 +1276,10 @@ fn measure(
 ) -> Result<Kept, String> {
     let mut developed =
         crate::worker::FrameDevelop::develop(&frame.path, &fit_edit(curve), lenses)?;
+    // Downscale once in linear light before the registration and
+    // exposure-matching passes, instead of repeating the full-size
+    // resize inside every finish().
+    developed.fit_long_edge(LONG_EDGE);
     let jpeg = camera_jpeg(&frame.path)?;
     let laid = lay(&mut developed, &jpeg, curve)?;
     let m = matched(&mut developed, &laid, curve)?;
@@ -4731,6 +4741,51 @@ mod tests {
                 max_diff < 0.005,
                 "{curve:?}: expected lifted pairs to match target across highlights, max_diff={max_diff:.4}"
             );
+        }
+    }
+
+    /// Reducing the linear working image once with `fit_long_edge`
+    /// produces the exact same finished pixels at every exposure as
+    /// finishing from full size on each pass.
+    #[test]
+    fn fit_long_edge_matches_finishing_from_full_size() {
+        let (w, h) = (160, 100);
+        let mut data = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let fx = x as f32 / (w - 1) as f32;
+                let fy = y as f32 / (h - 1) as f32;
+                data.extend_from_slice(&[
+                    0.02 + 0.6 * fx,
+                    0.02 + 0.5 * fy,
+                    0.02 + 0.4 * (1.0 - fx),
+                ]);
+            }
+        }
+        let image = WorkingImage {
+            width: w,
+            height: h,
+            data,
+        };
+        let mut full = crate::worker::FrameDevelop::of_image(image.clone());
+        let mut reduced = crate::worker::FrameDevelop::of_image(image);
+        reduced.fit_long_edge(64);
+        assert_eq!(reduced.image().width, 64);
+
+        let opts = export::Settings {
+            long_edge: Some(64),
+            ..settings()
+        };
+        for curve in DisplayCurve::ALL {
+            for exposure in [-0.6f32, 0.0, 0.45] {
+                let mut edit = fit_edit(curve);
+                edit.light.exposure = exposure;
+                let a = picture_of(&full.finish(&edit, &opts).unwrap());
+                let b = picture_of(&reduced.finish(&edit, &opts).unwrap());
+                assert_eq!(a.width, b.width);
+                assert_eq!(a.height, b.height);
+                assert_eq!(a.data, b.data);
+            }
         }
     }
 
