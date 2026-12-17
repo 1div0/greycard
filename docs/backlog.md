@@ -706,6 +706,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       PhotoLab's export to Affinity does (issue 593)
 - [ ] An export preset that keeps its Folder too, by a choice in the preset (an email, 2026-12-13)
 - [ ] A help button by the export's Name listing its tokens with examples, as the import menu's hint does (an email, 2026-12-13)
+- [ ] Edit in with a color space of its own, set under Settings > Export
+      > Edit in, in place of the Export menu's (issue 705)
 - [ ] A Publish to module in the left sidebar for web services,
       Immich and Flickr among them, after the post-export command
       (discussion 292, issue 265); no service logins in settings
