@@ -941,3 +941,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§927. Mimizan's X-Trans demosaic](notes/927-mimizans-x-trans-demosaic.md) (2026-12-16)
 - [§928. The film printed on the GPU](notes/928-the-film-printed-on-the-gpu.md) (2026-12-16)
 - [§929. Mosaic strips end on whole blocks](notes/929-mosaic-strips-end-on-whole-blocks.md) (2026-12-16)
+- [§930. Submenu aiming corridor, delays, and pinning](notes/930-submenu-aim-and-pinning.md) (2026-12-16)

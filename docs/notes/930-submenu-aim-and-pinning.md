@@ -1,4 +1,4 @@
-# Submenu aiming corridor, delays, and pinning
+# §930. Submenu aiming corridor, delays, and pinning
 
 §907 handled pointer movement under an open submenu with a single rule:
 rows in the parent menu ignored the pointer until it rested for 250 ms.
