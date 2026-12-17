@@ -533,6 +533,19 @@ impl Model {
         crate::grey::grey_axis(|x| self.apply(x))
     }
 
+    /// [`Model::grey_axis`], with the greys the fit's pairs (encoded,
+    /// each pair's frame in `frames`) show, where the model follows them, left to the data
+    /// ([`crate::grey::seen`]).
+    pub fn grey_axis_on(
+        &self,
+        x_enc: &[[f32; 3]],
+        y_enc: &[[f32; 3]],
+        frames: &[usize],
+    ) -> crate::grey::GreyAxis {
+        let seen = crate::grey::seen(x_enc, y_enc, frames, |x| self.apply(x));
+        crate::grey::grey_axis_seen(|x| self.apply(x), &seen)
+    }
+
     /// Mean ΔE of the model's output against the camera's, over
     /// encoded pairs.
     pub fn mean_delta_e(&self, x_enc: &[[f32; 3]], y_enc: &[[f32; 3]]) -> f32 {
@@ -822,7 +835,7 @@ fn flat_reach(c: f32) -> f32 {
 
 /// The hold's share at a node of input chroma `c`: one up to
 /// `neutral`, none past twice it; none at all with no `neutral`.
-fn near_grey(c: f32, neutral: f32) -> f32 {
+pub(crate) fn near_grey(c: f32, neutral: f32) -> f32 {
     if neutral <= 0.0 {
         return 0.0;
     }

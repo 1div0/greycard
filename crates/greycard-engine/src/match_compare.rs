@@ -1328,7 +1328,7 @@ pub(crate) fn run(opts: &Options) -> Result<Report> {
                 // into the store.
                 if let Some(dir) = &opts.write {
                     let frames = d.frames().len();
-                    let axis = f.model.grey_axis();
+                    let axis = f.model.grey_axis_on(&d.x, &d.y, &d.ids);
                     match axis
                         .holds()
                         .then(|| cm::write_look(dir, &g.name(), g, &g.camera, frames, curve, &f.model))
@@ -1341,11 +1341,11 @@ pub(crate) fn run(opts: &Options) -> Result<Report> {
                         ),
                         Some(Err(e)) => eprintln!("match compare: {} not written: {e}", g.name()),
                         None => eprintln!(
-                            "match compare: {} {}: greys' cast drifts by up to {:.4}, \
-                             lightness falls by up to {:.4}",
+                            "match compare: {} {}: greys' cast drifts by up to {:.4} where \
+                             the frames show no grey, lightness falls by up to {:.4}",
                             g.name(),
                             cm::TINTS_GREYS,
-                            axis.drift,
+                            axis.unseen,
                             axis.fall
                         ),
                     }
@@ -2567,5 +2567,61 @@ mod tests {
     #[test]
     fn a_bar_in_a_cell_is_escaped() {
         assert_eq!(cell("28mm F1.4 DG HSM | Art"), "28mm F1.4 DG HSM \\| Art");
+    }
+}
+
+/// The grey check's trial (Classic Neg.): each frame a list names
+/// measured as `--match-compare` measures it and kept as its record,
+/// for `greycard-match`'s `grey_trial` example to fit.
+///
+///     GREYCARD_TRIAL_LIST=paths.txt GREYCARD_TRIAL_OUT=dir \
+///         cargo test -p greycard-engine --lib trial_records -- --ignored
+#[cfg(test)]
+mod trial {
+    use super::*;
+
+    #[test]
+    #[ignore = "develops the frames a local list names"]
+    fn trial_records() {
+        let (Ok(list), Ok(out)) = (
+            std::env::var("GREYCARD_TRIAL_LIST"),
+            std::env::var("GREYCARD_TRIAL_OUT"),
+        ) else {
+            panic!("set GREYCARD_TRIAL_LIST and GREYCARD_TRIAL_OUT");
+        };
+        let text = std::fs::read_to_string(list).unwrap();
+        // A line is a path, or a group's folder under `out`, a tab, and
+        // a path.
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let (group, path) = line.split_once('\t').unwrap_or(("", line));
+            // A file `stop` in `out` ends the run before the next frame.
+            if std::fs::exists(Path::new(&out).join("stop")).unwrap_or(false) {
+                break;
+            }
+            let (out, path) = (Path::new(&out).join(group), PathBuf::from(path.trim()));
+            std::fs::create_dir_all(&out).unwrap();
+            if std::fs::exists(record_path(&out, &name_of(&path), &key_of(&path))).unwrap_or(false)
+            {
+                continue;
+            }
+            let frame = cm::Frame {
+                path,
+                taken: None,
+                lens: None,
+                fixed: true,
+            };
+            let (record, _) = measure(&frame, None, "trial");
+            eprintln!(
+                "{}: {:.0} s, {}",
+                record.name,
+                record.seconds,
+                if record.channels.is_ok() {
+                    "kept"
+                } else {
+                    "failed"
+                }
+            );
+            keep(&out, &record).unwrap();
+        }
     }
 }

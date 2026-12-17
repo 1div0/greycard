@@ -1035,6 +1035,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A Monochrome look fitted before 0.12.0 is a color table and is
       never offered a refit: flagged in the Camera match sheet where
       its group now reads as monochrome (issue 232)
+- [ ] The grey check's seen stretch excuses the fit's change across it,
+      not the camera's (§936): up to 0.008 of an invented tint placed
+      on the seen greys; measure the camera greys' own change there
+- [ ] The grey check on a real Classic Neg. set of 20 frames or more
+      (§936): the frames we hold are one to three a body, and are
+      refused as before (discussion 247)
 - [ ] A camera match's registration, what §783 left: a scale outside
       the search (a copy cropped 12% passes on a third of frames; a
       panorama's frames register 1% off), which a wider scale range

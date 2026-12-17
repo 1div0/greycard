@@ -1585,17 +1585,20 @@ fn log_monochrome(name: &str, x: &[[f32; 3]], y: &[[f32; 3]]) {
 }
 
 /// Whether a fitted table may be written: its greys rendered
-/// alike, one cast or none along the axis, and its lightness rising
+/// alike, one cast or none along the axis where its pairs `x` and `y`
+/// (each pair's frame in `frames`) show no grey the fit follows, and its lightness rising
 /// ([`greycard_match::grey`]). The log says the numbers either way.
-fn greys_hold(name: &str, model: &Model) -> bool {
-    let axis = model.grey_axis();
+fn greys_hold(name: &str, model: &Model, x: &[[f32; 3]], y: &[[f32; 3]], frames: &[usize]) -> bool {
+    let axis = model.grey_axis_on(x, y, frames);
     let holds = axis.holds();
     tracing::info!(
         "camera match {name}: greys cast a {:+.4} b {:+.4} per unit of lightness, drifting by up \
-         to {:.4}; lightness falls by up to {:.4} (at {:.2}); {}",
+         to {:.4}, {:.4} where the frames show no grey; lightness falls by up to {:.4} (at \
+         {:.2}); {}",
         axis.cast[0],
         axis.cast[1],
         axis.drift,
+        axis.unseen,
         axis.fall,
         axis.fall_at,
         if holds { "kept" } else { TINTS_GREYS }
@@ -1922,10 +1925,10 @@ fn run_with(
         // is fitted in memory and nothing of it is written.
         if matches!(plans[i], Plan::Donor) {
             if kept.len() >= MIN_FRAMES {
-                let (x, y, _) = stacked(&kept);
+                let (x, y, ids) = stacked(&kept);
                 log_monochrome(&name, &x, &y);
                 let model = Model::fit(&x, &y, LutParams::default());
-                if !greys_hold(&name, &model) {
+                if !greys_hold(&name, &model, &x, &y, &ids) {
                     result.outcome = Outcome::Refused(TINTS_GREYS.to_string());
                     results[i] = Some(result);
                     continue;
@@ -1989,7 +1992,7 @@ fn run_with(
                     }
                 })
             };
-            if !greys_hold(&name, &model) {
+            if !greys_hold(&name, &model, &x, &y, &ids) {
                 // Said with the groups that have no table, below.
                 result.outcome = Outcome::Refused(TINTS_GREYS.to_string());
                 results[i] = Some(result);
@@ -2893,6 +2896,52 @@ mod tests {
         let lin = decode3(x);
         let warm = [lin[0] * 1.06, lin[1], lin[2] * 0.92];
         encode3(warm.map(|v| v.clamp(0.0, 1.0).powf(0.95)))
+    }
+
+    /// A style that tints its shadows and highlights apart (Fujifilm's
+    /// Classic Neg.), over frames that show greys from dark to light:
+    /// the fit follows the greys it saw, so its table is written, though
+    /// its cast drifts past what the check allows on greys never seen.
+    #[test]
+    fn a_split_tone_on_greys_the_frames_show_is_kept() {
+        use greycard_match::color::{decode3, encode3, from_oklab, oklab};
+        let split = |x: [f32; 3]| {
+            let mut lab = oklab(decode3(camera_of(x)));
+            let t = ((lab[0] - 0.6) / 0.3).clamp(-1.0, 1.0);
+            let fade = (1.0 - lab[1].hypot(lab[2]) / 0.15).clamp(0.0, 1.0);
+            lab[1] += 0.003 * t * fade;
+            lab[2] += 0.01 * t * fade;
+            encode3(from_oklab(lab)).map(|v| v.clamp(0.0, 1.0))
+        };
+        let (mut x, mut y, mut ids) = (vec![], vec![], vec![]);
+        for seed in 1..=24 {
+            for p in synthetic_pairs(seed).pairs {
+                x.push(p.render);
+                y.push(split(p.render));
+                ids.push(seed);
+            }
+        }
+        // Greys from dark to light, spread over four of the frames.
+        for k in 0..=1200 {
+            let g = 0.05 + 0.9 * k as f32 / 1200.0;
+            for d in [-0.004f32, 0.0, 0.004] {
+                let r = [g + d, g, g - d];
+                x.push(r);
+                y.push(split(r));
+                ids.push(1 + k % 4);
+            }
+        }
+        let model = Model::fit(&x, &y, LutParams::default());
+        let unseen = model.grey_axis();
+        assert!(!unseen.holds(), "{unseen:?}");
+        assert!(
+            greys_hold("split", &model, &x, &y, &ids),
+            "{:?}",
+            model.grey_axis_on(&x, &y, &ids)
+        );
+        // The same greys, all from one frame, are no camera's grey.
+        let one: Vec<usize> = ids.iter().map(|_| 1).collect();
+        assert!(!greys_hold("split", &model, &x, &y, &one));
     }
 
     /// One synthetic frame's block pairs over a grid, spread through

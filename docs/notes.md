@@ -947,3 +947,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§933. A center for the vignette](notes/933-a-center-for-the-vignette.md) (2026-12-16)
 - [§934. A held Detail slider draws reduced](notes/934-a-held-detail-slider-draws-reduced.md) (2026-12-16)
 - [§935. Mimizan's X-Trans demosaic on the GPU](notes/935-mimizan-on-the-gpu.md) (2026-12-17)
+- [§936. The grey check counts what the frames showed](notes/936-the-grey-check-counts-what-the-frames-showed.md) (2026-12-17)
