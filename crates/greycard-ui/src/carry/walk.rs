@@ -460,7 +460,7 @@ fn tab_walks_the_sync_sheet_round_with_a_ring_on_each_stop() {
 
 #[test]
 fn tab_walks_the_preset_sheet_round_with_a_ring_on_each_stop() {
-    walks_round(Sheet::Preset, 1100.0, false);
+    walks_round(Sheet::Preset, 1250.0, false);
 }
 
 /// A window too short for the whole list: each stop Tab reaches is
@@ -523,7 +523,7 @@ fn space_turns_the_focused_check_and_enter_and_escape_are_the_sheet_s() {
 fn the_arrows_move_a_focused_choice_and_a_click_takes_no_keys() {
     for sheet in [Sheet::Sync, Sheet::Preset] {
         // Tall enough that the masks' row shows under every section's.
-        let opened = open(sheet, 1200.0);
+        let opened = open(sheet, 1400.0);
         let app = &opened.app;
         let names = walk(app, sheet);
         let join_row = || {
@@ -843,7 +843,8 @@ fn every_panel_choice_is_off_the_walk_in_the_source() {
             panic!("a choice in {file}, on neither list: {body}");
         }
     }
-    assert_eq!(panel, 22, "the panel's choices");
+    // The Negative section's film-type choice is one more.
+    assert_eq!(panel, 23, "the panel's choices");
     assert!(uses.len() > panel + 20, "{} choices in all", uses.len());
 }
 

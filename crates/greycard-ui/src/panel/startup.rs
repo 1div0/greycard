@@ -19,7 +19,7 @@ use crate::panel::color::{preview_white, white_key};
 use crate::panel::cull::{cull_frame, develop_landed, show_filter};
 use crate::panel::curve::{PARAMETRIC, draw_curve};
 use crate::panel::deliver::{chosen_preset, deliver, read_sheet, show_presets_picker, show_sheet};
-use crate::panel::edit::{read_edit, read_folds, save_edit, show_folds, time_moves};
+use crate::panel::edit::{read_edit, read_folds, read_unfolded, save_edit, show_folds, time_moves};
 use crate::panel::mask::{ask_for, chosen_shape, show_shape};
 use crate::panel::retouch::{patch_handles, pending_outlines, shown_outlines, source_outline};
 use crate::panel::viewport::{
@@ -569,7 +569,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
     let (sheet, preset) = opening_sheet(&cli, &remembered)?;
     show_sheet(&app, &sheet);
     show_presets_picker(&app, &remembered.shared.export_presets, preset.as_deref());
-    show_folds(&app, &remembered.collapsed);
+    show_folds(&app, &remembered.collapsed, &remembered.unfolded);
     crate::panel::order::show(&app, &remembered.section_orders);
     crate::panel::shares::show(&app, &remembered.shares);
     crate::panel::sizes::show(&app, &remembered);
@@ -2856,6 +2856,7 @@ fn merged(
         canvas_color: _,
         mat: _,
         collapsed: _,
+        unfolded: _,
         section_orders: _,
         shares: _,
         grid_cell: _,
@@ -3209,6 +3210,7 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
         // Written as the switch is flipped; the caller keeps the file's.
         keep_zoom: false,
         collapsed: read_folds(app),
+        unfolded: read_unfolded(app),
         section_orders: crate::panel::order::read(app),
         shares: crate::panel::shares::read(app),
         // Written as the switch is flipped; the caller keeps the file's.

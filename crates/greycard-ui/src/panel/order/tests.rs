@@ -100,6 +100,26 @@ fn a_new_section_lands_after_its_first_order_neighbor() {
     );
 }
 
+/// The Negative section stands directly before White Balance in
+/// Develop's first order, so a saved order from before the feature
+/// gains it there, after Look, and not at the foot.
+#[test]
+fn negative_stands_directly_before_white_balance() {
+    let first = first_of("develop");
+    let at = first
+        .iter()
+        .position(|n| *n == "negative")
+        .expect("negative in develop");
+    assert_eq!(first[at + 1], "white-balance");
+    let order = reconcile(first, &names_of(&["look", "white-balance", "camera"]));
+    let at = order
+        .iter()
+        .position(|n| n == "negative")
+        .expect("negative lands in a saved order");
+    assert_eq!(order[at - 1], "look");
+    assert_eq!(order[at + 1], "white-balance");
+}
+
 /// Every move an order of up to six can have: where the section lands
 /// is just before the one it was dropped on, or last for the end, and
 /// a drop onto itself or just under itself moves nothing.
@@ -365,7 +385,8 @@ fn a_header_dragged_down_or_up_moves_its_section() {
     );
     assert!(camera.1 < look.1 && look.1 < light.1);
 
-    // LIGHT up above the first section shown.
+    // LIGHT up to just above WHITE BALANCE: NEGATIVE sits above it
+    // now, so the drag lands between the two.
     let wb = header(&app, "WhiteBalanceSection");
     let light = header(&app, "LightSection");
     drag_through(
@@ -377,7 +398,10 @@ fn a_header_dragged_down_or_up_moves_its_section() {
         .into_iter()
         .filter(|n| n != "mask")
         .collect();
-    assert_eq!(shown[..3], names_of(&["light", "white-balance", "camera"]));
+    assert_eq!(
+        shown[..3],
+        names_of(&["negative", "light", "white-balance"])
+    );
     assert!(app.get_collapsed_light(), "its fold as it was");
     assert_eq!(saved().get("develop"), Some(&order_of(&app, "develop")));
 }
@@ -456,12 +480,19 @@ fn a_drag_past_the_panes_ends_scrolls_it_and_off_its_side_drops_nothing() {
         .next()
         .unwrap();
     let (at, size) = (view.absolute_position(), view.size());
+    // LIGHT's header for the off-the-side release height: NEGATIVE's
+    // folded header above it pushes it past this short window's view,
+    // where the panel does not build it, so scroll it into view to
+    // measure it, then back to the top for the drags below.
+    let (light_at, light_size) = crate::testing::header(&app, "LightSection");
+    let light_y = light_at.y + light_size.height / 2.0;
+    app.set_panel_scroll(0.0);
+    settle(&app);
     let look = header(&app, "LookSection");
-    let light = header(&app, "LightSection");
     drag_through(
         &app,
         look,
-        &[(look.0, look.1 + 12.0), (at.x - 60.0, light.1)],
+        &[(look.0, look.1 + 12.0), (at.x - 60.0, light_y)],
     );
     assert_eq!(order_of(&app, "develop"), names_of(first_of("develop")));
     assert!(app.get_collapsed_look());
@@ -639,8 +670,9 @@ fn develop_and_masks_share_one_order_and_their_six_sections() {
         "the six shared sections are the same ones"
     );
 
-    // A move on one tab is the other's too.
-    app.invoke_section_moved("develop".into(), 10, 0, 11);
+    // A move on one tab is the other's too: TINT, at 11 now that
+    // NEGATIVE sits at 2 and FILM has its own tab, to the front.
+    app.invoke_section_moved("develop".into(), 11, 0, 12);
     let order = order_of(&app, "develop");
     assert_eq!(order[0], "tint");
     let on_masks: Vec<String> = named(&app).into_iter().map(|(n, _)| n).collect();
@@ -792,11 +824,15 @@ fn a_saved_order_from_before_the_effects_tab_loses_and_doubles_nothing() {
     let develop = order_of(&app, "develop");
     let effects = order_of(&app, "effects");
     assert_eq!(effects, names_of(first_of("effects")));
-    // Develop's as it was dragged, less what moved.
+    // Develop's as it was dragged, less what moved, and NEGATIVE,
+    // new since, after its first neighbor.
     let kept: Vec<String> = before
         .iter()
         .filter(|n| !["effects", "vignette", "lens-blur"].contains(&n.as_str()))
-        .cloned()
+        .flat_map(|n| {
+            let new = (n == "look").then(|| "negative".to_string());
+            std::iter::once(n.clone()).chain(new)
+        })
         .collect();
     assert_eq!(develop, kept);
     // Every section once on its tab, and nothing lost.

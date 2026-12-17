@@ -1160,7 +1160,7 @@ fn every_open_asks_for_the_learned_rasters_again() {
     };
     let open = |st: &mut State, version: Option<&str>| {
         st.cells[0].version = version.map(Arc::from);
-        let _ = crate::panel::browser::open_job(st, 0, edit.clone());
+        let _ = crate::panel::browser::open_job(st, &app, 0, edit.clone());
         (st.develop.learned.len(), st.develop.asked.len())
     };
     open(st, Some("a"));

@@ -24,8 +24,11 @@
 //!   retouching, and vignette come along.
 //!
 //! Either way the rest of the look comes along: white balance, light,
-//! the display curve, color, the curves, the mixer, black and white,
-//! grading, tint, the look table, the camera profile (the DNG keeps the
+//! the display curve, the film simulation, the negative's conversion
+//! into a positive (the tool demosaics but does not invert, so a
+//! negative handed to it comes back a negative still to convert),
+//! color, the curves, the mixer, black and white, grading, tint, the
+//! look table, the camera profile (the DNG keeps the
 //! camera's model and matrices, so the raw's DCP still fits), detail,
 //! grain, and output sharpening, and the exposure lift the camera's
 //! setting asks for (a Fujifilm DR200 or DR400 frame).
@@ -50,6 +53,7 @@ fn takes(s: Section) -> Takes {
         | Section::Light
         | Section::DisplayCurve
         | Section::Film
+        | Section::Negative
         | Section::Color
         | Section::Curves
         | Section::Mixer
@@ -121,6 +125,9 @@ mod tests {
             ..Edit::default()
         };
         e.light.exposure = 0.7;
+        e.negative = crate::Negative::on(crate::NegativeKind::ColorNegative);
+        e.negative.base = [0.72, 0.41, 0.26];
+        e.negative.base_source = crate::BaseSource::Sampled;
         e.color.vibrance = 12.0;
         e.detail.clarity = 20.0;
         e.grain.amount = 30.0;
@@ -155,6 +162,7 @@ mod tests {
         assert_eq!(out.process, 1);
         assert_eq!(out.lift, Some(2.0));
         assert_eq!(out.light.exposure, 0.7);
+        assert_eq!(out.negative, sent.negative, "the conversion comes along");
         assert_eq!(out.color.vibrance, 12.0);
         assert_eq!(out.detail.clarity, 20.0);
         assert_eq!(out.grain.amount, 30.0);
@@ -180,6 +188,7 @@ mod tests {
         let sent = sent();
         let out = tool_result(&sent, Edit::default(), false);
         assert!(out.lens.enabled);
+        assert_eq!(out.negative, sent.negative, "the conversion comes along");
         assert_eq!(out.vignette, sent.vignette);
         assert_eq!(out.geometry, sent.geometry);
         assert_eq!(out.adjustments.len(), 1);

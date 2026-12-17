@@ -681,6 +681,27 @@ const IDENTITY: Matrix3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 /// (`beside`), one arithmetic for both, so where the two are of one
 /// white the two matrices are one to the bit.
 pub(crate) fn white_from(st: &mut State, panel: WhiteKey, base: Option<WhiteBase>) -> Matrix3 {
+    // A converting Negative: the scan developed at As shot and the
+    // panel's white balance is a stage on the positive, so the
+    // preview is that stage's adaptation from the light the
+    // positive stands at to the one the sliders name, as a
+    // picture's is. The camera gains' matrix would preview a
+    // white balance on the scan, backwards through the conversion.
+    if !open_is_picture(st)
+        && let Some(base) = base
+        && base.picture.is_some()
+        && let Some(own) = base.temp_tint
+    {
+        let shown = base.picture.map_or(own, |(_, light)| light);
+        let light = match panel_white(panel, false) {
+            WhiteBalance::Custom { temperature, tint } => greycard_core::TempTint {
+                cct: temperature,
+                duv: tint,
+            },
+            _ => own,
+        };
+        return greycard_edit::white::adaptation(shown, light).unwrap_or(IDENTITY);
+    }
     // A picture, by its name: from the light it was developed at to
     // the one the sliders name, with no profile in it; nothing until
     // its own develop has said what that light was.
@@ -747,6 +768,15 @@ pub(crate) fn local_white_shift(st: &mut State, panel: WhiteKey) -> Option<White
         return st.develop.shown_white.clone();
     }
     let global = global_white(st, panel);
+    // A converting raw Negative's positive stands at a white
+    // stage's light, as a picture's does: its masks' white
+    // balances are adaptations from the global light, not camera
+    // gains on the scan.
+    if !open_is_picture(st) && st.develop.base_white.is_some_and(|b| b.picture.is_some()) {
+        let shift = global.map(WhiteShift::picture);
+        st.develop.shown_white = shift.clone();
+        return shift;
+    }
     if open_is_picture(st) {
         let shift = picture_own(st).and(global).map(WhiteShift::picture);
         st.develop.shown_white = shift.clone();

@@ -1981,7 +1981,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 app.set_busy(true);
                 let edit = st.develop.edit.clone();
                 crate::panel::browser::walked_to(&mut st, i);
-                let job = crate::panel::browser::open_job(&mut st, i, edit);
+                let job = crate::panel::browser::open_job(&mut st, app, i, edit);
                 WORKER.with(|w| {
                     if let Some(w) = &*w.borrow() {
                         w.send(job);
@@ -2277,10 +2277,13 @@ fn develop_for(st: &mut State, app: &App, arrived: impl Fn(&greycard_ai::Model) 
         app.set_status(tr!("developing...").into());
         app.set_busy(true);
         let turn = current_turn(st);
+        // As the panel has it for a develop: a model arriving while
+        // a dropper is out must not put the converted picture, or
+        // the defringe-on one, up under it.
         WORKER.with(|w| {
             if let Some(w) = &*w.borrow() {
                 w.send(Job::Develop {
-                    edit: st.develop.edit.clone(),
+                    edit: crate::panel::edit::edit_to_develop(app, &st.develop.edit),
                     generation: st.develop.generation,
                     turn,
                     of: crate::panel::edit::develop_of(st),

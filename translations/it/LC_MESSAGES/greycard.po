@@ -1625,6 +1625,105 @@ msgid ""
 "does not read"
 msgstr ""
 
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "NEGATIVE"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Film type"
+msgstr "File"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Black and white negative"
+msgstr "Bianco e nero"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Color negative"
+msgstr "Gradazione colore"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Slide"
+msgstr "Cursori"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "A slide is shown as it is."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Base: sampled"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Base: manual"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Base: fallback"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Film base not sampled, so color is approximate."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Film base not sampled, so tones are approximate."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Sample film base"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Base red"
+msgstr "il ripeti"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Base green"
+msgstr "verde"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Base blue"
+msgstr "blu"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Plus brightens that channel in the positive."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Balance red"
+msgstr "Bilanciamento"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Balance green"
+msgstr "Bilanciamento"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Balance blue"
+msgstr "Bilanciamento"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+#, fuzzy
+msgid "Auto black and white points"
+msgstr "Bianco e nero"
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Use this base for the roll"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/edit.slint
+msgid "Raw scans and 16-bit TIFFs only."
+msgstr ""
+
 #. Spoken: a Library filter tab whose criteria apply while it is shut
 #: crates/greycard-slint/ui/panel/filter.slint
 msgid "in use"
@@ -4028,6 +4127,11 @@ msgid "Black and white"
 msgstr "Bianco e nero"
 
 #: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Negative"
+msgstr "Relativo"
+
+#: crates/greycard-ui/src/carry.rs
 msgid "Color grading"
 msgstr "Gradazione colore"
 
@@ -4065,6 +4169,17 @@ msgstr "Profilo fotocamera"
 #: crates/greycard-ui/src/sidebars.rs
 msgid "Masks"
 msgstr "Maschere"
+
+#. Sync sheet: the Negative section's parts
+#: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Film base"
+msgstr "Pellicola"
+
+#: crates/greycard-ui/src/carry.rs
+#, fuzzy
+msgid "Black and white points"
+msgstr "Bianco e nero"
 
 #. Sync sheet: the color mixer's parts
 #: crates/greycard-ui/src/carry.rs
@@ -9990,6 +10105,11 @@ msgid "defringe"
 msgstr "rimuovi frange"
 
 #: crates/greycard-ui/src/panel/viewport.rs
+#, fuzzy
+msgid "negative"
+msgstr "Relativo"
+
+#: crates/greycard-ui/src/panel/viewport.rs
 msgid "color mixer"
 msgstr "miscelatore colore"
 
@@ -10014,6 +10134,11 @@ msgid ""
 msgstr ""
 "rimuovi frange è disattivato durante il prelievo; zoom a 1:1 e clic su una "
 "frangia; Esc per finire"
+
+#: crates/greycard-ui/src/panel/viewport.rs
+#, fuzzy
+msgid "click clear unexposed film; Esc to finish"
+msgstr "clic su qualcosa di neutro; Esc per finire"
 
 #: crates/greycard-ui/src/panel/viewport.rs
 msgid ""
@@ -10923,10 +11048,6 @@ msgstr "Verifica..."
 #: crates/greycard-ui/src/update.rs
 msgid "the release page is open in the browser: {url}"
 msgstr "la pagina della release è aperta nel browser: {url}"
-
-#, fuzzy
-#~ msgid "Negative"
-#~ msgstr "Relativo"
 
 #~ msgid "Camera JPEG pictures"
 #~ msgstr "Immagini JPEG della fotocamera"

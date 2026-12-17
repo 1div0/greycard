@@ -24,7 +24,7 @@
 use std::rc::Rc;
 
 use greycard_edit::Edit;
-use greycard_edit::preset::{Choice, Masks, Section};
+use greycard_edit::preset::{Choice, Masks, Part, Section};
 use slint::{Model, VecModel};
 
 use crate::i18n::text;
@@ -179,6 +179,19 @@ impl Checks {
         }
         if let Some(i) = Section::ALL.iter().position(|x| *x == s) {
             self.on[i].fill(on);
+        }
+    }
+
+    /// Check or uncheck one part alone.
+    pub(crate) fn set_part(&mut self, part: Part, on: bool) {
+        let section = part.section();
+        if !self.offered(section) {
+            return;
+        }
+        if let Some(i) = Section::ALL.iter().position(|x| *x == section)
+            && let Some(j) = section.parts().position(|p| p == part)
+        {
+            self.on[i][j] = on;
         }
     }
 
@@ -440,7 +453,7 @@ fn split_at(heights: &[usize]) -> usize {
 
 /// greycard-edit's section and part titles, which the sheet shows
 /// through `text`, marked here for the catalog.
-const _MARK_SECTIONS: [&str; 26] = [
+const _MARK_SECTIONS: [&str; 27] = [
     // Sync sheet: a section of the edit
     crate::marked::tr!("Light"),
     crate::marked::tr!("Display curve"),
@@ -454,6 +467,7 @@ const _MARK_SECTIONS: [&str; 26] = [
     crate::marked::tr!("Color mixer"),
     crate::marked::tr!("Color"),
     crate::marked::tr!("Black and white"),
+    crate::marked::tr!("Negative"),
     crate::marked::tr!("Color grading"),
     crate::marked::tr!("Color tint"),
     crate::marked::tr!("Look"),
@@ -471,7 +485,11 @@ const _MARK_SECTIONS: [&str; 26] = [
 ];
 
 /// The parts' titles, each once.
-const _MARK_PARTS: [&str; 44] = [
+const _MARK_PARTS: [&str; 47] = [
+    // Sync sheet: the Negative section's parts
+    crate::marked::tr!("Film base"),
+    crate::marked::tr!("Film type"),
+    crate::marked::tr!("Black and white points"),
     crate::marked::tr!("Exposure"),
     crate::marked::tr!("Contrast"),
     crate::marked::tr!("Highlights"),

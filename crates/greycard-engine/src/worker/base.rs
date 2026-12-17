@@ -175,7 +175,12 @@ impl FrameKept {
     /// The white balance the last walk used, as the window reads it.
     pub(super) fn white(&self) -> WhiteBase {
         match &self.meta.white {
-            Some(wb) => WhiteBase::from(wb, self.meta.clip_level),
+            // A converting Negative's white stage on the positive
+            // says its own white beside the scan's gains.
+            Some(wb) => WhiteBase {
+                picture: self.meta.picture,
+                ..WhiteBase::from(wb, self.meta.clip_level)
+            },
             None => WhiteBase {
                 clip: self.meta.clip_level,
                 picture: self.meta.picture,

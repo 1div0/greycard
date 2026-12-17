@@ -17,6 +17,7 @@ use greycard_core::develop::ca::{self, CaFit, CaStats};
 use greycard_core::develop::dehaze::{self, DehazeStats};
 use greycard_core::develop::denoise;
 use greycard_core::develop::local_contrast::{LocalContrastStats, local_contrast};
+use greycard_core::develop::negative::{self, NegativeStats};
 use greycard_core::develop::retouch::Region;
 use greycard_core::develop::sharpen::{
     SharpenOptions, SharpenStats, sharpen_delta, sharpen_with_delta, sharpen_with_mask,
@@ -59,6 +60,7 @@ impl Input {
             Input::Picture { image, meta } => Facts::picture(
                 (image.width, image.height),
                 meta.own_white(),
+                meta.bits,
                 &meta.make,
                 &meta.model,
                 &meta.shot,
@@ -189,8 +191,9 @@ pub struct Meta {
     /// path stood in for it: carried with the picture, so a walk that
     /// starts past the stand-in still says so.
     pub stood_in: Option<NoLearned>,
-    /// A picture's own white and the light its white balance shows it
-    /// at, the same at As shot; none for a raw.
+    /// The white stage's own white and the light it shows the
+    /// picture at, the same at As shot: a picture's, or a converting
+    /// Negative's positive. None where no white stage ran.
     pub picture: Option<(TempTint, TempTint)>,
     /// A monochrome sensor's raw: no white moves it, a mask's neither.
     pub monochrome: bool,
@@ -790,6 +793,7 @@ struct Ran {
     filled: Option<Filled>,
     detail: Option<LocalContrastStats>,
     dehaze: Option<DehazeStats>,
+    negative: Option<NegativeStats>,
     sources: Vec<Patch>,
 }
 
@@ -800,6 +804,7 @@ impl Ran {
             filled: walked.filled.clone(),
             detail: walked.detail,
             dehaze: walked.dehaze,
+            negative: walked.negative,
             sources: walked.sources.clone(),
         }
     }
@@ -1655,6 +1660,9 @@ pub struct Walked {
     pub filled: Option<Filled>,
     pub detail: Option<LocalContrastStats>,
     pub dehaze: Option<DehazeStats>,
+    /// The negative conversion's statistics, where the list ran it:
+    /// the base and the black and white it used.
+    pub negative: Option<NegativeStats>,
     pub sharpen: Option<SharpenStats>,
     /// The patches with the sources the retouch chose for them.
     pub sources: Vec<Patch>,
@@ -2214,6 +2222,7 @@ fn attempt(
         filled: ran.filled,
         detail: ran.detail,
         dehaze: ran.dehaze,
+        negative: ran.negative,
         sharpen: None,
         sources: ran.sources,
         unmade: None,
@@ -3213,6 +3222,11 @@ fn cpu_op(
         Stage::LocalContrast(options) => {
             let mut image = owned(working(&mut st.buf));
             walked.detail = Some(local_contrast(&mut image, options, st.meta.clip_level));
+            st.buf = Buf::Working(Arc::new(image));
+        }
+        Stage::Negative(options) => {
+            let mut image = owned(working(&mut st.buf));
+            walked.negative = Some(negative::negative(&mut image, options));
             st.buf = Buf::Working(Arc::new(image));
         }
         Stage::Dehaze(options) => {

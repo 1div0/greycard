@@ -811,7 +811,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     }
     app.set_busy(true);
     show_history(st, app);
-    worker.send(open_job(st, i, edit));
+    worker.send(open_job(st, app, i, edit));
     crate::panel::beside::let_picture_go(st, app);
     // The frames the arrow keys reach from here and beyond, deeper the
     // way the strip is being walked, for the worker to make their bases
@@ -836,12 +836,16 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
 }
 
 /// The job that has the worker open frame `i` under `edit`, at the
-/// current generation. Every open the panel sends is made here, so
-/// the masks' rasters the panel holds always name the file the worker
-/// has open (`panel::mask::learned_for`): a raster made on another
-/// file is never drawn on this one, and none made on this one is
-/// dropped as another's.
-pub(crate) fn open_job(st: &mut State, i: usize, edit: Edit) -> Job {
+/// current generation. Opens are made here or in the reread
+/// (`reread_open`); either way the masks' rasters the panel holds
+/// always name the file the worker has open
+/// (`panel::mask::learned_for`): a raster made on another file is
+/// never drawn on this one, and none made on this one is dropped
+/// as another's. And either way the open is developed as the
+/// dropper sees it while one is out (`edit_to_develop`): a frame
+/// change mid-pick lands the scan, not the conversion, so the base
+/// it reads is the new frame's own.
+pub(crate) fn open_job(st: &mut State, app: &App, i: usize, edit: Edit) -> Job {
     // Whatever the Original kept of the frame before goes, its texture
     // with it: culling's switches open by here too.
     crate::panel::original::forget(st);
@@ -857,7 +861,7 @@ pub(crate) fn open_job(st: &mut State, i: usize, edit: Edit) -> Job {
     Job::Open {
         path,
         version,
-        edit,
+        edit: crate::panel::edit::edit_to_develop(app, &edit),
         generation: st.develop.generation,
         seed_blend: match st.views.queued_open {
             Some(f) => f.seed,

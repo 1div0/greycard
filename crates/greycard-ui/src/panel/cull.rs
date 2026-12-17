@@ -560,7 +560,7 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     }
     app.set_busy(true);
     crate::panel::browser::walked_to(st, c);
-    worker.send(crate::panel::browser::open_job(st, c, edit));
+    worker.send(crate::panel::browser::open_job(st, app, c, edit));
 }
 
 /// Whatever is in hand put down, as a mode with no tools of its own
@@ -578,6 +578,9 @@ fn put_tools_down(st: &mut State, app: &App) {
     crate::panel::retouch::show_patches(st, &st.develop.edit, app);
     st.develop.picking = None;
     app.set_picking("".into());
+    // The dropper's ask-at-once flag means nothing with no dropper
+    // in hand: clear it, so a later develop goes on the timer.
+    st.develop.send_now = false;
     // A hint the tool in hand left on the status line goes with it.
     crate::panel::deliver::drop_hint(app, st);
     st.develop.guiding.clear();

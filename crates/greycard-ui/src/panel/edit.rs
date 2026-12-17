@@ -5,8 +5,8 @@ use greycard_edit::curve::Channel;
 use greycard_edit::grading::Range;
 use greycard_edit::mask::Shape;
 use greycard_edit::{
-    Color, Curves, Demosaic, Edit, Grain, Learned, Light, LocalWhite, Look, Mixer, Vignette,
-    WhiteBalance,
+    BaseSource, Color, Curves, Demosaic, Edit, Grain, Learned, Light, LocalWhite, Look, Mixer,
+    Negative, NegativeKind, Vignette, WhiteBalance,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -45,6 +45,32 @@ pub(crate) fn edit_to_develop(app: &App, edit: &Edit) -> Edit {
     let mut shown = edit.clone();
     if app.get_picking() == "Defringe" {
         shown.lens.defringe = false;
+    }
+    // The negative's dropper reads the clear film off the scan, so
+    // with the conversion on there is no clear film left to read:
+    // while it is out the picture is developed with the conversion
+    // off, which is both what the user needs to see to aim and what
+    // the conversion itself takes as its input. At As shot white,
+    // as the conversion develops the scan: the panel's white
+    // balance acts on the positive, so a base sampled at it would
+    // be stale the moment the slider moved.
+    if app.get_picking() == "Negative" {
+        shown.negative.enabled = false;
+        shown.white_balance = WhiteBalance::AsShot;
+        // And without what acts on the positive after the stage:
+        // the defringe, the retouch, the Detail section, the lens
+        // blur, the effects, the sharpen, and the Film simulation
+        // would move the sampled base off the transmittance the
+        // stage receives.
+        shown.lens.defringe = false;
+        shown.retouch.enabled = false;
+        shown.detail.enabled = false;
+        shown.lens_blur.enabled = false;
+        shown.effects.bloom.enabled = false;
+        shown.effects.halation.enabled = false;
+        shown.effects.diffusion.enabled = false;
+        shown.sharpen.enabled = false;
+        shown.film.enabled = false;
     }
     shown
 }
@@ -220,7 +246,7 @@ fn send_move(st: &mut State, app: &App, which: Timed, low: bool) {
     st.develop.generation += 1;
     app.set_busy(true);
     let job = Job::Develop {
-        edit: st.develop.edit.clone(),
+        edit: edit_to_develop(app, &st.develop.edit),
         generation: st.develop.generation,
         turn: current_turn(st),
         of: develop_of(st),
@@ -1046,6 +1072,73 @@ pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
             .get_bw_strength()
             .clamp(0.0, greycard_edit::bw::STRENGTH_MAX),
     };
+    // Global only, like the black and white: a picture is a negative
+    // or it is not.
+    let film_type = NegativeKind::from_name(app.get_negative_film_type().as_str())
+        .unwrap_or(NegativeKind::ColorNegative);
+    let black = app
+        .get_negative_black()
+        .clamp(0.0, greycard_edit::negative::DENSITY_CEILING);
+    // White stands above Black, whatever the sliders were left at.
+    let white = app.get_negative_white().clamp(
+        (black + 0.05).min(greycard_edit::negative::DENSITY_CEILING),
+        greycard_edit::negative::DENSITY_CEILING,
+    );
+    // The panel shows one black and one white point, channel 0's.
+    // While the sliders stand where they were shown, the stored
+    // points stand too: an unlinked or per-channel edit, from a
+    // preset part or a sidecar, is not rewritten by an unrelated
+    // panel read. Moving a slider makes the points shared.
+    let points_stand =
+        (black - base.negative.black[0].clamp(0.0, greycard_edit::negative::DENSITY_CEILING)).abs()
+            < 1e-6
+            && (white
+                - base.negative.white[0].clamp(
+                    (black + 0.05).min(greycard_edit::negative::DENSITY_CEILING),
+                    greycard_edit::negative::DENSITY_CEILING,
+                ))
+            .abs()
+                < 1e-6;
+    edit.negative = Negative {
+        enabled: app.get_negative_enabled(),
+        film_type,
+        base: [
+            app.get_negative_base_r(),
+            app.get_negative_base_g(),
+            app.get_negative_base_b(),
+        ],
+        base_source: match app.get_negative_base_source().as_str() {
+            "sampled" => BaseSource::Sampled,
+            "manual" => BaseSource::Manual,
+            _ => BaseSource::Fallback,
+        },
+        exposure: app.get_negative_exposure(),
+        balance: [
+            app.get_negative_balance_r(),
+            app.get_negative_balance_g(),
+            app.get_negative_balance_b(),
+        ],
+        black: if points_stand {
+            base.negative.black
+        } else {
+            [black; 3]
+        },
+        white: if points_stand {
+            base.negative.white
+        } else {
+            [white; 3]
+        },
+        auto_black_white: app.get_negative_auto_black_white(),
+        black_white_linked: if points_stand {
+            base.negative.black_white_linked
+        } else {
+            true
+        },
+    };
+    // The swatch shows what the conversion subtracts, refreshed on
+    // every read, so a base typed by hand shows at once instead of
+    // waiting for the next frame.
+    app.set_negative_base_color(negative_base_swatch(edit.negative.effective_base()));
     // A picture's sliders are an offset, a raw's a light: the kind is
     // the open file's, by its name (`show_edit` sets it), never what the
     // last decode said, which is the last frame's until this one's
@@ -1284,6 +1377,21 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// The film base as a swatch: the base in linear working space,
+/// encoded to sRGB for the panel.
+pub(crate) fn negative_base_swatch(base: [f32; 3]) -> slint::Color {
+    let encode = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        let s = if v <= 0.0031308 {
+            12.92 * v
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (s.clamp(0.0, 1.0) * 255.0).round() as u8
+    };
+    slint::Color::from_rgb_u8(encode(base[0]), encode(base[1]), encode(base[2]))
+}
+
 /// Says once per file that its white balance is of the other kind and
 /// shows as As shot.
 fn said_foreign_white(st: &State, wb: &WhiteBalance) {
@@ -1451,6 +1559,22 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     app.set_bw_weights(band_model(&edit.bw.weights));
     app.set_bw_strength(edit.bw.strength);
     show_bw_band(app);
+    app.set_negative_enabled(edit.negative.enabled);
+    app.set_negative_film_type(edit.negative.film_type.serialized().into());
+    app.set_negative_base_r(edit.negative.base[0]);
+    app.set_negative_base_g(edit.negative.base[1]);
+    app.set_negative_base_b(edit.negative.base[2]);
+    app.set_negative_base_source(edit.negative.base_source.name().into());
+    app.set_negative_base_color(negative_base_swatch(edit.negative.effective_base()));
+    app.set_negative_exposure(edit.negative.exposure);
+    app.set_negative_balance_r(edit.negative.balance[0]);
+    app.set_negative_balance_g(edit.negative.balance[1]);
+    app.set_negative_balance_b(edit.negative.balance[2]);
+    // One pair shared across the channels: the first, which is the
+    // pair the panel edits.
+    app.set_negative_black(edit.negative.black[0]);
+    app.set_negative_white(edit.negative.white[0]);
+    app.set_negative_auto_black_white(edit.negative.auto_black_white);
     app.set_grading_enabled(look.grading.enabled);
     app.set_grade_hues(grade_model(&Range::ALL.map(|r| look.grading.wheel(r).hue)));
     app.set_grade_saturations(grade_model(
@@ -1576,6 +1700,11 @@ pub(crate) const FOLDS: &[Fold] = &[
         "black-and-white",
         App::get_collapsed_bw,
         App::set_collapsed_bw,
+    ),
+    (
+        "negative",
+        App::get_collapsed_negative,
+        App::set_collapsed_negative,
     ),
     (
         "grading",
@@ -1706,16 +1835,34 @@ pub(crate) const WAS: &[(&str, &[&str])] = &[
     ("effects", &["bloom", "halation", "diffusion"]),
 ];
 
-/// Fold the sections the last run left folded.
-pub(crate) fn show_folds(app: &App, collapsed: &[String]) {
+/// Sections that start folded, before any choice is remembered:
+/// the Negative section, whose body is tall and whose frames are
+/// the exception. Opening one is remembered in `unfolded`, so the
+/// choice sticks.
+pub(crate) const FOLDED_BY_DEFAULT: &[&str] = &["negative"];
+
+/// Fold the sections the last run left folded, and the ones that
+/// start folded unless the last run opened them.
+pub(crate) fn show_folds(app: &App, collapsed: &[String], unfolded: &[String]) {
     let has = |name: &str| collapsed.iter().any(|c| c == name);
     let legacy = |name: &str| {
         WAS.iter()
             .any(|(was, now)| now.contains(&name) && has(was) && !now.iter().any(|n| has(n)))
     };
     for (name, _, set) in FOLDS {
-        set(app, has(name) || legacy(name));
+        let by_default = FOLDED_BY_DEFAULT.contains(name) && !unfolded.iter().any(|u| u == name);
+        set(app, has(name) || legacy(name) || by_default);
     }
+}
+
+/// The sections that start folded and stand open now: what the
+/// settings keep so opening one sticks.
+pub(crate) fn read_unfolded(app: &App) -> Vec<String> {
+    FOLDS
+        .iter()
+        .filter(|(name, get, _)| FOLDED_BY_DEFAULT.contains(name) && !get(app))
+        .map(|(name, _, _)| name.to_string())
+        .collect()
 }
 
 /// The sections folded now, by name.
@@ -1769,6 +1916,10 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             // A develop control reached in culling is the way out of
             // it: the frame develops, with that control as set.
             if st.culling.cull.is_some() {
+                // The open leaving cull sends is the dropper's
+                // develop already; its send-now does not leak into
+                // the next ordinary change.
+                st.develop.send_now = false;
                 let with = control_over_frame(&mut st, &app);
                 leave_cull(&mut st, &app, &worker, with);
                 return;
@@ -1800,7 +1951,18 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             }
             app.window().request_redraw();
             schedule_save(&mut st, app.as_weak());
-            if !held || !develop_held(&mut st, &app, &worker, &was) {
+            // A dropper in hand reads the develop its own edit asks
+            // for: that develop goes at once, not after the sliders'
+            // rest, so a pick a moment later does not read the
+            // picture on screen. The timer is stopped first, so a
+            // slider's develop still waiting on it does not go
+            // again behind this one; its change rides in this
+            // develop, the panel read above.
+            let send_now = std::mem::take(&mut st.develop.send_now);
+            if send_now {
+                st.develop.debounce.stop();
+                send_develop(&mut st, &app, &worker);
+            } else if !held || !develop_held(&mut st, &app, &worker, &was) {
                 develop_at_rest(&mut st, state.clone(), worker.clone(), app.as_weak());
             }
         });

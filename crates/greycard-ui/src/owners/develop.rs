@@ -110,6 +110,12 @@ pub(crate) struct Develop {
     /// flight only while it is the generation waited on
     /// (`edit::in_flight`).
     pub(crate) live: Option<(u64, bool)>,
+    /// The next develop goes at once rather than after the sliders'
+    /// rest: a dropper in hand reads the develop its own edit asks
+    /// for, so the pick a moment later must not read the picture on
+    /// screen. Set where the dropper is taken up, spent where the
+    /// develop is asked for (`panel::edit`).
+    pub(crate) send_now: bool,
     /// What a held Detail slider has been drawn reduced by,
     /// and the develop in full it owes (`edit::full_owed`).
     pub(crate) held_reduced: HeldReduced,

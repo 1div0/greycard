@@ -881,6 +881,20 @@ pub(crate) fn fills_see_otherwise(st: &State, now: &Geometry) -> bool {
         && fill_outline(st, now, &edit.retouch) != fill_outline(st, &edit.geometry, &edit.retouch)
 }
 
+/// Whether a geometry change moves the Negative conversion's auto
+/// points, which measure inside the crop: the geometry is the
+/// finish's alone otherwise, but a converting Negative with Auto
+/// on develops again when it moves, or the points stand at the
+/// old crop's.
+pub(crate) fn negative_auto_sees_otherwise(st: &State, now: &Geometry) -> bool {
+    let edit = &st.develop.edit;
+    let neg = edit.negative.effective();
+    *now != edit.geometry
+        && !neg.is_off()
+        && neg.auto_black_white
+        && !matches!(neg.film_type.known(), greycard_edit::NegativeKind::Slide)
+}
+
 /// The geometry as the panel shows it.
 pub(crate) fn read_geometry(app: &App) -> Geometry {
     Geometry {

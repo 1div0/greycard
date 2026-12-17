@@ -45,6 +45,7 @@ key.
 | `display-curve` | `display_curve` |
 | `film` | `film` |
 | `white-balance` | `white_balance` |
+| `negative` | `negative` |
 | `noise` | `noise` |
 | `detail` | `detail` |
 | `sharpen` | `sharpen` |
@@ -71,6 +72,8 @@ key.
 
 The `parts` names are:
 
+- `negative.base` (the base and its source), `negative.kind`,
+  `negative.exposure`, `negative.balance`, `negative.points`
 - `light.exposure`, `light.contrast`, `light.highlights`,
   `light.midtones`, `light.shadows`, `light.whites`, `light.blacks`
 - `color.vibrance`, `color.saturation`
@@ -178,13 +181,18 @@ editor are usually fractions in the file: `0.5` is 50%.
 | `lens_blur.focus` | `null` (Auto) | 0.01 to 1 |
 | `lens_blur.shape` | `round` | `round` |
 | `film.exposure` | `0` | -3 to 3 stops |
+| `negative.film_type`, `base_source` | `color-negative`, `fallback` | `color-negative`, `black-white-negative`, `slide`; `sampled`, `manual`, `fallback` |
+| `negative.base` | `[1, 1, 1]` | Three linear working-space values; with `base_source` at `fallback` the conversion uses its own fallback base instead |
+| `negative.exposure`, `balance` | `0`; `[0, 0, 0]` | -2 to 2 stops each; plus brightens the positive, or that channel of it |
+| `negative.black`, `white` | `[0, 0, 0]`, `[2, 2, 2]` | 0 to 4 density each, used while `auto_black_white` is `false` |
 | `demosaic`, `hot_pixels`, `highlight_fill` | `amaze-vng4`, `normal`, `null` | Demosaic and hot pixel choices are listed below; fill names a model version |
 | `camera.profile` | `embedded` | `embedded` or a DCP name |
 
 `enabled` defaults to `true` for Light, Color, Curves, Mixer, Grading,
 Tint, Noise, Detail, both sharpening sections, Lens, Vignette, Grain,
-and each of Bloom, Halation, and Diffusion. Black and white's and Lens
-blur's `enabled` default to `false`. Lens's `profile`, `distortion`, `chromatic_aberration`, and
+and each of Bloom, Halation, and Diffusion. Black and white's, Negative's, and Lens
+blur's `enabled` default to `false`. `negative.auto_black_white` and
+`negative.black_white_linked` default to `true`. Lens's `profile`, `distortion`, `chromatic_aberration`, and
 `vignetting` default to `true`; `defringe` defaults to `false`. The
 camera's `look_table` and `tone_curve` default to `false`. The preset's own
 `sections` and `parts` default to empty arrays, `masks` to `replace`,
@@ -231,6 +239,7 @@ with; this build renders it using its own current rendering.
 | `lens.chosen` | `from_file`, or an object such as `{"database":"lens name"}` or `{"lcp":"profile.lcp"}`. |
 | `lens.manual` | Manual distortion's polynomial coefficient; `ca_red` and `ca_blue` are radial scale changes relative to green. `scale` is magnification when `auto_scale` is off. |
 | `lens.defringe` | Boolean. Its settings are `defringe_radius`, `defringe_threshold`, and `defringe_purple_center`, `defringe_purple_width`, `defringe_purple_amount`, `defringe_green_center`, `defringe_green_width`, `defringe_green_amount`. Centers and widths are Oklab hue degrees. |
+| `negative` | The film negative's conversion into a positive, after the lens and before the tone tools: `enabled`, `film_type` (`color-negative`, `black-white-negative`, or `slide`, which is shown as it is and adds no stage; an unknown film type reads as a color negative), `base` (the clear film's three linear working-space values) and `base_source` (`sampled`, `manual`, or `fallback`; an unknown base source reads as the fallback), `exposure` in stops, `balance` (three per-channel shifts in stops, plus brightening that channel in the positive), `black` and `white` (three density points each), `auto_black_white` (the points are measured from the frame while it is on), and `black_white_linked` (the channels share one black and one white point). A preset does not carry it by default: the base is one roll's. |
 | `camera` | `profile` is `embedded` or a DCP name; `look_table` and `tone_curve` are switches. Applying a named profile turns its look table on; the embedded profile has neither its own look table nor tone curve. |
 | `look` | `lut` is `none` or a look-table name, and `strength` runs from `0` to `1`. |
 | `vignette` | `enabled`, `amount` in stops, `midpoint`, `feather`, `roundness`, `place` (`scene` or `display`), and `center` (`[x, y]`, fractions of the frame from its top left, left out in the middle). An unknown place acts as `scene` and is dropped on write. |
@@ -537,7 +546,7 @@ denoising, and frame metadata are not preset controls.
 | `curves` | `blue`, `blue_yellow`, `enabled`, `green`, `parametric`, `red`, `red_green`, `rgb` |
 | `curves.parametric` | `darks`, `highlights`, `lights`, `shadows`, `splits` |
 | `detail` | `clarity`, `dehaze`, `enabled`, `output_sharpen`, `output_sharpen_radius`, `output_sharpen_threshold`, `sharpen`, `structure`, `texture` |
-| `edit` | `adjustments`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `effects`, `film`, `grading`, `grain`, `highlight_fill`, `hot_pixels`, `lens`, `lens_blur`, `light`, `look`, `mixer`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
+| `edit` | `adjustments`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `effects`, `film`, `grading`, `grain`, `highlight_fill`, `hot_pixels`, `lens`, `lens_blur`, `light`, `look`, `mixer`, `negative`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
 | `effects` | `bloom`, `diffusion`, `halation` |
 | `effects.bloom` | `amount`, `enabled`, `radius`, `threshold` |
 | `effects.diffusion` | `amount`, `enabled`, `radius` |
@@ -555,6 +564,7 @@ denoising, and frame metadata are not preset controls.
 | `light.tone` | `blacks`, `contrast`, `highlights`, `midtones`, `shadows`, `whites` |
 | `look` | `lut`, `strength` |
 | `mixer` | `enabled`, `hue`, `luminance`, `saturation` |
+| `negative` | `auto_black_white`, `balance`, `base`, `base_source`, `black`, `black_white_linked`, `enabled`, `exposure`, `film_type`, `white` |
 | `noise` | `enabled`, `profiled`, `strength` |
 | `output_sharpen` | `amount`, `enabled`, `radius`, `threshold` |
 | `sharpen` | `auto_radius`, `auto_threshold`, `enabled`, `iterations`, `radius`, `threshold` |

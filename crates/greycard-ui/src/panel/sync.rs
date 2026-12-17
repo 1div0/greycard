@@ -2139,6 +2139,13 @@ fn lay_paste(
 /// False, with words on the status line where there are any, when
 /// there is nothing to sync.
 fn sync_ready(st: &mut State, app: &App) -> bool {
+    sync_ready_pick(st, app, Section::syncs_by_default)
+}
+
+/// [`sync_ready`], with the sheet's checks as `pick` says rather than
+/// the sync's defaults: the Negative section's Use this base for the roll
+/// opens it with nothing ticked, then ticks the film base part alone.
+fn sync_ready_pick(st: &mut State, app: &App, pick: impl Fn(Section) -> bool) -> bool {
     if crate::panel::queue_view::refused(st, "a sync") {
         return false;
     }
@@ -2164,7 +2171,7 @@ fn sync_ready(st: &mut State, app: &App) -> bool {
     };
     st.sheets.sync_source = Some((shown.clone(), shot));
     let masks = carry::masks_of(&shown);
-    st.sheets.sync_checks = carry::Checks::new(masks, Section::syncs_by_default);
+    st.sheets.sync_checks = carry::Checks::new(masks, pick);
     if curveless(st.path_at(c).map(PathBuf::as_path)) {
         st.sheets
             .sync_checks
@@ -2268,6 +2275,27 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             if !sync_ready(&mut st, &app) {
                 return;
             }
+            show_sync_checks(&mut st, &app);
+            app.set_sync_text(sync_words(&st).into());
+            app.set_sync_open(true);
+        });
+    }
+    // The Negative section's Use this base for the roll: the sheet, with
+    // only the film base part ticked, so the base and its source go
+    // onto the roll and nothing else of the section does.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_negative_apply_to_roll(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            if !sync_ready_pick(&mut st, &app, |_| false) {
+                return;
+            }
+            st.sheets
+                .sync_checks
+                .set_part(greycard_edit::preset::Part::NegativeBase, true);
             show_sync_checks(&mut st, &app);
             app.set_sync_text(sync_words(&st).into());
             app.set_sync_open(true);

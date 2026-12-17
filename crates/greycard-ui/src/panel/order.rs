@@ -77,6 +77,7 @@ pub(crate) const VIEWS: &[View] = &[
         first: &[
             "mask",
             "look",
+            "negative",
             "white-balance",
             "camera",
             "light",

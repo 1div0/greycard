@@ -471,8 +471,9 @@ pub struct WhiteBase {
     /// The same white as a temperature and tint, what a mask's offset
     /// is from; none for a picture already in the working space.
     pub temp_tint: Option<greycard_core::TempTint>,
-    /// A picture's own white and the light its white balance showed it
-    /// at; none for a raw.
+    /// The white stage's own white and the light it showed the
+    /// picture at: a picture's, or a converting Negative's positive.
+    /// None where no white stage ran.
     pub picture: Option<(greycard_core::TempTint, greycard_core::TempTint)>,
 }
 

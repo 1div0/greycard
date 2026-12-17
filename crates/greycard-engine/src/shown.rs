@@ -65,6 +65,11 @@ impl Shown {
         (!whole.iter().all(|&[x, y]| shown.inside(x, y))).then_some(shown)
     }
 
+    /// The outline's corners, in fractions of the picture.
+    pub fn corners(&self) -> [[f32; 2]; 4] {
+        self.corners
+    }
+
     /// Whether the point (`x`, `y`), in fractions, is within the
     /// outline, its edge included: on the same side of each edge,
     /// whichever way round a mirror took the corners.

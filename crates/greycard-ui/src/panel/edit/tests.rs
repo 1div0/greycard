@@ -1364,7 +1364,7 @@ fn the_folders_folds_round_trip_through_the_settings() {
             if loupe {
                 saved.push("folders-loupe".to_string());
             }
-            show_folds(&app, &saved);
+            show_folds(&app, &saved, &[]);
             assert_eq!(folders(&app), saved, "grid {grid}");
             assert_eq!(
                 app.get_collapsed_folders(),
@@ -1382,42 +1382,56 @@ fn the_folders_folds_round_trip_through_the_settings() {
             settle(&app);
         }
     }
-    show_folds(&app, &["folders".to_string()]);
+    show_folds(&app, &["folders".to_string()], &[]);
     assert_eq!(folders(&app), ["folders-library", "folders-loupe"]);
-    show_folds(&app, &[]);
+    show_folds(&app, &[], &[]);
     assert!(folders(&app).is_empty());
-    show_folds(&app, &["geometry".into()]);
+    show_folds(&app, &["geometry".into()], &[]);
     assert!(
         app.get_collapsed_crop() && app.get_collapsed_rotate() && app.get_collapsed_perspective(),
         "GEOMETRY's fold folds its three"
     );
     // EFFECTS, before it was BLOOM, HALATION, and DIFFUSION: its fold
     // folds the three, and they open with it open.
-    show_folds(&app, &["effects".into()]);
+    show_folds(&app, &["effects".into()], &[]);
     assert!(
         app.get_collapsed_bloom() && app.get_collapsed_halation() && app.get_collapsed_diffusion(),
         "EFFECTS's fold folds its three"
     );
-    show_folds(&app, &[]);
+    show_folds(&app, &[], &[]);
     assert!(
         !app.get_collapsed_bloom()
             && !app.get_collapsed_halation()
             && !app.get_collapsed_diffusion()
     );
     // One of them saved by name is its own fold, the old name aside.
-    show_folds(&app, &["effects".into(), "halation".into()]);
+    show_folds(&app, &["effects".into(), "halation".into()], &[]);
     assert!(!app.get_collapsed_bloom() && app.get_collapsed_halation());
 
     // Read between a switch and its handler, as the start's
     // baseline is: each view's fold is still its own.
     app.set_grid_open(false);
     settle(&app);
-    show_folds(&app, &["folders-library".to_string()]);
+    show_folds(&app, &["folders-library".to_string()], &[]);
     app.set_grid_open(true);
     assert_eq!(folders(&app), ["folders-library"]);
     settle(&app);
     assert!(app.get_collapsed_folders());
     assert_eq!(folders(&app), ["folders-library"]);
+
+    // NEGATIVE starts folded, and opening it sticks: remembered
+    // unfolded, it stands open; folded again, it is back in the
+    // folds and out of the unfolded.
+    show_folds(&app, &[], &[]);
+    assert!(app.get_collapsed_negative(), "negative starts folded");
+    assert!(read_unfolded(&app).is_empty());
+    app.set_collapsed_negative(false);
+    assert_eq!(read_unfolded(&app), ["negative"]);
+    show_folds(&app, &[], &read_unfolded(&app));
+    assert!(!app.get_collapsed_negative(), "the opening sticks");
+    app.set_collapsed_negative(true);
+    assert!(read_unfolded(&app).is_empty());
+    assert!(read_folds(&app).iter().any(|f| f == "negative"));
 }
 
 /// The panel at its sections' foot keeps to their reach when they
@@ -2563,6 +2577,67 @@ fn a_hold_let_go_ends_before_the_next_press() {
     hold.set_held(true);
     wait(1);
     assert!(hold.get_held(), "the new one stands");
+}
+
+/// The Negative section reads and writes its edit: the film type,
+/// the sampled base and its source, the exposure, the balance, the
+/// points and the auto toggle, and the swatch shows the effective
+/// base. Turning it on opens at zero exposure for every film type.
+#[test]
+fn negative_reads_and_shows_its_edit_and_opens_at_zero() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    let mut edit = state.borrow().develop.edit.clone();
+    edit.negative.enabled = true;
+    edit.negative.film_type = greycard_edit::NegativeKind::BlackWhiteNegative;
+    edit.negative.base = [0.7, 0.4, 0.25];
+    edit.negative.base_source = greycard_edit::BaseSource::Sampled;
+    edit.negative.exposure = 0.5;
+    edit.negative.balance = [0.1, -0.2, 0.05];
+    edit.negative.black = [0.05; 3];
+    edit.negative.white = [1.9; 3];
+    edit.negative.auto_black_white = false;
+    show_edit(&state.borrow(), &edit, &app, None);
+    assert!(app.get_negative_enabled());
+    assert_eq!(app.get_negative_film_type(), "black-white-negative");
+    assert_eq!(app.get_negative_base_r(), 0.7);
+    assert_eq!(app.get_negative_base_g(), 0.4);
+    assert_eq!(app.get_negative_base_b(), 0.25);
+    assert_eq!(app.get_negative_base_source(), "sampled");
+    assert_eq!(
+        app.get_negative_base_color(),
+        negative_base_swatch(edit.negative.effective_base())
+    );
+    assert_eq!(app.get_negative_exposure(), 0.5);
+    assert_eq!(app.get_negative_balance_r(), 0.1);
+    assert_eq!(app.get_negative_balance_g(), -0.2);
+    assert_eq!(app.get_negative_balance_b(), 0.05);
+    assert_eq!(app.get_negative_black(), 0.05);
+    assert_eq!(app.get_negative_white(), 1.9);
+    assert!(!app.get_negative_auto_black_white());
+    assert_eq!(read_edit(&app, &edit, None).negative, edit.negative);
+
+    // The swatch's ends: black stays black, white stays white.
+    assert_eq!(
+        negative_base_swatch([0.0; 3]),
+        slint::Color::from_rgb_u8(0, 0, 0)
+    );
+    assert_eq!(
+        negative_base_swatch([1.0; 3]),
+        slint::Color::from_rgb_u8(255, 255, 255)
+    );
+
+    // First turn-on opens at zero exposure, for every film type.
+    for film_type in ["color-negative", "black-white-negative", "slide"] {
+        let base = Edit::default();
+        app.set_negative_enabled(true);
+        app.set_negative_film_type(film_type.into());
+        app.set_negative_exposure(0.0);
+        let read = read_edit(&app, &base, None);
+        assert!(read.negative.enabled);
+        assert_eq!(read.negative.exposure, 0.0, "{film_type}");
+    }
 }
 
 /// What the window told the worker it shows of frame 0: at `zoom`, with

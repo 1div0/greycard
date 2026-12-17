@@ -90,6 +90,11 @@ pub struct Settings {
     /// The panel's sections folded away, by the names the panel
     /// keeps them under.
     pub collapsed: Vec<String>,
+    /// Sections that start folded (`panel::edit::FOLDED_BY_DEFAULT`)
+    /// the user has opened: absence from `collapsed` alone cannot
+    /// tell never-seen from deliberately opened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unfolded: Vec<String>,
     /// Each view's sections in the order the user dragged them into, by
     /// the names `panel::order` gives them: only a view whose order is
     /// not its first. Read leniently: a view's order that is no list of
@@ -972,6 +977,7 @@ impl Default for Settings {
             actual_pixels: false,
             keep_zoom: false,
             collapsed: Vec::new(),
+            unfolded: Vec::new(),
             section_orders: Default::default(),
             shares: Default::default(),
             one_section: false,
@@ -1633,6 +1639,7 @@ mod tests {
             actual_pixels: true,
             keep_zoom: true,
             collapsed: vec!["grain".into(), "demosaic".into()],
+            unfolded: vec!["negative".into()],
             section_orders: Default::default(),
             shares: [("presets".to_string(), 1.5), ("history".to_string(), 0.5)].into(),
             one_section: true,

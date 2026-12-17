@@ -2,18 +2,18 @@
 //!
 //! A model sees the base: the develop up to the masks' tap (the
 //! prepare, the CA, the demosaic or the bin, the denoise, the warp,
-//! the working space, the learned blend, the lens, and the defringe),
-//! finished under the edit's global look at the models' own 2048. A
-//! raster is kept, in memory and on disk, by a print of that base
-//! ([`print`]): the file (its path, length, and modification time), the
-//! parts of the edit those stages read ([`base_edit`]) with the files
-//! they read by name, the frame's quarter turns, and the size the base
-//! is made at. The viewport, the window's export, and `greycard export`
-//! work the print out alike from the edit, so they read one raster or
-//! make the same one. A base the print does not match (a proxy's for
-//! the full develop, the full develop's for a proxy, one from before a
-//! change to the white balance or the lens) makes a fresh raster
-//! rather than read that one.
+//! the working space, the learned blend, the lens, the negative
+//! conversion, and the defringe), finished under the edit's global
+//! look at the models' own 2048. A raster is kept, in memory and on
+//! disk, by a print of that base ([`print`]): the file (its path,
+//! length, and modification time), the parts of the edit those stages
+//! read ([`base_edit`]) with the files they read by name, the frame's
+//! quarter turns, and the size the base is made at. The viewport, the
+//! window's export, and `greycard export` work the print out alike
+//! from the edit, so they read one raster or make the same one. A base
+//! the print does not match (a proxy's for the full develop, the full
+//! develop's for a proxy, one from before a change to the white
+//! balance or the lens) makes a fresh raster rather than read that one.
 //!
 //! The global look the models' preview is finished under is not in the
 //! print: a mask is not made again for an exposure or a curve, and
@@ -145,9 +145,12 @@ fn strip_verbatim(p: &Path) -> std::path::PathBuf {
 /// white balance, the camera profile, the demosaic, the hot pixel
 /// repair, the highlight fill
 /// (which comes before the masks' tap; off, it writes nothing, so no
-/// print moves), the noise, and the lens; and for the reduced develop
-/// the geometry, which picks its bin, and the Detail section, which
-/// its models' picture is run through.
+/// print moves), the noise, the lens, and the negative conversion
+/// (which comes before the tap too, so the masks are made on the
+/// positive); the geometry where the conversion's auto points
+/// measure inside its crop, at either size; and for the reduced
+/// develop the geometry, which picks its bin, and the Detail
+/// section, which its models' picture is run through.
 pub fn base_edit(edit: &Edit, size: Size) -> Edit {
     let mut base = Edit {
         white_balance: edit.white_balance.clone(),
@@ -157,6 +160,7 @@ pub fn base_edit(edit: &Edit, size: Size) -> Edit {
         highlight_fill: edit.highlight_fill.clone(),
         noise: edit.noise.clone(),
         lens: edit.lens.clone(),
+        negative: edit.negative.clone(),
         ..Edit::default()
     };
     // Where a DCP's look table is read follows the baseline an older
@@ -183,6 +187,18 @@ pub fn base_edit(edit: &Edit, size: Size) -> Edit {
         base.geometry = edit.geometry.clone();
         base.detail = edit.detail;
     }
+    // The auto points measure inside the crop, so a converting
+    // Negative with Auto on makes its base under the geometry at
+    // the full size too: without it the base's positive is
+    // converted at whole-frame points, and a crop move would not
+    // move its print.
+    let neg = edit.negative.effective();
+    if !neg.is_off()
+        && neg.auto_black_white
+        && !matches!(neg.film_type.known(), greycard_edit::NegativeKind::Slide)
+    {
+        base.geometry = edit.geometry.clone();
+    }
     base
 }
 
@@ -205,6 +221,8 @@ mod tests {
                 own_render: false,
                 lens_corrected: false,
                 monochrome: false,
+                white: None,
+                gains: None,
             },
             identity: Identity {
                 make: "Canon".into(),

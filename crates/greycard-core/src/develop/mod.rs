@@ -27,6 +27,7 @@ pub mod lens;
 pub mod lens_blur;
 pub mod local_contrast;
 pub mod mimizan;
+pub mod negative;
 pub mod nlm;
 pub mod noise;
 pub mod profile;

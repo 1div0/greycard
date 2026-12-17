@@ -1059,6 +1059,7 @@ impl State {
                 shown_white: None,
                 debounce: slint::Timer::default(),
                 live: None,
+                send_now: false,
                 held_reduced: Default::default(),
                 save_timer: slint::Timer::default(),
                 image_size: (1, 1),

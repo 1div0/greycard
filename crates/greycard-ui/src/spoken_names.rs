@@ -274,6 +274,7 @@ fn open_every_section(app: &App) {
     app.set_collapsed_mixer(false);
     app.set_collapsed_color(false);
     app.set_collapsed_bw(false);
+    app.set_collapsed_negative(false);
     app.set_collapsed_grading(false);
     app.set_collapsed_tint(false);
     app.set_collapsed_noise(false);
