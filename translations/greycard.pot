@@ -2562,6 +2562,14 @@ msgid "Fit {}"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/match-sheet.slint
+msgid "Name {}"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/match-sheet.slint
+msgid "Name this recipe (optional)"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/match-sheet.slint
 msgid "Replace existing looks"
 msgstr ""
 
@@ -6155,6 +6163,10 @@ msgstr ""
 
 #: crates/greycard-ui/src/panel/camera_match.rs
 msgid "stopping after this frame..."
+msgstr ""
+
+#: crates/greycard-ui/src/panel/camera_match.rs
+msgid "Another group is already named \"{new}\"."
 msgstr ""
 
 #: crates/greycard-ui/src/panel/camera_match.rs

@@ -2902,6 +2902,8 @@ export component App inherits Window {
     in property <string> match-fit-label: @tr("Fit");
     in property <string> match-fit-note;
     callback match-group-toggled(int);
+    callback match-group-name-toggle(int);
+    callback match-group-name-edited(int, string);
     in-out property <bool> match-replace: false;
     callback match-replace-toggled();
     in property <bool> match-running;
@@ -7883,6 +7885,8 @@ export component App inherits Window {
         match-fit-label: root.match-fit-label;
         match-fit-note: root.match-fit-note;
         match-group-toggled(i) => { root.match-group-toggled(i); }
+        match-group-name-toggle(i) => { root.match-group-name-toggle(i); }
+        match-group-name-edited(i, s) => { root.match-group-name-edited(i, s); }
         match-replace <=> root.match-replace;
         match-replace-toggled => { root.match-replace-toggled(); }
         match-running: root.match-running;
