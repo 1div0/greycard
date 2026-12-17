@@ -948,3 +948,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§934. A held Detail slider draws reduced](notes/934-a-held-detail-slider-draws-reduced.md) (2026-12-16)
 - [§935. Mimizan's X-Trans demosaic on the GPU](notes/935-mimizan-on-the-gpu.md) (2026-12-17)
 - [§936. The grey check counts what the frames showed](notes/936-the-grey-check-counts-what-the-frames-showed.md) (2026-12-17)
+- [§937. Negative conversion](notes/937-negative-conversion.md) (2026-12-17)
+- [§938. A switch on the Look section](notes/938-a-switch-on-the-look-section.md) (2026-12-17)

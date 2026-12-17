@@ -52,6 +52,8 @@ design note behind it.
 
 ### Develop
 
+- Develop has a Negative section that turns a camera scan of a color or black and white negative into a positive, from a sampled film base. Thanks to @nickwoo (PR 690, [§937](https://github.com/jessolmstead/greycard/blob/master/docs/notes/937-negative-conversion.md))!
+- The Look section has a switch in its header that turns the look off and keeps your choice and strength. Thanks to @jeffreycjohnson (PR 703, [§938](https://github.com/jessolmstead/greycard/blob/master/docs/notes/938-a-switch-on-the-look-section.md))!
 - The vignette's center can be moved: press **Pick center** in the Vignette section and click the picture. Thanks to @jeffreycjohnson (PR 702, [§933](https://github.com/jessolmstead/greycard/blob/master/docs/notes/933-a-center-for-the-vignette.md))!
 - A held Detail slider at fit draws a reduced picture as it moves, so the drag keeps up on big frames. Thanks to @haecksenwerk (PR 683, [§934](https://github.com/jessolmstead/greycard/blob/master/docs/notes/934-a-held-detail-slider-draws-reduced.md))!
 - A DNG that states its own brightness (a phone's, a Leica's, a Pentax's, a converter's) opens at it, as Lightroom shows it; edits already made keep theirs (issue 532, [§931](https://github.com/jessolmstead/greycard/blob/master/docs/notes/931-a-dngs-own-brightness.md)).

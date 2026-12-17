@@ -1,4 +1,4 @@
-# A switch on the Look section
+# §938. A switch on the Look section
 
 LOOK was the one Develop section with an effect and no switch in its
 header. It has one now, `look.enabled` in the edit, on by default, and

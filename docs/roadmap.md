@@ -73,6 +73,19 @@ and Diffusion, and a Lens blur by the picture's depth.
 - [ ] A failed develop's status line with the sidecar's reason signed
       off (PR 691): "failed: {message}; {why}"
 - [ ] The demosaic menu's "mimizan" signed off (§927)
+- [ ] The Negative section's words signed off (§937): "NEGATIVE",
+      "Film type", "Black and white negative", "Color negative",
+      "Slide", "A slide is shown as it is.", "Base: sampled", "Base:
+      manual", "Base: fallback", the two "Film base not sampled" lines,
+      "Sample film base", "Base red/green/blue", "Balance
+      red/green/blue", "Plus brightens that channel in the positive.",
+      "Auto black and white points", "Use this base for the roll",
+      "Raw scans and 16-bit TIFFs only.", "Film base", "Black and
+      white points", and the dropper's hint
+- [ ] The Negative section moved into the Film tab, with its guide
+      page (§937)
+- [ ] The Look switch's history words signed off (§938): "Look on",
+      "Look off"
 - [ ] The LOOK section's line under a running fit signed off (PR 708):
       "Fitting look..."
 - [ ] Mimizan stays on the processor where the GPU is the slower of the

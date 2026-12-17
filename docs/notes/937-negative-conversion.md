@@ -1,4 +1,4 @@
-# Negative conversion
+# §937. Negative conversion
 
 A camera scan of a film negative is a picture of transmittance:
 high where the film is thin (the scene's shadows), low where it
