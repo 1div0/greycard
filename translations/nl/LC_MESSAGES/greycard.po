@@ -8233,6 +8233,12 @@ msgstr[1] "; {n} mappen konden niet worden gelezen"
 msgid "The previews' cache is off in Settings; nothing was made."
 msgstr ""
 
+#. Jobs list: a local previews' run made no more thumbnails,
+#. since more would evict its first ones; its previews went on
+#: crates/greycard-ui/src/panel/local_previews.rs
+msgid "thumbnails stopped: the thumbnails' cache is full"
+msgstr ""
+
 #: crates/greycard-ui/src/panel/local_previews.rs
 #, fuzzy
 msgid "stopped: the folder can no longer be read"
