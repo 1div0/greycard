@@ -6998,6 +6998,11 @@ msgid "Making the depth map…"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#, fuzzy
+msgid "failed: {message}; {why}"
+msgstr "실패: {message}"
+
+#: crates/greycard-ui/src/panel/deliver.rs
 msgid "{name} found on {provider} in {seconds} s"
 msgstr "{provider}에서 {name} 찾음({seconds}초)"
 

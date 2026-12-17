@@ -571,7 +571,20 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     st.develop.fill_takes = None;
     app.set_highlight_fill_takes(true);
     app.set_hot_pixels_takes(true);
-    let offline = !crate::rows::is_loaded(st, i);
+    // A frame whose sidecar could not be read (a later build's, or
+    // one damaged) is not offline: its file is here, so it develops
+    // under the default edit standing in, its panel the stand-in's
+    // and nothing recorded for it, the status line saying why.
+    // Only a frame whose sidecar is still on its way, or under a
+    // root that is offline, has nothing to develop.
+    let unread = if crate::rows::is_loaded(st, i) || crate::rows::is_offline(st, i) {
+        None
+    } else {
+        st.from_row
+            .get(st.file_of(i))
+            .and_then(|r| r.unread.clone())
+    };
+    let offline = !crate::rows::is_loaded(st, i) && unread.is_none();
     // The session's first open, whichever way it goes, is the one
     // the command line's mask, patch and zoom are for. A first file
     // the index stands in is current before this open, from its
@@ -674,11 +687,12 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
         st.develop.crop_fit_due = None;
         app.set_level_mode(false);
         app.set_guide_mode("".into());
-    } else {
+    } else if unread.is_none() {
         // Before the edit reaches the panel, and so before any
         // refit can run on it: a sidecar from an older build
         // does not know which way up its Original crop goes
-        // until the frame does.
+        // until the frame does. A stand-in under an unreadable
+        // sidecar is not the frame's edit, and is not migrated.
         migrate_opening(st, i);
         // What is placed on it waits on a shape nothing can measure
         // (§724): it opens read-only, every change put back
@@ -786,7 +800,15 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     app.set_shot_exposure("".into());
     app.set_shot_size("".into());
     app.set_shot_time("".into());
-    app.set_status(tr!("decoding...").into());
+    // A frame standing in under an unreadable sidecar keeps its
+    // warning on the status line, and its panel the stand-in's, so
+    // nothing the panel does is recorded for it.
+    if let Some(why) = &unread {
+        st.views.panel_stand_in = Some(file.clone());
+        app.set_status(why.as_str().into());
+    } else {
+        app.set_status(tr!("decoding...").into());
+    }
     app.set_busy(true);
     show_history(st, app);
     worker.send(open_job(st, i, edit));

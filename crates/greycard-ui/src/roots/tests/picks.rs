@@ -633,6 +633,57 @@ fn a_pass_while_a_sidecar_cannot_be_looked_at_keeps_the_guard() {
     m.done();
 }
 
+/// A frame whose sidecar cannot be read still shows its picture:
+/// the open goes to the worker under the default edit standing in,
+/// the panel is the stand-in's so nothing is recorded for it, the
+/// status line says why, and the file is left as it was. Before,
+/// the frame was opened as if its root were offline and nothing
+/// was developed, so the viewport stayed black.
+#[test]
+fn a_frame_whose_sidecar_will_not_read_still_develops() {
+    let (dir, files, writer, app, state, worker) = rated_under_a_root("rows-unread-develops");
+    let gcd = Sidecar::path_for(&files[1]);
+    let newer = format!(
+        r#"{{"current": {{"version": {}}}}}"#,
+        greycard_edit::VERSION + 1
+    );
+    std::fs::write(&gcd, &newer).unwrap();
+    open_view(&state, &app, &worker, View::Roots(None));
+    land_all(&state, &app, &worker);
+    crate::panel::browser::open_row(&mut state.borrow_mut(), &app, &worker, 1, false);
+    assert_eq!(crate::rows::land_pending(&state, &app, &worker), 1);
+    {
+        let st = state.borrow();
+        assert_eq!(st.current, Some(1));
+        assert!(!st.from_row[1].read, "stands in still");
+        assert_eq!(
+            st.views.panel_stand_in.as_deref(),
+            Some(files[1].as_path()),
+            "nothing of the panel is recorded for it"
+        );
+        let (_, (sent, _)) = st.develop.open_sent.clone().expect("the open sent");
+        assert_eq!(sent, files[1], "developed under the stand-in");
+        assert_eq!(
+            st.develop.edit.geometry.turns, 0,
+            "the default edit, not the row's"
+        );
+        assert!(!crate::rows::panel_is_frames(&st, 1));
+        assert!(!crate::panel::edit::develops_here(&st));
+        assert!(app.get_busy(), "the stand-in's develop is in flight");
+        assert!(
+            app.get_status()
+                .starts_with("y.tif's sidecar could not be read"),
+            "{}",
+            app.get_status()
+        );
+    }
+    assert_eq!(std::fs::read_to_string(&gcd).unwrap(), newer);
+    state.borrow_mut().views.index_reader = None;
+    drop(state);
+    drop(writer);
+    crate::testing::remove_dir_retry(&dir);
+}
+
 /// A pick whose read was started under a list a view's read has
 /// since moved on from (the generation bumped) is not opened on the
 /// stand-in as if offline: its sidecar is asked for again, and the
@@ -773,8 +824,7 @@ fn a_preset_on_a_given_up_pick_goes_over_its_own_edit() {
 
 /// Export on a frame on screen whose panel is the stand-in's (its
 /// sidecar could not be read) is refused and said: nothing is sent
-/// under the default edit while the worker holds another frame's
-/// picture.
+/// under the default edit the picture developed under.
 #[test]
 fn an_export_of_a_stand_in_on_screen_is_refused() {
     let (dir, files, writer, app, state, worker) = rated_under_a_root("rows-export-stand-in");
@@ -794,7 +844,7 @@ fn an_export_of_a_stand_in_on_screen_is_refused() {
         "y.tif's sidecar could not be read: nothing is exported"
     );
     assert!(!state.borrow().work.export_choosing);
-    assert!(!app.get_busy());
+    assert!(app.get_busy(), "the stand-in's develop is in flight");
     state.borrow_mut().views.index_reader = None;
     drop(state);
     drop(writer);
