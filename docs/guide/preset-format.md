@@ -168,6 +168,7 @@ editor are usually fractions in the file: `0.5` is 50%.
 | `lens.defringe_purple_center`, `defringe_green_center` | `310`, `130` | 0 to 360 degrees |
 | `lens.defringe_purple_width`, `defringe_green_width` | `120` each | 10 to 360 degrees |
 | `lens.defringe_purple_amount`, `defringe_green_amount` | `1` each | 0 to 1 |
+| `look.enabled` | `true` | |
 | `look.lut`, `strength` | `none`, `1` | Strength 0 to 1 |
 | `vignette.amount`, `midpoint`, `feather`, `roundness` | `0`, `0.5`, `0.5`, `0` | -5 to 5 stops; 0 to 1; 0 to 1; -1 to 1 |
 | `vignette.place` | `scene` | `scene`, `display` |
@@ -241,7 +242,7 @@ with; this build renders it using its own current rendering.
 | `lens.defringe` | Boolean. Its settings are `defringe_radius`, `defringe_threshold`, and `defringe_purple_center`, `defringe_purple_width`, `defringe_purple_amount`, `defringe_green_center`, `defringe_green_width`, `defringe_green_amount`. Centers and widths are Oklab hue degrees. |
 | `negative` | The film negative's conversion into a positive, after the lens and before the tone tools: `enabled`, `film_type` (`color-negative`, `black-white-negative`, or `slide`, which is shown as it is and adds no stage; an unknown film type reads as a color negative), `base` (the clear film's three linear working-space values) and `base_source` (`sampled`, `manual`, or `fallback`; an unknown base source reads as the fallback), `exposure` in stops, `balance` (three per-channel shifts in stops, plus brightening that channel in the positive), `black` and `white` (three density points each), `auto_black_white` (the points are measured from the frame while it is on), and `black_white_linked` (the channels share one black and one white point). A preset does not carry it by default: the base is one roll's. |
 | `camera` | `profile` is `embedded` or a DCP name; `look_table` and `tone_curve` are switches. Applying a named profile turns its look table on; the embedded profile has neither its own look table nor tone curve. |
-| `look` | `lut` is `none` or a look-table name, and `strength` runs from `0` to `1`. |
+| `look` | `enabled` is the section's switch, left out while on; `lut` is `none` or a look-table name, and `strength` runs from `0` to `1`. |
 | `vignette` | `enabled`, `amount` in stops, `midpoint`, `feather`, `roundness`, `place` (`scene` or `display`), and `center` (`[x, y]`, fractions of the frame from its top left, left out in the middle). An unknown place acts as `scene` and is dropped on write. |
 | `grain` | `enabled`, `amount` from `0` to `2`, `size` in thousandths of the frame width, `roughness` from `0` to `1`, and `kind` (`cubic` or `tabular`). |
 | `effects` | `bloom`, `halation`, and `diffusion`, each with its own `enabled`: light spread in the scene before the tone curve, doing nothing while every `amount` is `0`; an effect switched off acts as its `amount` at `0`. Bloom's and Halation's `amount` is the share of the light over the threshold spread (for Halation, the strength of its second exposure); `radius` is a standard deviation as a fraction of the frame's long edge; `threshold` is in stops over a diffuse white. Halation's `hue` is the Oklab hue in degrees it returns in. Diffusion's `amount` is the share of all the light spread, and its `radius` is as above. Values past the editor's ranges are clamped when used. |
@@ -562,7 +563,7 @@ denoising, and frame metadata are not preset controls.
 | `lens_blur` | `amount`, `boost`, `enabled`, `focus`, `range`, `shape` |
 | `light` | `enabled`, `exposure`, `tone` |
 | `light.tone` | `blacks`, `contrast`, `highlights`, `midtones`, `shadows`, `whites` |
-| `look` | `lut`, `strength` |
+| `look` | `enabled`, `lut`, `strength` |
 | `mixer` | `enabled`, `hue`, `luminance`, `saturation` |
 | `negative` | `auto_black_white`, `balance`, `base`, `base_source`, `black`, `black_white_linked`, `enabled`, `exposure`, `film_type`, `white` |
 | `noise` | `enabled`, `profiled`, `strength` |

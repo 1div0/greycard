@@ -130,6 +130,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("enum BaseSource::Unknown", NEGATIVE_LEVEL, "variant"),
     ("enum Demosaic::Mimizan", 25, "variant"),
     ("vignette.center", 26, "[0.5,0.5]"),
+    ("look.enabled", 28, "true"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -711,6 +712,7 @@ fn tint_tree(t: &Tint) -> Value {
 
 fn look_lut_tree(l: &LookLut) -> Value {
     take!(l, LookLut {
+        enabled,
         lut => en_of(lut_choice_enum),
         strength,
     })
@@ -1158,6 +1160,7 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
         grain: false,
     };
     e.lens.chosen = LensChoice::Database("A lens".into());
+    e.look_lut.enabled = false;
     e.look_lut.lut = LutChoice::Named("A look".into());
     e.highlight_fill = Some("hl-1".into());
     e.hot_pixels = HotPixels::Aggressive;
@@ -2101,6 +2104,7 @@ fn an_edit_without_a_lift_keeps_its_floor_and_writes_none() {
         e.lens_blur = Default::default();
         e.film = Default::default();
         e.hot_pixels = HotPixels::Normal;
+        e.look_lut.enabled = true;
         e.vignette.center = crate::vignette::MIDDLE;
         // The census's own edit holds the Negative level on its own;
         // this test is about the lift, so it goes out with it.
