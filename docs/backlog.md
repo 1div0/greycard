@@ -253,10 +253,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       of it and the edges' middles a tenth. Decide whether the corner
       should always get the full Amount; that changes existing edits
       (discussion 170)
-- [ ] A center for the vignette: two sliders or a drag on the picture
-      to move the shape off the frame's middle, as darktable has and
-      Lightroom has not; the center kept as fractions of the frame so
-      it sits on the crop
 - [ ] Sample points kept on the picture: a click pins a point, one or
       several, and its values follow every edit, in a unit the user
       picks (percent, 8-bit sRGB, lightness, Lab), with the sample
@@ -574,9 +570,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       previous frame, Ctrl+wheel to zoom (issue 635)
 - [ ] A right-click menu on a folder in the tree, with New folder
       making a subfolder on disk (issue 636; a PR was offered)
-- [ ] Local previews and thumbnails of a whole folder made ahead of
-      time, with an estimate first and a job with Stop, for culling a
-      NAS shoot offline (issue 639; a PR was offered)
 - [ ] Choosing single frames for an import by hand, from thumbnails
       on the Import sheet (§923; issue 645)
 - [ ] `--import` flags for the kinds and days an import takes (§923)

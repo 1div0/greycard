@@ -1,6 +1,6 @@
-# Previews of a folder made ahead
+# §932. Previews of a folder made ahead
 
-A local preview (§ on local previews, `previews.rs`) is made behind the
+A local preview (`previews.rs`) is made behind the
 thumbnails: for the frames scrolled past in the grid or the strip, and
 while culling for those within a long reach of the one shown. A shoot
 on a NAS is only ready to cull offline, or quickly over a slow link,

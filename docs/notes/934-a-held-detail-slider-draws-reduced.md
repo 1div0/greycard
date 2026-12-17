@@ -1,4 +1,4 @@
-# A held Detail slider draws reduced
+# §934. A held Detail slider draws reduced
 
 A held slider is developed as it moves (§918), at the develop's own
 rate: about six pictures a second for Clarity at 24 MP and one or two

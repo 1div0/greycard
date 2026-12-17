@@ -1,4 +1,4 @@
-# A center for the vignette (2026-12-16)
+# §933. A center for the vignette
 
 **Asked.** The vignette (§32, §721) is always about the frame's
 middle. A subject off to one side wants it about the subject, picked on

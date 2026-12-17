@@ -943,3 +943,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§929. Mosaic strips end on whole blocks](notes/929-mosaic-strips-end-on-whole-blocks.md) (2026-12-16)
 - [§930. Submenu aiming corridor, delays, and pinning](notes/930-submenu-aim-and-pinning.md) (2026-12-16)
 - [§931. A DNG's own brightness](notes/931-a-dngs-own-brightness.md) (2026-12-16)
+- [§932. Previews of a folder made ahead](notes/932-previews-of-a-folder-ahead.md) (2026-12-16)
+- [§933. A center for the vignette](notes/933-a-center-for-the-vignette.md) (2026-12-16)
+- [§934. A held Detail slider draws reduced](notes/934-a-held-detail-slider-draws-reduced.md) (2026-12-16)
