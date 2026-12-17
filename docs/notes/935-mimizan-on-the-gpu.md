@@ -1,4 +1,4 @@
-# Mimizan's X-Trans demosaic on the GPU
+# §935. Mimizan's X-Trans demosaic on the GPU
 
 [Mimizan's demosaic](927-mimizans-x-trans-demosaic.md) came in on the CPU
 alone, at about 20 s for a 24-megapixel frame. This adds its GPU

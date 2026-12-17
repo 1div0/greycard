@@ -94,7 +94,7 @@ Markesteijn. The tests' "file from a newer build" fixtures move to 26
 in every crate that has one. The menu shows the engine's names untranslated,
 so the choice adds no translatable text.
 
-It came in with no device version; [the GPU's](mimizan-on-the-gpu.md)
+It came in with no device version; [the GPU's](935-mimizan-on-the-gpu.md)
 followed. Where the CPU runs it, the viewport, the prefetch, and the
 export can stop it part way: the walk's give-way
 (`Hold::give_way_inside`) is asked after the search, before each of the
@@ -164,7 +164,7 @@ scale, Markesteijn-3 differs from Mimizan on this frame by 76 steps on
 average. The test of the factor now holds the solve's residual against
 the right side's size; it measures 4·10⁻⁸.
 
-The device version is [its own note](mimizan-on-the-gpu.md).
+The device version is [its own note](935-mimizan-on-the-gpu.md).
 
 ## Dependency
 

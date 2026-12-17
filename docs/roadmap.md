@@ -71,6 +71,9 @@ and Diffusion, and a Lens blur by the picture's depth.
       frames", "{n} frame", "{n} selected", "{n} criterion in use",
       "Hide filmstrip", and "Marks"
 - [ ] The demosaic menu's "mimizan" signed off (§927)
+- [ ] Mimizan stays on the processor where the GPU is the slower of the
+      two: an integrated Radeon took about 20 s against the processor's 7
+      (§935)
 - [ ] The lost-GPU banner's words signed off: the two messages, the
       button, its tooltip, and Dismiss (§887)
 - [ ] The filter's reasons for a bad value signed off: "iso wants a
