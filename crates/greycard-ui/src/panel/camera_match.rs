@@ -1284,15 +1284,12 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
         });
     }
     {
-        let (state, app_weak) = (state.clone(), app.as_weak());
+        let app_weak = app.as_weak();
         app.on_match_close(move || {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let st = state.borrow();
-            if st.camera_match.cancel.is_none() {
-                app.set_match_open(false);
-            }
+            app.set_match_open(false);
         });
     }
 }
@@ -1559,6 +1556,35 @@ mod tests {
         finish(&mut st, false);
         assert!(app.get_match_can_fit());
         assert!(!app.get_match_done());
+    }
+
+    /// Closing the sheet while a run is under way hides it without
+    /// canceling the run; reopening returns to the in-flight run.
+    #[test]
+    fn closing_while_running_keeps_the_run_in_the_background() {
+        let app = crate::testing::window(0);
+        let (state, _worker) = crate::testing::state_for(&app, Vec::new());
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut st = state.borrow_mut();
+            st.camera_match = two_bodies_two_styles();
+            st.camera_match.cancel = Some(cancel.clone());
+            show(&st, &app);
+            app.set_match_open(true);
+            app.set_match_progress("3 of 40 frames".into());
+        }
+        assert!(app.get_match_open());
+        assert!(app.get_match_running());
+
+        app.invoke_match_close();
+        assert!(!app.get_match_open());
+        assert!(state.borrow().camera_match.running());
+        assert!(!cancel.load(Ordering::Relaxed));
+
+        open(&mut state.borrow_mut(), &app, None);
+        assert!(app.get_match_open());
+        assert!(app.get_match_running());
+        assert_eq!(app.get_match_progress(), "3 of 40 frames");
     }
 
     #[test]

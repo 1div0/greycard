@@ -67,7 +67,7 @@ export component MatchSheet inherits Rectangle {
     callback match-close();
 
     background: #000000a0;
-    TouchArea { clicked => { if (!root.match-running) { root.match-close(); } } }
+    TouchArea { clicked => { root.match-close(); } }
     Rectangle {
         width: 600px;
         // As tall as it needs, up to the window less a margin; past
@@ -286,17 +286,19 @@ export component MatchSheet inherits Rectangle {
                 padding-top: Theme.space-3;
                 spacing: Theme.space-2;
                 PanelButton {
-                    text: root.match-running ? @tr("Stop") : @tr("Close");
+                    text: @tr("Close");
                     primary: root.match-done && !root.match-running;
-                    clicked => {
-                        if (root.match-running) { root.match-cancel(); } else { root.match-close(); }
-                    }
+                    clicked => { root.match-close(); }
                 }
-                PanelButton {
+                if root.match-running: PanelButton {
+                    text: @tr("Stop");
+                    clicked => { root.match-cancel(); }
+                }
+                if !root.match-running: PanelButton {
                     text: root.match-fit-label;
                     icon: @image-url("../icons/film.svg");
                     primary: !root.match-done;
-                    enabled: root.match-can-fit && !root.match-running;
+                    enabled: root.match-can-fit;
                     clicked => { root.match-fit(); }
                 }
             }

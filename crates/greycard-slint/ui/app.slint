@@ -4286,7 +4286,7 @@ export component App inherits Window {
             if (chord == "Esc" && root.overwrite-open) { root.overwrite-answered(0); return accept; }
             if (chord == "Esc" && root.archive-open) { root.archive-answered(false); return accept; }
             if (chord == "Esc" && root.archive-rejects-open) { root.archive-rejects-answered(0); return accept; }
-            if (chord == "Esc" && root.match-open && !root.match-running) { root.match-close(); return accept; }
+            if (chord == "Esc" && root.match-open) { root.match-close(); return accept; }
             if (chord == "Esc" && root.sync-open) { root.sync-open = false; return accept; }
             if (chord == "Esc" && (root.placing != "" || root.picking != "")) { root.stop-placing(); return accept; }
             // A preset's removal asked and not answered: Esc is its
@@ -5565,6 +5565,8 @@ export component App inherits Window {
                                     look-remove-asked => { root.look-remove-asked(); }
                                     look-renamable: root.look-renamable;
                                     look-rename-asked => { root.look-rename-asked(); }
+                                    match-running: root.match-running;
+                                    match-progress: root.match-progress;
                                     match-asked => { root.match-asked(); }
                                     view-changed => { root.view-changed(); }
                                 }

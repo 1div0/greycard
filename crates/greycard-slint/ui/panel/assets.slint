@@ -219,6 +219,8 @@ export component LookSection inherits Section {
     in property <bool> look-renamable;
     callback look-rename-asked();
     callback view-changed();
+    in property <bool> match-running;
+    in property <string> match-progress;
     callback match-asked();
 
     title: @tr("LOOK");
@@ -427,7 +429,7 @@ export component LookSection inherits Section {
         // The camera match: a look fitted per body
         // and picture style from the raws' JPEGs.
         PanelButton {
-            text: @tr("Fit this camera's look...");
+            text: root.match-running ? @tr("Fitting look...") : @tr("Fit this camera's look...");
             clicked => { root.match-asked(); }
         }
         // Back to no look at a full strength,
@@ -441,5 +443,11 @@ export component LookSection inherits Section {
                 root.look-picked();
             }
         }
+    }
+    if root.match-running && root.match-progress != "": Text {
+        text: root.match-progress;
+        font-size: Theme.font-xs;
+        color: Theme.text-muted;
+        overflow: elide;
     }
 }

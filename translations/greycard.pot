@@ -350,6 +350,10 @@ msgstr ""
 msgid "Fit this camera's look..."
 msgstr ""
 
+#: crates/greycard-slint/ui/panel/assets.slint
+msgid "Fitting look..."
+msgstr ""
+
 #. Spoken by a screen reader: a box with some of its parts checked
 #: crates/greycard-slint/ui/panel/carry-list.slint
 msgid "partly checked"
