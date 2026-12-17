@@ -157,6 +157,9 @@ pub(crate) struct Sheet {
     custom_names: std::collections::HashMap<String, String>,
     /// The canonical `Group::name()` whose inline name field is open.
     editing_name: Option<String>,
+    /// The name that field held when it was opened, put back by Esc:
+    /// None when it held none.
+    name_at_open: Option<String>,
 }
 
 impl Sheet {
@@ -215,9 +218,29 @@ impl Sheet {
         let key = g.name();
         if self.editing_name.as_deref() == Some(key.as_str()) {
             self.editing_name = None;
+            self.name_at_open = None;
         } else {
+            self.name_at_open = self.custom_names.get(&key).cloned();
             self.editing_name = Some(key);
         }
+        true
+    }
+
+    /// Esc in the `i`-th group's name field: the name it held when it
+    /// was opened put back, and the field closed. False for a group
+    /// whose field is not open.
+    fn cancel_editing_name(&mut self, i: usize) -> bool {
+        let Some(key) = self.groups().and_then(|g| g.get(i).map(Group::name)) else {
+            return false;
+        };
+        if self.editing_name.as_deref() != Some(key.as_str()) {
+            return false;
+        }
+        match self.name_at_open.take() {
+            Some(name) => self.custom_names.insert(key, name),
+            None => self.custom_names.remove(&key),
+        };
+        self.editing_name = None;
         true
     }
 
@@ -252,14 +275,24 @@ impl Sheet {
 
     /// Validate a typed custom name for group `key`, returning a user-
     /// facing refusal when invalid or colliding with an existing look
-    /// in `fitted/` or another group's custom name in this run.
+    /// in `fitted/`, another group's custom name in this run, or where
+    /// another group's own name writes its table.
     fn name_error(
         &self,
         key: &str,
         raw: &str,
         existing: &std::collections::HashMap<String, fit::Existing>,
     ) -> Option<String> {
-        custom_name_refusal(raw, key, existing, &self.custom_names)
+        // The survey's groups, not cloned: only a sheet that is not a
+        // refit names groups, and its groups are the survey's.
+        let defaults: Vec<String> = self
+            .survey
+            .iter()
+            .flat_map(|s| &s.groups)
+            .filter(|g| g.name() != key)
+            .map(|g| fit::stored_name(g, existing))
+            .collect();
+        custom_name_refusal(raw, key, existing, &self.custom_names, &defaults)
     }
 
     /// Apply any valid custom names to `groups` (setting `g.look` to
@@ -601,12 +634,20 @@ fn strings(lines: &[String]) -> ModelRc<slint::SharedString> {
 }
 
 /// Why a typed custom look name `raw` for group `key` cannot be used,
-/// or `None` when empty or valid.
+/// or `None` when empty or valid. `defaults` are where the run's other
+/// groups write under their own names ([`fit::stored_name`]): a typed
+/// name that lands on one is refused, as one typed twice is. Always
+/// the typed name, never the other's own: that one has no field to
+/// say it in, and it is counted whether or not the other group is
+/// itself renamed, so the refusal does not come and go with another
+/// group's field, and no order of typing lets two groups write one
+/// file.
 fn custom_name_refusal(
     raw: &str,
     key: &str,
     existing: &std::collections::HashMap<String, fit::Existing>,
     others: &std::collections::HashMap<String, String>,
+    defaults: &[String],
 ) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -635,9 +676,11 @@ fn custom_name_refusal(
             new = trimmed
         ));
     }
+    let target = format!("{folder}/{trimmed}").to_lowercase();
     let collides_other = others
         .iter()
-        .any(|(other_key, other_raw)| other_key != key && other_raw.trim().to_lowercase() == lower);
+        .any(|(other_key, other_raw)| other_key != key && other_raw.trim().to_lowercase() == lower)
+        || defaults.iter().any(|d| d.to_lowercase() == target);
     if collides_other {
         return Some(tr!(
             "Another group is already named \"{new}\".",
@@ -752,6 +795,7 @@ fn start_survey(st: &mut State, app: &App) {
     st.camera_match.failed = None;
     st.camera_match.custom_names.clear();
     st.camera_match.editing_name = None;
+    st.camera_match.name_at_open = None;
     if let Some(last) = st.camera_match.surveying.take() {
         last.store(true, Ordering::Relaxed);
     }
@@ -896,6 +940,7 @@ fn start_run(st: &mut State, app: &App) {
         return;
     }
     st.camera_match.editing_name = None;
+    st.camera_match.name_at_open = None;
     let curve = st.camera_match.curve;
     let scope = st.camera_match.scope;
     let replace = app.get_match_replace();
@@ -1181,6 +1226,18 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
             };
             let mut st = state.borrow_mut();
             if st.camera_match.toggle_editing_name(i.max(0) as usize) {
+                show(&st, &app);
+            }
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_match_group_name_cancel(move |i| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            if st.camera_match.cancel_editing_name(i.max(0) as usize) {
                 show(&st, &app);
             }
         });
@@ -1546,19 +1603,22 @@ mod tests {
         others.insert("g2".into(), "Taken Twice".into());
 
         // Empty or whitespace is allowed (means default name).
-        assert_eq!(custom_name_refusal("", "g1", &existing, &others), None);
-        assert_eq!(custom_name_refusal("   ", "g1", &existing, &others), None);
+        assert_eq!(custom_name_refusal("", "g1", &existing, &others, &[]), None);
+        assert_eq!(
+            custom_name_refusal("   ", "g1", &existing, &others, &[]),
+            None
+        );
         // Valid custom name passes.
         assert_eq!(
-            custom_name_refusal("Reggie's Portra", "g1", &existing, &others),
+            custom_name_refusal("Reggie's Portra", "g1", &existing, &others, &[]),
             None
         );
         // Invalid filename characters are refused by `look::name_refusal`.
-        assert!(custom_name_refusal("bad/name", "g1", &existing, &others).is_some());
+        assert!(custom_name_refusal("bad/name", "g1", &existing, &others, &[]).is_some());
         // Case-insensitive collision with an existing look in `fitted/`.
-        assert!(custom_name_refusal("existing look", "g1", &existing, &others).is_some());
+        assert!(custom_name_refusal("existing look", "g1", &existing, &others, &[]).is_some());
         // Duplicate custom name with another group in the same run.
-        assert!(custom_name_refusal("taken twice", "g1", &existing, &others).is_some());
+        assert!(custom_name_refusal("taken twice", "g1", &existing, &others, &[]).is_some());
 
         // `can_name` and `apply_custom_names`: only new recipe groups take a custom name.
         let base = group("Fujifilm X-H2", &["a", "b"], 30, 30);
@@ -1602,6 +1662,214 @@ mod tests {
         let any_error = sheet.apply_custom_names(&mut groups, &[true, true, true], &existing);
         assert!(any_error);
         assert_eq!(groups[1].look, None);
+    }
+
+    /// A new recipe group of `camera`, a style of its own: one the
+    /// sheet lets the user name.
+    fn recipe(camera: &str, style: &str) -> Group {
+        let mut g = group(camera, &["a", "b"], 30, 30);
+        g.style = style.into();
+        g.recipe = true;
+        g
+    }
+
+    /// A sheet over two new recipe groups and a base style of the same
+    /// body.
+    fn recipes_sheet() -> Sheet {
+        Sheet {
+            survey: Some(Survey {
+                groups: vec![
+                    recipe("Canon EOS R6m2", "Canon Faithful, Warm"),
+                    recipe("Canon EOS R6m2", "Canon Faithful, Cool"),
+                    group("Canon EOS R6m2", &["a", "b"], 30, 30),
+                ],
+                unread: 0,
+                no_style: 0,
+            }),
+            curve: greycard_edit::DisplayCurve::Channels,
+            ..Default::default()
+        }
+    }
+
+    /// A recipe group's pencil, keyed by the group's name, and the
+    /// field it opens: one at a time.
+    const NAME_BUTTON: &str = "MatchSheet::name-button";
+    const NAME_FIELD: &str = "MatchSheet::name-field";
+
+    /// The pencil is a stop for Tab after the group's box; Return on
+    /// it opens the name's field with the keys in it, and so does
+    /// Space.
+    #[test]
+    fn the_pencil_is_a_tab_stop_and_its_keys_open_the_field() {
+        use crate::testing::{
+            all_by_id, click_key, count_keyed, press, state_for, type_text, window,
+        };
+        let app = window(3);
+        let (state, _worker) = state_for(&app, crate::testing::folder(3));
+        state.borrow_mut().camera_match = recipes_sheet();
+        app.set_match_open(true);
+        show(&state.borrow(), &app);
+        let key = state.borrow().camera_match.groups().unwrap()[0].name();
+        let label = app.get_match_groups().row_data(0).unwrap().name.to_string();
+        assert_eq!(count_keyed(&app, NAME_BUTTON, &label), 1);
+        assert_eq!(all_by_id(&app, NAME_FIELD).len(), 0);
+        // The box takes the keys at a click; Tab goes on to the pencil.
+        click_key(&app, GROUP_CHECK, &label);
+        press(&app, slint::platform::Key::Tab);
+        press(&app, slint::platform::Key::Return);
+        assert_eq!(
+            state.borrow().camera_match.editing_name.as_deref(),
+            Some(key.as_str())
+        );
+        assert_eq!(all_by_id(&app, NAME_FIELD).len(), 1);
+        // The keys are the field's.
+        type_text(&app, "Velvia");
+        assert_eq!(
+            state
+                .borrow()
+                .camera_match
+                .custom_names
+                .get(&key)
+                .map(String::as_str),
+            Some("Velvia")
+        );
+        // Return keeps it and closes the field; Tab back from the next
+        // stop finds the pencil again, and Space opens the field.
+        press(&app, slint::platform::Key::Return);
+        assert_eq!(state.borrow().camera_match.editing_name, None);
+        assert_eq!(all_by_id(&app, NAME_FIELD).len(), 0);
+        // The row now goes by the name typed.
+        click_key(&app, GROUP_CHECK, "Velvia");
+        press(&app, slint::platform::Key::Tab);
+        press(&app, " ");
+        assert_eq!(
+            state.borrow().camera_match.editing_name.as_deref(),
+            Some(key.as_str())
+        );
+    }
+
+    /// Esc in the name's field puts back what it held when opened,
+    /// none or a name, and closes it; Return keeps what was typed.
+    #[test]
+    fn esc_in_the_name_field_puts_back_the_name_it_opened_with() {
+        use crate::testing::{all_by_id, click_key, press, state_for, type_text, window};
+        let app = window(3);
+        let (state, _worker) = state_for(&app, crate::testing::folder(3));
+        state.borrow_mut().camera_match = recipes_sheet();
+        app.set_match_open(true);
+        show(&state.borrow(), &app);
+        let key = state.borrow().camera_match.groups().unwrap()[0].name();
+        let named = |st: &Rc<Shared>| st.borrow().camera_match.custom_names.get(&key).cloned();
+        // The field opened by a click on the pencil, keyed by the name
+        // the row goes by.
+        let open = || {
+            let label = app.get_match_groups().row_data(0).unwrap().name;
+            click_key(&app, NAME_BUTTON, &label);
+            assert_eq!(all_by_id(&app, NAME_FIELD).len(), 1);
+        };
+        // Opened empty, typed in, Esc: empty again, and closed.
+        open();
+        type_text(&app, "Velvia");
+        assert_eq!(named(&state).as_deref(), Some("Velvia"));
+        press(&app, slint::platform::Key::Escape);
+        assert_eq!(named(&state), None);
+        assert_eq!(state.borrow().camera_match.editing_name, None);
+        assert!(!app.get_match_groups().row_data(0).unwrap().editing_name);
+        // Typed and kept with Return, then opened again and changed:
+        // Esc puts back the kept name.
+        open();
+        type_text(&app, "Velvia");
+        press(&app, slint::platform::Key::Return);
+        assert_eq!(named(&state).as_deref(), Some("Velvia"));
+        // Opened on a name, the name is chosen: typing replaces it.
+        open();
+        type_text(&app, "Provia");
+        assert_eq!(named(&state).as_deref(), Some("Provia"));
+        press(&app, slint::platform::Key::Escape);
+        assert_eq!(named(&state).as_deref(), Some("Velvia"));
+        assert_eq!(state.borrow().camera_match.editing_name, None);
+        // Esc for a group whose field is not open does nothing.
+        assert!(!state.borrow_mut().camera_match.cancel_editing_name(1));
+        assert_eq!(named(&state).as_deref(), Some("Velvia"));
+    }
+
+    /// A name typed for one group that is where another group of the
+    /// run writes under its own name, in any letter case, is refused
+    /// with the words of a name typed twice, and Fit is off while the
+    /// group is checked; whichever was typed first, the typed one is
+    /// refused, never the other's own name.
+    #[test]
+    fn a_typed_name_is_refused_on_another_groups_own_name() {
+        let app = crate::testing::window(0);
+        let (state, _worker) = crate::testing::state_for(&app, Vec::new());
+        state.borrow_mut().camera_match = recipes_sheet();
+        let groups = state.borrow().camera_match.groups().unwrap();
+        let (warm, cool, base) = (groups[0].name(), groups[1].name(), groups[2].name());
+        show(&state.borrow(), &app);
+        assert!(app.get_match_can_fit());
+        let row = |i: usize| app.get_match_groups().row_data(i).unwrap();
+        let taken = |name: &str| format!("Another group is already named \"{name}\".");
+        // The cool recipe typed as the warm one's own name.
+        let typed = file_part_of(&warm).to_uppercase();
+        state
+            .borrow_mut()
+            .camera_match
+            .set_custom_name(1, typed.clone());
+        show(&state.borrow(), &app);
+        assert_eq!(row(1).name_error, taken(&typed));
+        assert_eq!(row(0).name_error, "");
+        assert!(!app.get_match_can_fit());
+        // Unchecked, it writes nothing, and Fit is back.
+        state.borrow_mut().camera_match.toggle(1);
+        show(&state.borrow(), &app);
+        assert!(app.get_match_can_fit());
+        state.borrow_mut().camera_match.toggle(1);
+        // A base style's own name is as taken.
+        let typed = file_part_of(&base).to_lowercase();
+        state
+            .borrow_mut()
+            .camera_match
+            .set_custom_name(1, typed.clone());
+        show(&state.borrow(), &app);
+        assert_eq!(row(1).name_error, taken(&typed));
+        assert!(!app.get_match_can_fit());
+        // The other order: the cool one typed first as the warm one's
+        // own name while the warm one has a typed name of its own, then
+        // the warm one's name emptied. The typed name is still the one
+        // refused, and was from the start.
+        let mut sheet = recipes_sheet();
+        sheet.set_custom_name(0, "Golden".into());
+        sheet.set_custom_name(1, file_part_of(&warm));
+        let existing = std::collections::HashMap::new();
+        assert!(
+            sheet
+                .name_error(&cool, &file_part_of(&warm), &existing)
+                .is_some()
+        );
+        sheet.set_custom_name(0, String::new());
+        assert!(
+            sheet
+                .name_error(&cool, &file_part_of(&warm), &existing)
+                .is_some()
+        );
+        assert_eq!(sheet.name_error(&warm, "", &existing), None);
+        // And the run is never given the two: Fit is off.
+        state.borrow_mut().camera_match = sheet;
+        show(&state.borrow(), &app);
+        assert!(!app.get_match_can_fit());
+        // A name of its own, clear of the others, is fine.
+        state
+            .borrow_mut()
+            .camera_match
+            .set_custom_name(1, "Blue Hour".into());
+        show(&state.borrow(), &app);
+        assert_eq!(row(1).name_error, "");
+        assert!(app.get_match_can_fit());
+    }
+
+    /// The look's name without its folder.
+    fn file_part_of(name: &str) -> String {
+        greycard_edit::look::file_part(name).to_string()
     }
 
     #[test]

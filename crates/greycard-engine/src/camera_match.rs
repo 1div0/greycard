@@ -751,7 +751,7 @@ fn base_look_name<'a>(stem: &'a str, made_for: &MadeFor) -> &'a str {
 /// the canonical path in the folder. Those are fitted again where they
 /// are, so the edits that name them take the new fit and a custom name
 /// survives refits.
-pub(crate) fn stored_name(g: &Group, existing: &HashMap<String, Existing>) -> String {
+pub fn stored_name(g: &Group, existing: &HashMap<String, Existing>) -> String {
     if let Some(look) = &g.look {
         return look.clone();
     }
@@ -1815,6 +1815,8 @@ fn run_with(
         .chain((0..groups.len()).filter(|&i| !reads(i)))
         .collect();
     let mut kept_for: HashMap<usize, Vec<Kept>> = HashMap::new();
+    // The tables written in this run, so no two groups write one file.
+    let mut claimed: BTreeSet<String> = BTreeSet::new();
     // Frames to develop across the run, for the bar: every group not
     // skipped, less a borrower's when its donor turns out not to be
     // fitted.
@@ -2000,7 +2002,10 @@ fn run_with(
             }
             result.radial = radial_lines(&model, &kept);
             result.replaced = replaces;
-            let written = write_look(store, &stored, g, &g.camera, kept.len(), curve, &model);
+            let written = claim(&mut claimed, &stored, curve).and_then(|()| {
+                write_look(store, &stored, g, &g.camera, kept.len(), curve, &model)
+                    .map_err(|e| e.to_string())
+            });
             result.outcome = match written {
                 Ok(path) => {
                     let coupling = model.coupling();
@@ -2021,7 +2026,7 @@ fn run_with(
                         held_out,
                     }
                 }
-                Err(e) => Outcome::Failed(e.to_string()),
+                Err(why) => Outcome::Failed(why),
             };
             log_unwritten(&result);
             progress(Progress::Done(result.clone()));
@@ -2069,7 +2074,10 @@ fn run_with(
             result.radial = radial_lines(model, &kept);
             result.replaced = replaces.clone();
             let stored = stored_name(g, &existing);
-            result.outcome = match write_look(store, &stored, g, from, frames, curve, model) {
+            let written = claim(&mut claimed, &stored, curve).and_then(|()| {
+                write_look(store, &stored, g, from, frames, curve, model).map_err(|e| e.to_string())
+            });
+            result.outcome = match written {
                 Ok(_) => {
                     result.in_fitted =
                         greycard_edit::look::folder_part(&stored) == Some(FITTED_FOLDER);
@@ -2078,7 +2086,7 @@ fn run_with(
                         measured,
                     }
                 }
-                Err(e) => Outcome::Failed(e.to_string()),
+                Err(why) => Outcome::Failed(why),
             };
         } else if let Outcome::Canceled = result.outcome {
             result.outcome = match &plans[i] {
@@ -2106,6 +2114,23 @@ fn run_with(
             })
         })
         .collect()
+}
+
+/// Takes the table `stored` writes under `curve` for one group of a
+/// run, or says why not: another group of the run has it already. A
+/// sheet that names groups refuses such a name before the run, but two
+/// groups must never write one file, so the run holds to it too. The
+/// names are compared in any letter case, as a Mac's or Windows' disk
+/// compares them.
+fn claim(claimed: &mut BTreeSet<String>, stored: &str, curve: DisplayCurve) -> Result<(), String> {
+    let stem = variant_stem(stored, curve);
+    if claimed.insert(stem.to_lowercase()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "another group of this run writes {stem}.cube, which is left as it wrote it"
+        ))
+    }
 }
 
 /// Says in the log, in the sheet's words, why a group ends with no
@@ -3108,6 +3133,40 @@ mod tests {
         greycard_core::lut::Lut3d::load(&store.join(format!("{name}.cube")))
             .unwrap()
             .title
+    }
+
+    /// Two groups of one run that resolve to one file, here one named
+    /// for the other's own name in another letter case as a sheet that
+    /// did not check would let it: the first writes, the second fails
+    /// with the reason in its line, and the first's table is left as it
+    /// wrote it.
+    #[test]
+    fn two_groups_of_a_run_never_write_one_file() {
+        let first = synthetic_group("Canon EOS R6m2", "Canon Faithful", 24);
+        let mut second = synthetic_group("Canon EOS R6m2", "Canon Standard", 24);
+        second.look = Some(format!("{FITTED_FOLDER}/{}", first.name().to_uppercase()));
+        let groups = vec![first.clone(), second];
+        let store = scratch_store("one-file");
+        let (results, _) = run_synthetic(&groups, &store, false, &[]);
+        assert!(
+            matches!(results[0].outcome, Outcome::Fitted { .. }),
+            "{:?}",
+            results[0]
+        );
+        let Outcome::Failed(why) = &results[1].outcome else {
+            panic!("{:?}", results[1]);
+        };
+        assert!(why.contains("another group of this run"), "{why}");
+        assert!(
+            results[1].line().contains("not written"),
+            "{}",
+            results[1].line()
+        );
+        let name = format!("{FITTED_FOLDER}/{}", first.name());
+        assert_eq!(written(&store), std::slice::from_ref(&name));
+        let text = std::fs::read_to_string(store.join(format!("{name}.cube"))).unwrap();
+        assert!(text.contains("Canon Faithful"), "{text}");
+        assert!(!text.contains("Canon Standard"), "{text}");
     }
 
     /// Twenty-four synthetic frames of one body fit and write a table

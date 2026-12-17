@@ -2908,6 +2908,7 @@ export component App inherits Window {
     callback match-group-toggled(int);
     callback match-group-name-toggle(int);
     callback match-group-name-edited(int, string);
+    callback match-group-name-cancel(int);
     in-out property <bool> match-replace: false;
     callback match-replace-toggled();
     in property <bool> match-running;
@@ -7893,6 +7894,7 @@ export component App inherits Window {
         match-group-toggled(i) => { root.match-group-toggled(i); }
         match-group-name-toggle(i) => { root.match-group-name-toggle(i); }
         match-group-name-edited(i, s) => { root.match-group-name-edited(i, s); }
+        match-group-name-cancel(i) => { root.match-group-name-cancel(i); }
         match-replace <=> root.match-replace;
         match-replace-toggled => { root.match-replace-toggled(); }
         match-running: root.match-running;

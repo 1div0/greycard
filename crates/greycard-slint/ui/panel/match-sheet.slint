@@ -6,6 +6,7 @@
 import { Theme } from "../theme.slint";
 import { PanelButton, Segmented, Toggle, ScrollPane } from "../controls.slint";
 import { TextField } from "../kit/field.slint";
+import { IconButton } from "../kit/mod.slint";
 import { MatchGroup } from "../structs.slint";
 import { LoadingCard } from "loading.slint";
 import { Check } from "carry-list.slint";
@@ -42,6 +43,9 @@ export component MatchSheet inherits Rectangle {
     callback match-group-name-toggle(int);
     /// The inline name input on a new recipe group edited.
     callback match-group-name-edited(int, string);
+    /// Esc in a group's name input: the name it opened with put back,
+    /// and the input closed.
+    callback match-group-name-cancel(int);
     /// Replace a table the run would otherwise leave alone: a user's
     /// own, a body's own fit under a borrow, a fit from more frames.
     in-out property <bool> match-replace;
@@ -172,46 +176,42 @@ export component MatchSheet inherits Rectangle {
                                     wrap: word-wrap;
                                     height: self.preferred-height;
                                 }
-                                if group.can-name: Rectangle {
+                                // The pencil: a button Tab stops on, and
+                                // Return or Space opens the name's field.
+                                if group.can-name: name-button := IconButton {
+                                    // Its key, for automation: the group's name.
+                                    accessible-id: group.name;
                                     horizontal-stretch: 0;
                                     width: 20px;
                                     height: 18px;
-                                    border-radius: Theme.radius-sm;
-                                    background: name-ta.has-hover && !root.match-running ? Theme.hover : transparent;
-                                    Image {
-                                        source: @image-url("../icons/pencil.svg");
-                                        width: 12px;
-                                        height: 12px;
-                                        colorize: group.editing-name || group.custom-name != ""
-                                            ? Theme.accent
-                                            : (name-ta.has-hover ? Theme.text : Theme.text-secondary);
-                                        opacity: root.match-running ? 0.45 : 1;
-                                    }
-                                    name-ta := TouchArea {
-                                        accessible-role: button;
-                                        accessible-label: @tr("Name {}", group.name);
-                                        accessible-action-default => {
-                                            if (!root.match-running) { root.match-group-name-toggle(i); }
-                                        }
-                                        enabled: !root.match-running;
-                                        mouse-cursor: root.match-running ? MouseCursor.default : MouseCursor.pointer;
-                                        clicked => { root.match-group-name-toggle(i); }
-                                    }
+                                    icon: @image-url("../icons/pencil.svg");
+                                    icon-size: 12px;
+                                    label: @tr("Name {}", group.name);
+                                    lit: group.editing-name || group.custom-name != "";
+                                    enabled: !root.match-running;
+                                    focusable: true;
+                                    clicked => { root.match-group-name-toggle(i); }
                                 }
                             }
                             if group.can-name && group.editing-name: HorizontalLayout {
                                 padding-left: 20px + Theme.space-2;
-                                TextField {
+                                name-field := TextField {
                                     name: @tr("Name {}", group.name);
                                     text: group.custom-name;
                                     placeholder-text: @tr("Name this recipe (optional)");
                                     enabled: !root.match-running;
                                     font-size: Theme.font-xs;
+                                    // Opened, by the pencil or its keys: the
+                                    // keys go to the field, and a name it
+                                    // holds is chosen, for typing over.
+                                    init => { self.focus(); self.select-all(); }
                                     edited(s) => { root.match-group-name-edited(i, s); }
+                                    // Return keeps what was typed; Esc puts
+                                    // back the name it opened with.
                                     accepted(_) => { root.match-group-name-toggle(i); }
                                     key-pressed(e) => {
                                         if (e.text == Key.Escape) {
-                                            root.match-group-name-toggle(i);
+                                            root.match-group-name-cancel(i);
                                             return accept;
                                         }
                                         reject
