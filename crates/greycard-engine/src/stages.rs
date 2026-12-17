@@ -779,9 +779,9 @@ impl Stage {
     }
 
     /// Whether the stage is a demosaic with a device version: every one
-    /// but bilinear and Mimizan. The viewport, the prefetch, and the
-    /// export run it there, so a base the one makes is the same demosaic
-    /// the others would.
+    /// but bilinear. The viewport, the prefetch, and the export run
+    /// it there, so a base the one makes is the same demosaic the others
+    /// would.
     pub fn demosaics_on_device(&self) -> bool {
         matches!(
             self,
@@ -792,7 +792,8 @@ impl Stage {
                     | DemosaicMethod::Amaze
                     | DemosaicMethod::AmazeVng4
                     | DemosaicMethod::Markesteijn1
-                    | DemosaicMethod::Markesteijn3,
+                    | DemosaicMethod::Markesteijn3
+                    | DemosaicMethod::Mimizan,
                 _
             )
         )
@@ -3023,7 +3024,7 @@ mod tests {
             true,
         )
         .unwrap();
-        assert_eq!(on, Place::Cpu, "Mimizan has no device version");
+        assert_eq!(on, Place::Gpu);
         assert!(matches!(
             stage,
             Step::Op(Stage::Demosaic(DemosaicMethod::Mimizan, _))
