@@ -152,6 +152,15 @@ pub const LEVELS: &[Level] = &[
         name: "vignette.center",
         holds: |e| e.vignette.center != crate::vignette::MIDDLE,
     },
+    // 2026-12-16: a lift under zero, which a DNG's own
+    // `BaselineExposure` under its body's number gives a new edit of it
+    // (`baseline::file_lift`). A build at 25 reads the lift as none,
+    // draws the frame that much bright, and would drop it.
+    Level {
+        level: 27,
+        name: "lift under zero",
+        holds: |e| e.lift.is_some_and(|l| l < 0.0),
+    },
 ];
 
 /// A level a field outside every state holds: the meta, a line's
@@ -401,6 +410,26 @@ mod tests {
         assert_eq!(write_floor([&Edit::default(), &edit]), 13);
         edit.lift = None;
         assert_eq!(write_floor([&edit]), 11);
+    }
+
+    /// An edit with a lift under zero (a DNG's own `BaselineExposure`
+    /// under its body's number) holds level 27; one over zero holds
+    /// only 13, and one with none, nothing of either.
+    #[test]
+    fn a_lift_under_zero_holds_level_27() {
+        let mut edit = Edit {
+            lift: Some(-0.36),
+            ..Edit::default()
+        };
+        assert_eq!(write_floor([&edit]), 27);
+        let level = LEVELS.iter().find(|l| l.level == 27).unwrap();
+        assert!((level.holds)(&edit));
+        edit.lift = Some(0.64);
+        assert!(!(level.holds)(&edit));
+        assert_eq!(write_floor([&edit]), 13);
+        edit.lift = None;
+        assert!(!(level.holds)(&edit));
+        assert_eq!(write_floor([&edit]), VERSION);
     }
 
     /// An edit naming a look in a folder holds level 14, at any

@@ -1174,6 +1174,15 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       lit one, blur under about 1.5 photosites): its rule for a
       defect's bleed cannot tell the two apart. Measured on made
       lights, not yet on real frames (PR 609)
+- [ ] A linear DNG we write from a tagged DNG (`develop --dng`) opens
+      at its body's brightness, away from its source: the writer
+      should carry the maker's tag apart from our headroom, in a
+      private tag as merges do (§931)
+- [ ] A merge or stack of tagged DNGs loses its lift on Reset and on
+      a new version from the Original (§931)
+- [ ] The DNG neutral rests on the R6 Mark II's 0.36 alone: read an
+      Adobe DNG of an R5 Mark II for its tag; looks fitted on
+      DNG-shooting bodies were fitted at the old brightness (§931)
 
 ### Masks, fill, and models
 

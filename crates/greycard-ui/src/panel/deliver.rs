@@ -711,13 +711,13 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             if let (Some(f), Some(i)) = (frame.as_ref(), st.current)
                 && let Some(line) = st.line(i)
                 && !line.recorded()
-                && line.current().lift != greycard_edit::baseline::lift(f.shot.exposure_lift)
+                && line.current().lift != greycard_edit::baseline::FrameStart::of_frame(f).lift
             {
                 tracing::warn!(
                     "{}: its line starts at a lift of {:?}, the frame decoded says {:?}",
                     st.path_at(i).map(|p| file_name(p)).unwrap_or_default(),
                     line.current().lift,
-                    f.shot.exposure_lift
+                    greycard_edit::baseline::FrameStart::of_frame(f).lift
                 );
             }
             if let Some(b) = blend

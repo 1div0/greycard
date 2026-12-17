@@ -1288,9 +1288,10 @@ struct InHand<'a> {
 pub struct FrameDevelop {
     image: Arc<WorkingImage>,
     input: crate::finish::FinishInput,
-    /// The frame's capture lift (`greycard_edit::baseline::lift` of
-    /// `Shot::exposure_lift`), carried into the finish by the camera
-    /// match and baseline measures.
+    /// The lift the frame gives a new edit of it
+    /// (`greycard_edit::baseline::FrameStart::of_frame`: its capture's
+    /// and its DNG's own `BaselineExposure`'s), carried into the finish
+    /// by the camera match and baseline measures.
     lift: Option<f32>,
     /// What of the develop's edit was left out, said with each finish.
     left_out: Vec<String>,
@@ -1310,7 +1311,7 @@ impl FrameDevelop {
         let Input::Raw(ref raw) = input else {
             return Err("not a raw".into());
         };
-        let lift = greycard_edit::baseline::lift(raw.shot.exposure_lift);
+        let lift = greycard_edit::baseline::FrameStart::of_frame(raw).lift;
         let mut ai = Ai::new();
         let deliver: Deliver = Arc::new(|_| {});
         let (image, input, left_out) = walk_for_export(
@@ -1384,8 +1385,8 @@ impl FrameDevelop {
         self.input.kind
     }
 
-    /// The stops the frame's capture lifts its meant brightness by
-    /// (`greycard_edit::baseline::lift` of `Shot::exposure_lift`).
+    /// The stops the frame lifts its meant brightness by
+    /// (`greycard_edit::baseline::FrameStart::of_frame`).
     pub fn lift(&self) -> Option<f32> {
         self.lift
     }
