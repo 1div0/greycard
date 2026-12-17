@@ -395,6 +395,14 @@ fn end_line(c: &AheadCount) -> String {
     if c.off {
         return tr!("The previews' cache is off in Settings; nothing was made.");
     }
+    if c.thumbs_full {
+        line = format!(
+            "{line}; {}",
+            // Jobs list: a local previews' run made no more thumbnails,
+            // since more would evict its first ones; its previews went on
+            tr!("thumbnails stopped: the thumbnails' cache is full")
+        );
+    }
     if c.gone {
         line = format!(
             "{line}; {}",

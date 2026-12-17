@@ -255,6 +255,16 @@ fn a_run_says_when_the_cache_filled_or_a_frame_failed() {
         end_line(&full),
         "5 made (2.5 MB), 0 kept already; stopped: the previews' cache is full"
     );
+    // The thumbnails stopped at their share of the cap, the previews on.
+    let thumbs = AheadCount {
+        full: false,
+        thumbs_full: true,
+        ..full
+    };
+    assert_eq!(
+        end_line(&thumbs),
+        "5 made (2.5 MB), 0 kept already; thumbnails stopped: the thumbnails' cache is full"
+    );
 
     let (app, state) = window();
     app.invoke_folder_tree_make_previews(1);
