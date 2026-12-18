@@ -86,6 +86,10 @@ and Diffusion, and a Lens blur by the picture's depth.
       page (§937)
 - [ ] The Look switch's history words signed off (§938): "Look on",
       "Look off"
+- [ ] The side panels' words signed off (§939): "LIBRARY", "DEVELOP",
+      "Add, import or save", "Add this folder", "Add a root...", "Take
+      snapshot", "Import preset...", "Save current settings as
+      preset...", and "Add to {}" (read aloud only)
 - [ ] The LOOK section's line under a running fit signed off (PR 708):
       "Fitting look..."
 - [ ] Mimizan stays on the processor where the GPU is the slower of the

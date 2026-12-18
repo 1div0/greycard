@@ -950,3 +950,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§936. The grey check counts what the frames showed](notes/936-the-grey-check-counts-what-the-frames-showed.md) (2026-12-17)
 - [§937. Negative conversion](notes/937-negative-conversion.md) (2026-12-17)
 - [§938. A switch on the Look section](notes/938-a-switch-on-the-look-section.md) (2026-12-17)
+- [§939. The side panels](notes/939-the-side-panels.md) (2026-12-17)

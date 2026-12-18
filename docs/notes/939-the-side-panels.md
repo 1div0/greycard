@@ -1,4 +1,4 @@
-# The side panels
+# §939. The side panels
 
 This note records the design choices for the side panel header, section header `+` menus, banded sections, the left edge handle, and the photo info card.
 
