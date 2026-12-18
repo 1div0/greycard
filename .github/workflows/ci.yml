@@ -382,12 +382,25 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The words' check compares with the commit before: on a pull
+          # request the merge commit's first parent, the base branch.
+          fetch-depth: 2
 
       - name: The check's own cases
         run: python3 scripts/translations-check.py --self-test
 
       - name: The catalogs against the source
         run: python3 scripts/translations-check.py
+
+      # The window's strings that a pull request adds or changes, against
+      # docs/ui-words.md: an error fails, a warning is an annotation.
+      # Pull requests only, so a push never fails on strings already in.
+      - name: The window's words
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 scripts/ui-words-check.py --self-test
+          python3 scripts/ui-words-check.py --base HEAD^1
 
   # The fuzz targets in fuzz/ still build against the crates they
   # read: a workspace of their own, which nothing above compiles, run
