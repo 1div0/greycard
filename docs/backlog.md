@@ -402,6 +402,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
       385, 2026-12-16)
 - [ ] Light's Auto and the white balance's Auto run on every selected
       frame, each from its own picture (issue 699)
+- [ ] A raw's Temperature slider spaced in mired, not kelvin, so a step
+      looks alike at any light; today it is linear from 2000 to 12000 K
+      (issue 719)
+- [ ] The Sync menu opening on the last sync's checks, kept across
+      restarts, and named sets of checks to pick from; today it opens on
+      the defaults and only a paste or a middle click takes the last
+      ones, for the session (issue 726)
 
 ### Library, sidecars, culling, and search
 
@@ -1015,6 +1022,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       darktable's Shift+Ctrl+T and B do (discussion 602, 2026-12-17)
 - [ ] The scopes in a section of their own with an icon, every scope one
       height, and that height dragged taller or shorter (issue 709)
+- [ ] Shortcuts that work with a non-Latin input (Korean, Russian,
+      Greek): keys are matched by the text a press types, so another
+      script's letters match nothing; Slint passes no physical key
+      (issue 720)
 
 ## Leftovers
 
