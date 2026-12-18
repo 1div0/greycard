@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
 // Changed by greycard on 2026-12-04: the `interface_colors` module, and the caches emptied at a
 // frame after its re-encoding changed.
+// Changed by greycard on 2026-12-18: `BeginRendering::Retry`, a frame put off by a timer.
 
 #![doc = include_str!("README.md")]
 #![doc(html_logo_url = "https://slint.dev/logo/slint-logo-square-light.svg")]
@@ -77,6 +78,11 @@ pub enum BeginRendering<S> {
     Acquired(S),
     /// Always [`DrawOutcome::Occluded`] or [`DrawOutcome::Timeout`].
     Skipped(DrawOutcome),
+    /// Nothing drawn: the window's surface is stale (`wgpu::surface_stale`). `present`, if
+    /// acquired, is presented as it is, which paces the frames asked for meanwhile (on Wayland
+    /// nothing else does), and a frame is asked for again after `after` by a timer of the
+    /// renderer's.
+    Retry { after: std::time::Duration, present: Option<S> },
 }
 
 pub trait GraphicsBackend {
@@ -137,6 +143,8 @@ pub struct FemtoVGRenderer<B: GraphicsBackend> {
     rendering_first_time: Cell<bool>,
     /// The `interface_colors` generation the caches were made under.
     interface_colors_seen: Cell<u64>,
+    /// Asks for the frame a [`BeginRendering::Retry`] put off.
+    retry_timer: i_slint_core::timers::Timer,
     // Last field, so that it's dropped last and for example the OpenGL context exists and is current when destroying the FemtoVG canvas
     graphics_backend: B,
 }
@@ -156,6 +164,7 @@ impl<B: GraphicsBackend> FemtoVGRenderer<B> {
             rendering_metrics_collector: Default::default(),
             rendering_first_time: Cell::new(true),
             interface_colors_seen: Cell::new(interface_colors::generation()),
+            retry_timer: Default::default(),
             graphics_backend,
         }
     }
@@ -179,6 +188,20 @@ impl<B: GraphicsBackend> FemtoVGRenderer<B> {
         let surface = match self.graphics_backend.begin_surface_rendering()? {
             BeginRendering::Acquired(s) => s,
             BeginRendering::Skipped(outcome) => return Ok(outcome),
+            BeginRendering::Retry { after, present } => {
+                if let Some(surface) = present {
+                    self.graphics_backend.present_surface(surface)?;
+                }
+                let adapter = self.maybe_window_adapter.borrow().clone();
+                self.retry_timer.start(i_slint_core::timers::TimerMode::SingleShot, after, move || {
+                    if let Some(adapter) = adapter.as_ref().and_then(Weak::upgrade) {
+                        adapter.request_redraw();
+                    }
+                });
+                // Not a skip: Slint's window asks for a frame straight after one, which on
+                // Wayland, with nothing presented, comes at once.
+                return Ok(DrawOutcome::Success);
+            }
         };
         let render_target = surface.initial_render_target();
 
@@ -501,6 +524,7 @@ impl<B: GraphicsBackend> FemtoVGRendererExt for FemtoVGRenderer<B> {
             rendering_metrics_collector: Default::default(),
             rendering_first_time: Cell::new(true),
             interface_colors_seen: Cell::new(interface_colors::generation()),
+            retry_timer: Default::default(),
             graphics_backend: B::new_suspended(),
         }
     }

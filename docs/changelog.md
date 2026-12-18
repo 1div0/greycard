@@ -7,6 +7,7 @@ design note behind it.
 
 ### Interface
 
+- Resizing the window while the first photo develops no longer leaves letters missing from the interface until a restart (issue 737)
 - The filmstrip gains a bar with its source, a count, marks for the selection, and the filter, and shows under Library's grid. Thanks to @alanqchen (PR 650, [§926](https://github.com/jessolmstead/greycard/blob/master/docs/notes/926-the-filmstrip-bar.md))!
 - Moving diagonally into a submenu no longer closes it, it waits a moment before closing, and one opened by a click stays open. Thanks to @alanqchen (PR 649, [§930](https://github.com/jessolmstead/greycard/blob/master/docs/notes/930-submenu-aim-and-pinning.md))!
 - Library's filter sections stay open separately over the grid and over the Loupe and Compare, so opening them in the grid no longer covers the Loupe.

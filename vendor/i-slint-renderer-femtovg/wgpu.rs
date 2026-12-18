@@ -1,8 +1,16 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
+// Changed by greycard on 2026-12-18: no frame drawn on a surface whose last configure failed
+// (`surface_configure_failed`), which frames configure again (`StaleSurface`).
 
 // cSpell: ignore readback Texel unpadded
-use std::{cell::RefCell, pin::Pin, rc::Rc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use std::{
+    cell::{Cell, RefCell},
+    pin::Pin,
+    rc::Rc,
+};
 
 use i_slint_core::platform::PlatformError;
 use i_slint_core::renderer::RendererSealed;
@@ -28,6 +36,122 @@ fn composite_alpha_mode(
     wanted.iter().copied().find(|mode| advertised.contains(mode))
 }
 
+/// Whether the last configure of the window's surface failed. wgpu's `Surface` keeps the
+/// configuration it was given even then, so its textures report the new size while the
+/// swapchain is still the old one: a frame drawn on one attaches a stencil of the one size and a
+/// color target of the other, fails validation, and loses its whole command buffer, with the
+/// glyphs and image updates femtovg recorded in it and counts as uploaded. Those stay blank for
+/// as long as the window lives.
+///
+/// While it is set nothing is drawn: a texture acquired is presented as it is (a Vulkan swapchain
+/// does not take back one dropped unpresented, and a few such would leave every acquire waiting
+/// out its timeout; and on Wayland only a presentation paces the frames asked for), and
+/// every frame asked for configures again, at most once every [`CONFIGURE_AGAIN_AFTER`], until a
+/// configure succeeds and clears it. So it is never set with nothing left to clear it: a frame
+/// asked for while it is set either configures or arms a timer for the frame that will.
+static CONFIGURE_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// How often a stale surface is configured again, by the frames asked for meanwhile.
+pub const CONFIGURE_AGAIN_AFTER: Duration = Duration::from_millis(100);
+
+/// Says the configure of the window's surface under way has failed, from the device's
+/// uncaptured-error handler, which wgpu calls inside the configure. No frame is drawn on the
+/// surface until a configure succeeds.
+pub fn surface_configure_failed() {
+    CONFIGURE_FAILED.store(true, Ordering::SeqCst);
+}
+
+/// Whether frames on the surface are held, a configure having failed since the last that
+/// succeeded.
+pub fn surface_stale() -> bool {
+    CONFIGURE_FAILED.load(Ordering::SeqCst)
+}
+
+/// Runs `configure`, a configure of the window's surface: the surface is no longer stale unless
+/// it fails, through [`surface_configure_failed`].
+#[doc(hidden)]
+pub fn configure_with(configure: impl FnOnce()) {
+    CONFIGURE_FAILED.store(false, Ordering::SeqCst);
+    configure();
+}
+
+fn configure(
+    surface: &wgpu::Surface<'_>,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) {
+    configure_with(|| surface.configure(device, config));
+}
+
+/// What a frame does before it acquires a texture.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// The surface is good: acquire and draw.
+    Draw,
+    /// The surface is stale: acquire nothing, and ask for a frame again after this long.
+    Wait(Duration),
+}
+
+/// When a stale surface was last configured again by a frame.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct StaleSurface {
+    last_try: Cell<Option<Instant>>,
+}
+
+impl StaleSurface {
+    /// The gate of a frame begun at `now`: while the surface is stale, `configure_again` (a
+    /// configure through [`configure_with`]) runs if [`CONFIGURE_AGAIN_AFTER`] has passed since
+    /// the last try, and the frame draws if that cleared it.
+    pub fn before_acquire(&self, now: Instant, configure_again: impl FnOnce()) -> Gate {
+        if !surface_stale() {
+            return Gate::Draw;
+        }
+        if let Some(last) = self.last_try.get() {
+            let since = now.saturating_duration_since(last);
+            if since < CONFIGURE_AGAIN_AFTER {
+                return Gate::Wait(CONFIGURE_AGAIN_AFTER - since);
+            }
+        }
+        self.last_try.set(Some(now));
+        configure_again();
+        if surface_stale() { Gate::Wait(CONFIGURE_AGAIN_AFTER) } else { Gate::Draw }
+    }
+
+    /// Begins a frame at `now`: [`Self::before_acquire`], then `acquire`, the surface's texture.
+    /// On a stale surface the texture is not drawn on but presented as it is, cleared, so that
+    /// the presentation paces the frames asked for meanwhile as any frame does (on Wayland
+    /// nothing else would), and the frame after the wait is asked for by a timer.
+    pub fn begin<S, E>(
+        &self,
+        now: Instant,
+        configure_again: impl FnOnce(),
+        acquire: impl FnOnce() -> Result<BeginRendering<S>, E>,
+    ) -> Result<BeginRendering<S>, E> {
+        match self.before_acquire(now, configure_again) {
+            Gate::Draw => acquire(),
+            Gate::Wait(after) => Ok(match acquire()? {
+                BeginRendering::Acquired(surface) => {
+                    BeginRendering::Retry { after, present: Some(surface) }
+                }
+                BeginRendering::Skipped(_) => BeginRendering::Retry { after, present: None },
+                retry @ BeginRendering::Retry { .. } => retry,
+            }),
+        }
+    }
+
+    /// Notes a configure tried at `now` outside [`Self::before_acquire`], and the gate after it.
+    pub fn after_configure(&self, now: Instant) -> Gate {
+        if surface_stale() {
+            self.last_try.set(Some(now));
+            Gate::Wait(CONFIGURE_AGAIN_AFTER)
+        } else {
+            Gate::Draw
+        }
+    }
+}
+
 pub struct WGPUBackend {
     instance: RefCell<Option<wgpu::Instance>>,
     device: RefCell<Option<wgpu::Device>>,
@@ -37,6 +161,7 @@ pub struct WGPUBackend {
     alpha_modes: RefCell<Vec<wgpu::CompositeAlphaMode>>,
     snapshot_output: RefCell<Option<femtovg::renderer::WGPURenderOutput>>,
     pre_present_callback: RefCell<Option<Box<dyn Fn()>>>,
+    stale: StaleSurface,
 }
 
 pub enum WGPUWindowSurface {
@@ -199,6 +324,7 @@ impl GraphicsBackend for WGPUBackend {
             alpha_modes: Default::default(),
             snapshot_output: Default::default(),
             pre_present_callback: Default::default(),
+            stale: Default::default(),
         }
     }
 
@@ -234,38 +360,55 @@ impl GraphicsBackend for WGPUBackend {
         {
             return Ok(BeginRendering::Skipped(DrawOutcome::Skipped));
         }
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) => t,
-            wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(BeginRendering::Skipped(DrawOutcome::Occluded));
-            }
-            wgpu::CurrentSurfaceTexture::Timeout => {
-                return Ok(BeginRendering::Skipped(DrawOutcome::Timeout));
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err("WGPU surface validation error in get_current_texture".into());
-            }
-            stale @ (wgpu::CurrentSurfaceTexture::Outdated
-            | wgpu::CurrentSurfaceTexture::Suboptimal(_)
-            | wgpu::CurrentSurfaceTexture::Lost) => {
-                // `Suboptimal` carries a live `SurfaceTexture`; matched with `_` it is not bound,
-                // so the temporary returned by `get_current_texture()` keeps it alive for the
-                // whole arm — i.e. across the `surface.configure()` below. wgpu forbids
-                // reconfiguring a surface while an acquired surface texture is still alive and
-                // panics with "`SurfaceOutput` must be dropped before a new `Surface` is made".
-                // Drop it first. This is the common FIRST-frame status on Wayland, so without the
-                // drop the renderer panics on startup. (`Outdated`/`Lost` carry nothing → no-op.)
-                drop(stale);
-                let mut device = self.device.borrow_mut();
-                let device = device.as_mut().unwrap();
-                surface.configure(device, self.surface_config.borrow().as_ref().unwrap());
-                match surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(t) => t,
-                    _ => return Ok(BeginRendering::Skipped(DrawOutcome::Occluded)),
+        let acquire = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
+            let frame = match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(t) => t,
+                wgpu::CurrentSurfaceTexture::Occluded => {
+                    return Ok(BeginRendering::Skipped(DrawOutcome::Occluded));
                 }
-            }
+                wgpu::CurrentSurfaceTexture::Timeout => {
+                    return Ok(BeginRendering::Skipped(DrawOutcome::Timeout));
+                }
+                wgpu::CurrentSurfaceTexture::Validation => {
+                    return Err("WGPU surface validation error in get_current_texture".into());
+                }
+                stale @ (wgpu::CurrentSurfaceTexture::Outdated
+                | wgpu::CurrentSurfaceTexture::Suboptimal(_)
+                | wgpu::CurrentSurfaceTexture::Lost) => {
+                    // `Suboptimal` carries a live `SurfaceTexture`; matched with `_` it is not bound,
+                    // so the temporary returned by `get_current_texture()` keeps it alive for the
+                    // whole arm — i.e. across the `surface.configure()` below. wgpu forbids
+                    // reconfiguring a surface while an acquired surface texture is still alive and
+                    // panics with "`SurfaceOutput` must be dropped before a new `Surface` is made".
+                    // Drop it first. This is the common FIRST-frame status on Wayland, so without the
+                    // drop the renderer panics on startup. (`Outdated`/`Lost` carry nothing → no-op.)
+                    drop(stale);
+                    let mut device = self.device.borrow_mut();
+                    let device = device.as_mut().unwrap();
+                    configure(surface, device, self.surface_config.borrow().as_ref().unwrap());
+                    if let Gate::Wait(after) = self.stale.after_configure(Instant::now()) {
+                        return Ok(BeginRendering::Retry { after, present: None });
+                    }
+                    match surface.get_current_texture() {
+                        wgpu::CurrentSurfaceTexture::Success(t) => t,
+                        _ => return Ok(BeginRendering::Skipped(DrawOutcome::Occluded)),
+                    }
+                }
+            };
+            Ok(BeginRendering::Acquired(WGPUWindowSurface::Surface(frame)))
         };
-        Ok(BeginRendering::Acquired(WGPUWindowSurface::Surface(frame)))
+        self.stale.begin(
+            Instant::now(),
+            || {
+                let device = self.device.borrow();
+                configure(
+                    surface,
+                    device.as_ref().unwrap(),
+                    self.surface_config.borrow().as_ref().unwrap(),
+                );
+            },
+            acquire,
+        )
     }
 
     fn submit_commands(&self, commands: <Self::Renderer as femtovg::Renderer>::CommandBuffer) {
@@ -345,8 +488,10 @@ impl GraphicsBackend for WGPUBackend {
             surface_config.width = width.get();
             surface_config.height = height.get();
 
-            surface.configure(device, surface_config);
+            configure(surface, device, surface_config);
         });
+        // A failed resize waits out the limit too, before a frame configures again.
+        let _ = self.stale.after_configure(Instant::now());
         Ok(())
     }
 }
@@ -403,7 +548,7 @@ impl FemtoVGRenderer<WGPUBackend> {
         self.graphics_backend.with_surface(|surface, device, surface_config| {
             if surface_config.alpha_mode != mode {
                 surface_config.alpha_mode = mode;
-                surface.configure(device, surface_config);
+                configure(surface, device, surface_config);
             }
         });
     }
@@ -454,7 +599,7 @@ impl FemtoVGRenderer<WGPUBackend> {
         // browser has laid out the canvas. The subsequent resize event will
         // re-configure with the real size.
         if size.width > 0 && size.height > 0 {
-            surface.configure(&device, &surface_config);
+            configure(&surface, &device, &surface_config);
         }
 
         *self.graphics_backend.instance.borrow_mut() = Some(instance.clone());

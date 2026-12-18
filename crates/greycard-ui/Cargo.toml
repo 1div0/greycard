@@ -50,6 +50,11 @@ slint.workspace = true
 # Used by `panel::pop_menu` to read an open popover's window origin
 # (`PopupWindowLocation`) and by tests to read open menu bounds.
 i-slint-core = { version = "=1.19.0", default-features = false }
+# The renderer the window ships with, Slint's femtovg on wgpu, our
+# vendored copy (`vendor/README.md`), which Slint already carries: the
+# interface re-encoded for a Mac's tagged layer (`layer_space`), and
+# no frame drawn on a surface a failed configure left (`gpu_errors`).
+i-slint-renderer-femtovg = { version = "=1.19.0", default-features = false, features = ["wgpu-30"] }
 bytemuck.workspace = true
 # greycard-render's half and lcms2, feature for feature.
 half = { workspace = true, features = ["bytemuck"] }
@@ -96,6 +101,9 @@ sys-locale = "0.3"
 [features]
 # Nikon High Efficiency raws; off by default, see greycard-core.
 nikon-he = ["greycard-core/nikon-he"]
+# Hooks for checking the window by hand, off by default: `gpu_errors`'s
+# resizes during the first develop (GREYCARD_TEST_RESIZES).
+testing = []
 
 # The icon and the version fields Explorer, the taskbar and the file
 # properties sheet read out of the executable itself. Windows only:
@@ -112,9 +120,6 @@ i-slint-backend-testing = { version = "1.19", features = ["renderer-software"] }
 # Slint's own list of the generic families its text asks for, which
 # `i18n::face` mirrors and a test holds it to.
 i-slint-common = { version = "1.19", features = ["shared-fontique"] }
-# The renderer the window ships with, our vendored copy, for the test
-# of the interface's re-encoding a Mac sets (`layer_space`).
-i-slint-renderer-femtovg = { version = "=1.19.0", default-features = false }
 # The render crate's test helpers, which these tests share (a camera
 # profile, a scratch folder's removal, a watermark picture).
 greycard-render = { path = "../greycard-render", features = ["testing"] }
@@ -191,7 +196,3 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # The window's Metal layer tagged with the monitor's space
 # (`layer_space`). wgpu-hal already carries it on the Mac.
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
-# The interface re-encoded for that space as it is drawn: Slint's
-# femtovg renderer, our vendored copy (`vendor/README.md`), which Slint
-# already carries.
-i-slint-renderer-femtovg = { version = "=1.19.0", default-features = false }

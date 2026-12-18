@@ -1222,6 +1222,8 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                         // on a resize can race its submits, which
                         // wgpu's own handler would make a panic.
                         crate::gpu_errors::install(device, app_weak.clone());
+                        #[cfg(feature = "testing")]
+                        crate::gpu_errors::resize_during_start(app_weak.clone());
                         // And a lost device's callback: the quit and the
                         // start again (`gpu_lost`).
                         let teller =

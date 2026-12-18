@@ -28,15 +28,23 @@
 //! it whose wait the worker leaves alone succeeds. So we log it and
 //! have Slint configure again, as soon as the event loop comes round.
 //! Until then, after a resize, the window and its surface disagree on
-//! the size: each frame Slint draws in the meantime fails validation,
-//! its depth attachment the window's size and its color attachment the
-//! surface's. Those are the failed configure's and not a fault of their
-//! own, so they are let through too, and only while the configure again
-//! is pending. Such a frame still reaches the screen, empty: femtovg
-//! presents the surface texture after the failed submit, and wgpu-core
-//! clears a texture nothing drew to before presenting it (`present.rs`),
-//! so the window flashes black, or see-through under a transparent
-//! alpha mode, until the configure again lands.
+//! the size: wgpu's surface hands out textures that say the new size
+//! while the swapchain is the old one, and a frame drawn on one fails
+//! validation, its stencil the one size and its color target the other.
+//! wgpu drops such a frame's command buffer whole, with the glyphs and
+//! image updates femtovg recorded in it and counts as uploaded, which
+//! then stay blank until a restart (issue 737). So we also tell our
+//! vendored renderer the configure failed, and it acquires and draws no
+//! frame on the surface until a configure succeeds. Its frames configure
+//! again themselves, at most every 100 ms, a frame put off by a timer
+//! rather than asked for at once; so the surface is never stale with
+//! nothing left to configure it, even where our configure again is not
+//! made (a minimized window, which a Mac restores with no resize).
+//! A frame that fails so all the
+//! same, while the configure again is pending, is let through as the
+//! failed configure's; it would reach the screen empty, wgpu-core
+//! clearing a texture nothing drew to before presenting it
+//! (`present.rs`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,6 +74,47 @@ pub(crate) fn install(device: &wgpu::Device, app: slint::Weak<App>) {
     device.on_uncaptured_error(Arc::new(move |error| {
         handle(error, &retry, std::thread::current().id() == window_thread)
     }));
+}
+
+/// For checking issue 737 by hand: with `GREYCARD_TEST_RESIZES` set to
+/// a count, the window is resized that many times, 50 ms apart and
+/// between two sizes, from the moment the worker has the device, so
+/// that resizes land during the first develop as a user's did. Only in
+/// a build with the `testing` feature.
+#[cfg(feature = "testing")]
+pub(crate) fn resize_during_start(app: slint::Weak<App>) {
+    use std::cell::Cell;
+    let Some(count) = std::env::var("GREYCARD_TEST_RESIZES")
+        .ok()
+        .and_then(|n| n.parse::<u32>().ok())
+    else {
+        return;
+    };
+    thread_local! {
+        static TIMER: slint::Timer = slint::Timer::default();
+    }
+    let done = Cell::new(0u32);
+    TIMER.with(|timer| {
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(50),
+            move || {
+                let n = done.get();
+                done.set(n + 1);
+                if n + 1 >= count {
+                    TIMER.with(slint::Timer::stop);
+                }
+                if let Some(app) = app.upgrade() {
+                    let size = if n.is_multiple_of(2) {
+                        slint::LogicalSize::new(1400.0, 1000.0)
+                    } else {
+                        slint::LogicalSize::new(1200.0, 800.0)
+                    };
+                    app.window().set_size(size);
+                }
+            },
+        );
+    });
 }
 
 /// What an uncaptured error is to us.
@@ -172,6 +221,7 @@ fn handle(error: wgpu::Error, retry: &Retry, on_window_thread: bool) {
                 "the window's surface: {}; configuring it again",
                 chain(&error)
             );
+            i_slint_renderer_femtovg::wgpu::surface_configure_failed();
             retry.request();
         }
         Class::StaleFrame => {
@@ -343,7 +393,8 @@ impl Surface for slint::Window {
 /// configure at that size on a minimized window is a swapchain the
 /// driver may not let go; nothing is drawn meanwhile
 /// (`window_events`), and the window's own resize as it comes back
-/// configures the surface.
+/// configures the surface, or, with none, its first frame (the
+/// renderer's `StaleSurface`).
 fn configure_again(surface: &impl Surface) {
     if surface.minimized() {
         return;
@@ -512,6 +563,20 @@ mod tests {
             handle(mismatch("Queue::submit"), &retry, false)
         }));
         assert!(caught.is_err());
+    }
+
+    #[test]
+    fn a_raced_configure_stops_frames_on_the_surface() {
+        // Until a configure succeeds: a frame drawn meanwhile would fail
+        // and lose the glyphs it uploads (issue 737). Only the renderer's
+        // configure clears it, and no test configures a surface.
+        let retry = Retry::new(|_, _, _| {});
+        handle(
+            validation("Surface::configure", ConfigureSurfaceError::GpuWaitTimeout),
+            &retry,
+            true,
+        );
+        assert!(i_slint_renderer_femtovg::wgpu::surface_stale());
     }
 
     #[test]
