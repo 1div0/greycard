@@ -2522,17 +2522,24 @@ fn attempt(
                     retried,
                 );
                 // The ops a failed run got through keep their times, and
-                // the rest is the step's that failed; a run declined at
-                // once took none worth a word.
-                if run.is_err() {
+                // the rest is the step's that failed, named however short:
+                // a failure can come before any wait (a read back refused
+                // at its map), and a warm shader cache leaves the step
+                // little else. A run declined at once, or asked to give
+                // way, took none worth a word.
+                if let Err(e) = &run {
                     let done: f64 = seconds[timed..].iter().map(|t| t.seconds).sum();
                     let name = match i + places.len() - placed {
                         at if at < end => steps_name(steps, at),
                         _ => "download",
                     };
                     let mut lost = StageTime::since(name, On::GivenUp, started);
-                    lost.seconds -= done;
-                    if lost.seconds >= StageTime::WORTH_SAYING {
+                    lost.seconds = (lost.seconds - done).max(0.0);
+                    let declined = matches!(
+                        e,
+                        greycard_gpu::Error::Unsupported(_) | greycard_gpu::Error::GaveWay
+                    );
+                    if !declined || lost.seconds >= StageTime::WORTH_SAYING {
                         seconds.push(lost);
                     }
                 }
@@ -3005,8 +3012,10 @@ fn plain_for_pair(
             }
             Err(e) => lent.failed = Some(e),
         }
+        // A failure is named however short; a decline only when it
+        // took long enough to show.
         let lost = StageTime::since(NAME, On::GivenUp, started);
-        if lost.seconds >= StageTime::WORTH_SAYING {
+        if lent.failed.is_some() || lost.seconds >= StageTime::WORTH_SAYING {
             times.push(lost);
         }
         started = Instant::now();
