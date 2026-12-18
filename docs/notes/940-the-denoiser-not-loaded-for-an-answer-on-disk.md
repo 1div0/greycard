@@ -1,4 +1,4 @@
-# The learned denoiser not loaded for an answer on disk
+# §940. The learned denoiser not loaded for an answer on disk
 
 An answer in the denoise cache is keyed by the tile the denoiser runs
 at and whether its fp16 file runs, and both were known only once it
