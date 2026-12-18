@@ -24,6 +24,16 @@
 //! masks' detail bands, which are made again beside the develop and
 //! would cost the shelf as much as the base.
 //!
+//! A raw's decode is kept beside its base ([`Decoded`]) and counted
+//! with it: an open of the same file, as the file system still says it
+//! is, takes it rather than decoding the file again ([`Shelf::decoded`]).
+//! The key's word from the decode is then the kept decode's own, so
+//! the file's stat and a hash of its first and last 64 KB ([`Ends`])
+//! say the bytes are the same: where the stat is the length and the
+//! modification time alone (not Unix), the hash is what sees a tag
+//! written in place by a tool that keeps both. A rewrite between the
+//! two blocks that keeps both is not seen there.
+//!
 //! What is held is held under a budget of bytes ([`Budget::user`]),
 //! the least recently left going first. The base of the open frame is
 //! not on the shelf and is never counted against it: a base is taken
@@ -214,10 +224,83 @@ impl FileKey {
     }
 }
 
+/// How much of a file's head, and of its tail, [`Ends`] hashes: the
+/// head the content hash reads.
+const END: usize = greycard_library::hash::HEAD;
+
+/// A hash of a file's first and last 64 KB and its length, where a
+/// raw's tags are: in its head for most, and at its end for a DNG
+/// whose first directory is written after its pixels, as the ones
+/// greycard writes are. A tag written in place moves it whatever the
+/// file system says of the file after.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Ends(blake3::Hash);
+
+impl Ends {
+    /// The hash of the file at `path` as it is on the disk now; `None`
+    /// when it cannot be read, and then no decode of it is kept or
+    /// taken.
+    pub(super) fn of(path: &Path) -> Option<Self> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = std::fs::File::open(path).ok()?;
+        let len = file.metadata().ok()?.len();
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&len.to_le_bytes());
+        let mut block = vec![0u8; END];
+        let head = usize::try_from(len).map_or(END, |l| l.min(END));
+        file.read_exact(&mut block[..head]).ok()?;
+        hasher.update(&block[..head]);
+        // The last block, less what the first held of it. A `usize` is
+        // at most 64 bits on every target greycard builds for, so the
+        // widenings lose nothing.
+        let from = len.saturating_sub(END as u64).max(head as u64);
+        let tail = usize::try_from(len - from).ok()?;
+        if tail > 0 {
+            file.seek(SeekFrom::Start(from)).ok()?;
+            file.read_exact(&mut block[..tail]).ok()?;
+            hasher.update(&block[..tail]);
+        }
+        Some(Self(hasher.finalize()))
+    }
+}
+
+/// What a raw's decode gave, kept beside its base: an open of the same
+/// file, as the file system and the file's ends still say it is, takes
+/// it rather than decoding the file again ([`Shelf::decoded`]).
+#[derive(Clone)]
+pub(super) struct Decoded {
+    pub input: Input,
+    pub metadata: Arc<greycard_core::decode::RawMetadata>,
+    /// The file's ends as they were read just before its decode.
+    pub ends: Ends,
+}
+
+impl Decoded {
+    fn bytes(&self) -> u64 {
+        kept_bytes(&self.input)
+    }
+}
+
+/// The bytes the shelf counts for `input` kept beside a base: a raw's
+/// samples. A picture's decode is not kept.
+pub(super) fn kept_bytes(input: &Input) -> u64 {
+    match input {
+        // A `usize` length is at most 64 bits on every target greycard
+        // builds for, so the widening loses nothing.
+        Input::Raw(f) => match &f.samples {
+            greycard_core::raw::Samples::U16(v) => v.len() as u64 * 2,
+            greycard_core::raw::Samples::F32(v) => v.len() as u64 * 4,
+        },
+        Input::Picture { .. } => 0,
+    }
+}
+
 /// What a frame left behind kept.
 pub(super) struct Shelved {
     file: FileKey,
     held: FrameKept,
+    /// The decode the base was made from, when it was kept with it.
+    decoded: Option<Decoded>,
     bytes: u64,
 }
 
@@ -475,20 +558,53 @@ impl Shelf {
     /// `stands_in` says whether the learned denoiser the frame's edit
     /// asks for is still not to be had ([`Shelf::takes`]). Whether the
     /// base was put.
-    pub(super) fn put(&mut self, file: FileKey, mut held: FrameKept, stands_in: bool) -> bool {
+    #[cfg(test)]
+    pub(super) fn put(&mut self, file: FileKey, held: FrameKept, stands_in: bool) -> bool {
+        self.put_decoded(file, held, stands_in, None)
+    }
+
+    /// [`Shelf::put`], with the decode the base was made from kept
+    /// beside it and counted against the budget. A decode is kept only
+    /// for a raw whose key holds what its decode said.
+    pub(super) fn put_decoded(
+        &mut self,
+        file: FileKey,
+        mut held: FrameKept,
+        stands_in: bool,
+        decoded: Option<Decoded>,
+    ) -> bool {
         if !Self::takes(&held, stands_in) {
             return false;
         }
         held.kept.shelve();
         held.planes = None;
         held.from_shelf = false;
-        let bytes = held.bytes();
+        let decoded = decoded.filter(|d| matches!(d.input, Input::Raw(_)) && file.frame.is_some());
+        let bytes = held.bytes() + decoded.as_ref().map_or(0, Decoded::bytes);
         if !self.budget.holds(1, bytes) {
             return false;
         }
         self.held.retain(|s| !Self::replaced(s, &file, &held));
-        self.held.push_front(Shelved { file, held, bytes });
+        self.held.push_front(Shelved {
+            file,
+            held,
+            decoded,
+            bytes,
+        });
         true
+    }
+
+    /// The decode kept beside a base of the file at `path`, made when
+    /// the file system said of it what it says now (`stat`) and its
+    /// ends hashed as they hash now (`ends`): the same bytes, so an
+    /// open takes it rather than decoding them again.
+    pub(super) fn decoded(&self, path: &Path, stat: &Stat, ends: &Ends) -> Option<Decoded> {
+        self.held
+            .iter()
+            .filter(|s| s.file.path == path && s.file.stat == *stat)
+            .filter_map(|s| s.decoded.as_ref())
+            .find(|d| d.ends == *ends)
+            .cloned()
     }
 
     /// What the frame `file` kept, taken off the shelf, when a walk of
@@ -608,12 +724,13 @@ impl Shelf {
         &self,
         file: &FileKey,
         held: &FrameKept,
+        decoded: Option<&Decoded>,
         keep: &[PathBuf],
     ) -> Option<PathBuf> {
         self.pushes_out_where(
             |s| Self::replaced(s, file, held),
             &file.path,
-            held.bytes(),
+            held.bytes() + decoded.map_or(0, Decoded::bytes),
             keep,
         )
     }
@@ -947,6 +1064,33 @@ mod tests {
     /// The key of a file on disk: read before the decode with nothing
     /// of the frame, then given the decoded frame's body, size, and
     /// orientation.
+    /// The hash of a file's ends moves with a byte of its first 64 KB
+    /// or of its last, whatever the file's length, and not with one
+    /// between the two.
+    #[test]
+    fn the_ends_hash_moves_with_the_head_and_the_tail_alone() {
+        let dir = crate::testing::scratch_dir("shelf-ends");
+        let path = dir.join("ends.bin");
+        let moved = |len: usize, at: usize| {
+            let mut bytes: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+            std::fs::write(&path, &bytes).expect("the file written");
+            let before = Ends::of(&path).expect("its ends");
+            bytes[at] ^= 0xff;
+            std::fs::write(&path, &bytes).expect("the file written again");
+            Ends::of(&path).expect("its ends") != before
+        };
+        // Shorter than a block, and shorter than two.
+        assert!(moved(1000, 0) && moved(1000, 999));
+        assert!(moved(END + 1000, END - 1) && moved(END + 1000, END));
+        // Longer than two: the blocks' edges, and the bytes between.
+        let len = 3 * END;
+        assert!(moved(len, 0) && moved(len, END - 1));
+        assert!(moved(len, len - END) && moved(len, len - 1));
+        assert!(!moved(len, END) && !moved(len, len - END - 1));
+        assert!(Ends::of(&dir.join("none.bin")).is_none());
+        crate::testing::remove_dir_retry(&dir);
+    }
+
     #[test]
     fn a_key_takes_the_decoded_frame() {
         let dir = std::env::temp_dir().join(format!("greycard-shelf-{}", std::process::id()));
@@ -1131,12 +1275,12 @@ mod tests {
         let mut turned = base(&edit, 1, 64, 48);
         turned.kept.shelve();
         assert_eq!(
-            shelf.pushes_out_of(&file("own"), &turned, &keep),
+            shelf.pushes_out_of(&file("own"), &turned, None, &keep),
             Some(PathBuf::from("named"))
         );
         let mut same = base(&edit, 0, 64, 48);
         same.kept.shelve();
-        assert_eq!(shelf.pushes_out_of(&file("own"), &same, &keep), None);
+        assert_eq!(shelf.pushes_out_of(&file("own"), &same, None, &keep), None);
         assert_eq!(
             shelf.pushes_out_before(&file("own"), big, &keep),
             Some(PathBuf::from("named"))

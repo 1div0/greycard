@@ -35,6 +35,31 @@ pub(super) fn open_told(
     timed_open(path)
 }
 
+/// The open of a raw from its decode kept on the shelf
+/// ([`super::shelf::Shelf::decoded`]): the frame the file's bytes gave
+/// when the file system and the file's ends said of it what they say
+/// now. Said in the log
+/// as [`timed_open`] says a decode, and told to the thumbnails' frames
+/// as a decode is.
+pub(super) fn kept_open(
+    path: &std::path::Path,
+    kept: super::shelf::Decoded,
+) -> (Input, Arc<greycard_core::decode::RawMetadata>) {
+    if let Input::Raw(f) = &kept.input {
+        let name = super::engine::file_label(path);
+        tracing::info!(
+            "opened {name}: {} {} {}x{} from its decode on the shelf",
+            f.make,
+            f.model,
+            f.width,
+            f.height
+        );
+        super::prefetch::tap(&format!("the decode of {name} from the shelf"));
+        crate::edited_pictures::note_decoded(path, f.shot.camera_frame);
+    }
+    (kept.input, kept.metadata)
+}
+
 /// `open`, with a line in the log for what it was and how long it took.
 pub(super) fn timed_open(
     path: &std::path::Path,

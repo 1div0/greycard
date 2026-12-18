@@ -67,7 +67,7 @@ use self::decode::open;
 use self::develop::develop_job;
 use self::{
     base::{FrameKept, KeptMaskPicture, Stages, WorkerModels, spent, timed, window_steps},
-    decode::{lens_report, open_told, timed_open},
+    decode::{kept_open, lens_report, open_told, timed_open},
     develop::{Round, develop_aside, develop_round},
     engine::{left_out_of, left_out_words, run},
     export::{Written, export_open, export_other, seeded, walk_for_export},
