@@ -92,6 +92,8 @@ and Diffusion, and a Lens blur by the picture's depth.
       preset...", and "Add to {}" (read aloud only)
 - [ ] The LOOK section's line under a running fit signed off (PR 708):
       "Fitting look..."
+- [ ] Shortcuts under the Korean input: a table from the 2-set letters
+      to the keys under them (issue 720)
 - [ ] Background decodes held to the memory the machine has: thumbnails,
       previews, and edited frames' pictures counted by picture size, so
       a library of 64 MP scans is not killed for memory (issue 328)
@@ -698,6 +700,9 @@ What we mean to build, in no order within a theme.
       grouped into brackets by their exposure steps, each bracket
       merged, and the results stitched; today each bracket is merged
       by hand first (issue 246)
+- [ ] A Lightroom catalog import adds as roots only the folders that
+      hold the catalog's photos, not Lightroom's top folders whole
+      (issue 642)
 
 ### Export and interop with other apps
 
@@ -819,6 +824,10 @@ What we mean to build, in no order within a theme.
       59, 2026-11-06); a batch from the command line is timed (§761)
 - [ ] The walk of the looks folder off the window's thread: it runs
       at each open of LOOK (§790)
+- [ ] The learned denoiser on an Intel NPU through ONNX Runtime's
+      OpenVINO provider, its libraries fetched only on machines with an
+      NPU, used where the race finds it quicker (issue 696, offered as a
+      pull request)
 
 ### Platforms, packaging, and code health
 

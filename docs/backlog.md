@@ -144,6 +144,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The original Olympus E-M5's ORFs refused with "Couldn't find a
       decoder for make OLYMPUS" in a tester's log; wants a sample
       (pixls 61420, 2026-12-10)
+- [ ] A Lightroom preset's Color noise reduction brought across, onto a
+      color strength of the profiled denoise once it has one (issue 420)
 
 ### Masks, fill, and models
 
@@ -1022,10 +1024,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       darktable's Shift+Ctrl+T and B do (discussion 602, 2026-12-17)
 - [ ] The scopes in a section of their own with an icon, every scope one
       height, and that height dragged taller or shorter (issue 709)
-- [ ] Shortcuts that work with a non-Latin input (Korean, Russian,
-      Greek): keys are matched by the text a press types, so another
-      script's letters match nothing; Slint passes no physical key
-      (issue 720)
+- [ ] Shortcuts that work with any non-Latin input (Russian, Greek, and
+      the rest; Korean has a table of its own): keys are matched by the
+      text a press types, and Slint passes no physical key, so this
+      waits on a request upstream (issue 720)
 
 ## Leftovers
 
