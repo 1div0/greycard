@@ -421,6 +421,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] A re-walk skips a folder whose own time has not changed, where the
+      file system keeps it; about five round trips a file today (issue
+      389, §950)
 - [ ] Compare on Developed at 1:1 from the raw's own develop, where
       every tile shows the camera JPEG today, for checking focus on
       bursts (issues 643 and 654)

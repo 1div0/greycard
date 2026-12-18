@@ -1291,6 +1291,7 @@ fn a_lane_gone_with_its_pass_set_aside_has_its_root_walked_again() {
         removed: &[],
         retries: &mut retries,
         look_again: LOOK_AGAIN,
+        walked_whole: &mut Vec::new(),
     };
     let said = RefCell::new(Vec::new());
     let told = |t: Told| said.borrow_mut().push(t);
@@ -1373,6 +1374,7 @@ macro_rules! put_over {
             removed: &[],
             retries: $retries,
             look_again: LOOK_AGAIN,
+            walked_whole: &mut Vec::new(),
         }
     };
 }
@@ -4048,6 +4050,7 @@ fn walks_tried_again_are_bounded_and_back_off() {
         removed: &[],
         retries: &mut retries,
         look_again: LOOK_AGAIN,
+        walked_whole: &mut Vec::new(),
     };
     // Each wait as the clock read just after and just before its call
     // would have it: the exact wait lies between, whatever the clock
@@ -4106,6 +4109,7 @@ fn landed(root: &Path, away: bool, report: Report) -> (Vec<Told>, Vec<Parked>) {
         removed: &[],
         retries: &mut retries,
         look_again: LOOK_AGAIN,
+        walked_whole: &mut Vec::new(),
     };
     pass_back(
         Handed {
@@ -5411,4 +5415,357 @@ fn a_failed_read_is_tried_once_more() {
 fn metadata_on_screen(app: &crate::App) {
     app.set_grid_open(true);
     app.set_filter_metadata_open(true);
+}
+
+/// The walks in the queue: a root no walk had reached goes ahead of the
+/// re-walks of those walked before, behind those like it asked for
+/// before it; roots added go ahead of all of them in the order added;
+/// a root back waits behind the roots never walked (issue 389).
+#[test]
+fn roots_never_walked_queue_ahead_of_the_re_walks_in_their_order() {
+    let root = |n: &str| PathBuf::from(format!("/r/{n}"));
+    let (open, a, b, c, d, back) = (
+        root("open"),
+        root("a"),
+        root("b"),
+        root("c"),
+        root("d"),
+        root("back"),
+    );
+    let mut fresh = Vec::new();
+    let mut q: VecDeque<Background> = VecDeque::new();
+    // The launch's order: the open folder's root first, walked before.
+    queue(&mut q, Background::Root(open.clone()));
+    queue_fresh(&mut q, &mut fresh, a.clone());
+    queue_fresh(&mut q, &mut fresh, b.clone());
+    // Asked again: not doubled, and not moved.
+    queue_fresh(&mut q, &mut fresh, a.clone());
+    queue(&mut q, Background::Change(Change::Folder(open.join("x"))));
+    queue_back(&mut q, &fresh, back.clone());
+    queue_fresh(&mut q, &mut fresh, c.clone());
+    assert_eq!(
+        Vec::from(q.clone()),
+        vec![
+            Background::Change(Change::Folder(open.join("x"))),
+            Background::Root(a.clone()),
+            Background::Root(b.clone()),
+            Background::Root(c.clone()),
+            Background::Change(Change::Tree(back.clone())),
+            Background::Root(open.clone()),
+        ]
+    );
+    // No root waiting that no walk had reached: a root back goes where
+    // the watcher's passes go.
+    let mut q: VecDeque<Background> = VecDeque::new();
+    queue(&mut q, Background::Root(open.clone()));
+    queue_back(&mut q, &[], back.clone());
+    assert_eq!(
+        Vec::from(q),
+        vec![
+            Background::Change(Change::Tree(back)),
+            Background::Root(open)
+        ]
+    );
+    // Added in one ask: ahead in the order added.
+    let mut q: VecDeque<Background> = VecDeque::new();
+    queue(&mut q, Background::Root(a.clone()));
+    for job in [Background::Root(c.clone()), Background::Root(d.clone())]
+        .into_iter()
+        .rev()
+    {
+        queue_ahead(&mut q, job);
+    }
+    assert_eq!(
+        Vec::from(q),
+        vec![
+            Background::Root(c),
+            Background::Root(d),
+            Background::Root(a)
+        ]
+    );
+}
+
+/// Four roots and a library: `open` walked before, the others never.
+/// Its rows are there either way; `marked`, its walk is marked whole as
+/// a walk's landing marks it, else it is a library from before the marks.
+fn roots_walked_and_not(
+    what: &str,
+    guard: Guard,
+    marked: bool,
+) -> (
+    crate::testing::Scratch,
+    [PathBuf; 4],
+    Indexer,
+    mpsc::Receiver<Told>,
+) {
+    let dir = scratch(what);
+    let at = dunce::canonicalize(&*dir).unwrap();
+    let roots = ["open", "first", "far", "next"].map(|n| at.join(n));
+    for (i, root) in roots.iter().enumerate() {
+        for (j, folder) in ["day", "more"].into_iter().enumerate() {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+            write_frame(
+                &root.join(folder).join("x.tif"),
+                &R6,
+                (2 * i + j) as u16 + 1,
+            );
+        }
+    }
+    let path = dir.join("data").join("library.sqlite");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut lib = Library::open(&path).unwrap();
+    lib.index_tree(&roots[0], &mut |_| {}).unwrap();
+    if marked {
+        lib.mark_walked_whole(&roots[0]).unwrap();
+    }
+    drop(lib);
+    let (tx, rx) = mpsc::channel();
+    let indexer = Indexer::start_with(
+        path,
+        move |told| {
+            let _ = tx.send(told);
+        },
+        guard,
+    )
+    .expect("the indexer starts");
+    wait_for(&rx, &|t| matches!(t, Told::Opened(_)));
+    (dir, roots, indexer, rx)
+}
+
+/// The launch's walks in the order they land, the skipped among them.
+fn walks_landed(rx: &mpsc::Receiver<Told>, n: usize) -> Vec<(PathBuf, bool)> {
+    (0..n)
+        .map(|_| {
+            match wait_for(rx, &|t| {
+                matches!(t, Told::Skipped { .. } | Told::Background { .. })
+            }) {
+                Told::Skipped { root, .. } => (root, false),
+                Told::Background { path, error, .. } => {
+                    assert_eq!(error, None);
+                    (path, true)
+                }
+                _ => unreachable!(),
+            }
+        })
+        .collect()
+}
+
+/// The open folder under a root walked before (a large share): its
+/// folder pass still first, then the roots no walk had reached, in the
+/// launch's order, one that does not answer skipped and the next walked
+/// all the same, and the open folder's root's re-walk last (issue 389).
+#[test]
+fn the_launch_walks_roots_never_walked_before_the_open_folders_root() {
+    let guard = Guard {
+        answers: Box::new(|root| !root.ends_with("far")),
+        ..Guard::default()
+    };
+    let (dir, [open, first, far, next], indexer, rx) =
+        roots_walked_and_not("never-walked-first", guard, true);
+    indexer.folders(vec![open.join("day")], 1);
+    indexer.launch(
+        vec![open.clone(), first.clone(), far.clone(), next.clone()],
+        Vec::new(),
+    );
+    let told = wait_for(&rx, &|t| {
+        matches!(
+            t,
+            Told::Indexed { .. } | Told::Skipped { .. } | Told::Background { .. }
+        )
+    });
+    assert!(
+        matches!(told, Told::Indexed { .. }),
+        "the open folder first: {told:?}"
+    );
+    assert_eq!(
+        walks_landed(&rx, 4),
+        [(first, true), (far, false), (next, true), (open, true)]
+    );
+    indexer.stop(Duration::from_secs(20));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The open folder under a root no walk had reached: listed first, and
+/// the rows its pass wrote do not put its root behind the others never
+/// walked; it is walked first of them, as the launch asks.
+#[test]
+fn the_open_folders_root_never_walked_stays_first() {
+    let (dir, [walked, opened, _, next], indexer, rx) =
+        roots_walked_and_not("open-never-walked", Guard::default(), true);
+    indexer.folders(vec![opened.join("day")], 1);
+    let told = wait_for(&rx, &|t| matches!(t, Told::Indexed { .. }));
+    assert!(matches!(told, Told::Indexed { .. }));
+    indexer.launch(
+        vec![opened.clone(), walked.clone(), next.clone()],
+        Vec::new(),
+    );
+    assert_eq!(
+        walks_landed(&rx, 3),
+        [(opened, true), (next, true), (walked, true)]
+    );
+    indexer.stop(Duration::from_secs(20));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// The library's path in [`roots_walked_and_not`]'s scratch folder.
+fn library_in(dir: &Path) -> PathBuf {
+    dir.join("data").join("library.sqlite")
+}
+
+/// The reporter's case: folders under a root browsed in a session that
+/// ended before its walk landed wrote rows, and no mark. At the next
+/// launch the root is still walked ahead of the re-walk (issue 389).
+#[test]
+fn a_root_with_rows_from_folder_passes_alone_is_still_walked_first() {
+    let (dir, [open, first, _, next], indexer, rx) =
+        roots_walked_and_not("rows-not-walked", Guard::default(), true);
+    indexer.stop(Duration::from_secs(20));
+    {
+        let mut lib = Library::open(&library_in(&dir)).unwrap();
+        for folder in ["day", "more"] {
+            lib.index_folder(&first.join(folder), &mut |_| {}).unwrap();
+        }
+    }
+    let (tx, rx2) = mpsc::channel();
+    drop(rx);
+    let indexer = Indexer::start_with(
+        library_in(&dir),
+        move |told| {
+            let _ = tx.send(told);
+        },
+        Guard::default(),
+    )
+    .expect("the indexer starts");
+    wait_for(&rx2, &|t| matches!(t, Told::Opened(_)));
+    indexer.launch(vec![open.clone(), first.clone(), next.clone()], Vec::new());
+    assert_eq!(
+        walks_landed(&rx2, 3),
+        [
+            (first.clone(), true),
+            (next.clone(), true),
+            (open.clone(), true)
+        ]
+    );
+    indexer.stop(Duration::from_secs(20));
+    let mut lib = Library::open(&library_in(&dir)).unwrap();
+    for root in [&open, &first, &next] {
+        assert!(lib.walked_whole(root).unwrap(), "{}", root.display());
+    }
+    drop(lib);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A walk cut short (the editor quit while it ran) leaves no mark; one
+/// that landed whole before it does.
+#[test]
+fn a_walk_cut_short_leaves_no_mark() {
+    let released = Arc::new(AtomicBool::new(false));
+    let let_go = released.clone();
+    let entered = Arc::new(AtomicBool::new(false));
+    let reached = entered.clone();
+    let guard = Guard {
+        answers: Box::new(|_| true),
+        each_file: Some(Arc::new(move |file: &Path| {
+            let held = file.components().any(|c| c.as_os_str() == "next");
+            if held {
+                reached.store(true, Ordering::SeqCst);
+            }
+            while held && !let_go.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })),
+        ..Guard::default()
+    };
+    let (dir, [_, first, _, next], indexer, rx) = roots_walked_and_not("cut-short", guard, true);
+    indexer.launch(vec![first.clone(), next.clone()], Vec::new());
+    assert_eq!(walks_landed(&rx, 1), [(first.clone(), true)]);
+    // Quit once `next`'s walk is held at its first file, so it is cut.
+    let until = Instant::now() + Duration::from_secs(20);
+    while !entered.load(Ordering::SeqCst) {
+        assert!(Instant::now() < until, "next's walk never began");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    indexer.stop(Duration::from_secs(20));
+    released.store(true, Ordering::SeqCst);
+    let mut lib = Library::open(&library_in(&dir)).unwrap();
+    assert!(lib.walked_whole(&first).unwrap());
+    assert!(!lib.walked_whole(&next).unwrap());
+    drop(lib);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A library from before the marks: at its first launch its roots with
+/// rows are marked walked, so the one walked before keeps its place
+/// behind those never walked; the seeding is not done again.
+#[test]
+fn a_library_from_before_the_marks_is_seeded_from_its_rows() {
+    let (dir, roots, indexer, rx) = roots_walked_and_not("seeded", Guard::default(), false);
+    let [open, first, far, next] = roots.clone();
+    indexer.seed_walked(roots.to_vec());
+    indexer.launch(
+        vec![open.clone(), first.clone(), far.clone(), next.clone()],
+        Vec::new(),
+    );
+    assert_eq!(
+        walks_landed(&rx, 4),
+        [
+            (first.clone(), true),
+            (far.clone(), true),
+            (next.clone(), true),
+            (open.clone(), true)
+        ]
+    );
+    indexer.stop(Duration::from_secs(20));
+    let mut lib = Library::open(&library_in(&dir)).unwrap();
+    lib.forget_walked_whole(&open).unwrap();
+    assert_eq!(
+        lib.seed_walked_whole(&roots).unwrap(),
+        None,
+        "once a library"
+    );
+    assert!(!lib.walked_whole(&open).unwrap());
+    drop(lib);
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A root taken out of the library and added again is walked as one never
+/// walked: its mark goes with it, and the launch's order puts it first.
+#[test]
+fn a_root_taken_out_loses_its_mark() {
+    let (dir, [open, first, _, _], indexer, rx) =
+        roots_walked_and_not("taken-out", Guard::default(), true);
+    indexer.forget_pending_under(open.clone());
+    indexer.launch(vec![open.clone(), first.clone()], Vec::new());
+    assert_eq!(
+        walks_landed(&rx, 2),
+        [(open.clone(), true), (first.clone(), true)]
+    );
+    indexer.stop(Duration::from_secs(20));
+    crate::testing::remove_dir_retry(&dir);
+}
+
+/// A root added in the first session of a build with the marks, before
+/// the launch's seed comes: the rows its folders' passes wrote do not get
+/// it marked walked; the root with rows from before is.
+#[test]
+fn a_root_added_before_the_seed_is_not_marked_from_its_rows() {
+    let (dir, [open, first, _, _], indexer, rx) =
+        roots_walked_and_not("added-before-seed", Guard::default(), false);
+    // Held: the added root's walk does not land and mark it.
+    indexer.hold(true);
+    indexer.added(vec![first.clone()]);
+    indexer.folders(vec![first.join("day")], 1);
+    let told = wait_for(&rx, &|t| matches!(t, Told::Indexed { .. }));
+    assert!(matches!(told, Told::Indexed { .. }));
+    indexer.seed_walked(vec![open.clone(), first.clone()]);
+    // A folder's pass asked after it, and landed: the seed, taken in the
+    // order asked, is done before the stop, which drops what waits.
+    indexer.folders(vec![open.join("day")], 2);
+    wait_for(&rx, &|t| matches!(t, Told::Indexed { .. }));
+    indexer.stop(Duration::from_secs(20));
+    let mut lib = Library::open(&library_in(&dir)).unwrap();
+    assert!(lib.walked_whole(&open).unwrap());
+    assert!(!lib.walked_whole(&first).unwrap());
+    drop(lib);
+    crate::testing::remove_dir_retry(&dir);
 }

@@ -122,6 +122,8 @@ design note behind it.
 
 ### Library
 
+- A folder added to the library is indexed right away, ahead of the launch's re-check of large folders already known (issue 389)
+  ([§950](https://github.com/jessolmstead/greycard/blob/master/docs/notes/950-roots-never-walked-go-first.md)).
 - Thumbnails and previews made in the background wait their turn for memory, so a folder of very large scans no longer gets the editor killed (issue 328)
   ([§947](https://github.com/jessolmstead/greycard/blob/master/docs/notes/947-a-memory-gate-on-background-decodes.md)).
 - A frame whose sidecar this build cannot read develops under default settings instead of staying black, and keeps its warning. Thanks to @nickwoo (PR 691)!

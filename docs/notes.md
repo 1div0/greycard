@@ -961,3 +961,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§947. A memory gate on the background's decodes](notes/947-a-memory-gate-on-background-decodes.md) (2026-12-17)
 - [§948. The denoise cache's read in one pass](notes/948-the-denoise-cache-read-in-one-pass.md) (2026-12-17)
 - [§949. A faster move into the working space](notes/949-a-faster-move-into-the-working-space.md) (2026-12-17)
+- [§950. Roots never walked go first](notes/950-roots-never-walked-go-first.md) (2026-12-18)

@@ -476,6 +476,12 @@ fn take_launch(st: &mut State, launch: Launch) {
     // A root taken out meanwhile is not passed over; one added
     // meanwhile asked for its own pass.
     order.retain(|r| st.views.library.roots.list().contains(r));
+    // Every root, the offline among them, ahead of the launch's ask: a
+    // library from before the walked marks has its roots with rows
+    // marked so, once, and keeps its order.
+    if let Some(indexer) = &st.views.index {
+        indexer.seed_walked(st.views.library.roots.list().to_vec());
+    }
     // With the mounts below the local roots that the same look found, in
     // one ask, so the launch passes leave them out.
     if !order.is_empty()

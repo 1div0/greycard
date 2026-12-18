@@ -101,6 +101,9 @@ enum Ask {
     /// Drop the archive writes owed by frames under this root, or to
     /// it: the root was taken out of the library (§233).
     ForgetPendingUnder(PathBuf),
+    /// Every root in the library, at a launch: those with rows marked
+    /// walked, once a library ([`Library::seed_walked_whole`]).
+    SeedWalked(Vec<PathBuf>),
     /// Take these files' rows from the first path to the second: the
     /// window moved the files itself (Move rejects, Move back).
     Moved(Vec<(PathBuf, PathBuf)>),
@@ -700,6 +703,12 @@ impl Indexer {
         self.ask(Ask::ForgetPendingUnder(root));
     }
 
+    /// Every root in the library, at a launch, ahead of its ask: see
+    /// [`Ask::SeedWalked`].
+    pub(crate) fn seed_walked(&self, roots: Vec<PathBuf>) {
+        self.ask(Ask::SeedWalked(roots));
+    }
+
     /// Take the rows of files the window has moved, each from the
     /// first path to the second, and read each again where it is now.
     /// Told rather than found: a pass over a folder the move emptied
@@ -935,6 +944,61 @@ fn ahead_of_walks(background: &VecDeque<Background>) -> usize {
         .iter()
         .position(|b| matches!(b, Background::Root(_) | Background::Poll(_)))
         .unwrap_or(background.len())
+}
+
+/// A root that no walk has reached: its walk ahead of the walks of the
+/// roots walked before (the launch's and the timer's) and of a root
+/// back, behind the roots like it asked for before it, so those are
+/// walked in the order they were added. A launch's re-walk of a large
+/// share took hours from the top, and a root added after it was never
+/// reached (issue 389).
+fn queue_fresh(background: &mut VecDeque<Background>, fresh: &mut Vec<PathBuf>, root: PathBuf) {
+    if !fresh.contains(&root) {
+        fresh.push(root.clone());
+    }
+    let job = Background::Root(root);
+    if background.contains(&job) {
+        return;
+    }
+    background.insert(ahead_of_rewalks(background, fresh), job);
+}
+
+/// A root back, walked for what changed while it was away: behind the
+/// watcher's passes and the walks of the roots no walk has reached,
+/// ahead of the rest. Behind those on purpose: a share back after a
+/// night away is walked from its top, as long as a launch's re-walk of
+/// it, and the roots never walked would wait that long empty again
+/// (issue 389); what changed on it waits instead, its rows as they were.
+fn queue_back(background: &mut VecDeque<Background>, fresh: &[PathBuf], root: PathBuf) {
+    let job = Background::Change(Change::Tree(root));
+    if background.contains(&job) {
+        return;
+    }
+    background.insert(ahead_of_rewalks(background, fresh), job);
+}
+
+/// The roots whose own walk landed whole marked so in the library, for
+/// the next launch to walk them behind the roots never walked; no longer
+/// among those.
+fn mark_walked(lib: &mut Library, walked: &mut Vec<PathBuf>, fresh: &mut Vec<PathBuf>) {
+    for root in walked.drain(..) {
+        fresh.retain(|r| *r != root);
+        if let Err(e) = lib.mark_walked_whole(&root) {
+            tracing::warn!("index: {}: not marked walked: {e}", root.display());
+        }
+    }
+}
+
+/// Where a walk goes that is ahead of the re-walks: past the first
+/// walks waiting that are of roots no walk had reached.
+fn ahead_of_rewalks(background: &VecDeque<Background>, fresh: &[PathBuf]) -> usize {
+    let first = ahead_of_walks(background);
+    first
+        + background
+            .iter()
+            .skip(first)
+            .take_while(|b| matches!(b, Background::Root(r) if fresh.contains(r)))
+            .count()
 }
 
 /// The timer's tick over a root on a network mount: a tree pass over
@@ -1724,7 +1788,13 @@ fn serve(
     let mut left_out: Vec<PathBuf> = Vec::new();
     // By share: what is stuck on it, as [`leave_stuck`] keeps it.
     let mut stuck: HashMap<PathBuf, HeldShare> = HashMap::new();
+    // The roots asked to be walked that no walk had reached: their
+    // walks go ahead of the re-walks ([`ahead_of_rewalks`], issue 389).
+    let mut fresh: Vec<PathBuf> = Vec::new();
+    // The roots whose own walk landed whole since the last turn.
+    let mut walked_whole: Vec<PathBuf> = Vec::new();
     loop {
+        mark_walked(&mut lib, &mut walked_whole, &mut fresh);
         if leaving() {
             if let Some(lane) = lane.take() {
                 lane.finish(LANE_LEAVE);
@@ -1744,9 +1814,11 @@ fn serve(
                 removed: &removed,
                 retries: &mut retries,
                 look_again: guard.look_again,
+                walked_whole: &mut walked_whole,
             },
             told,
         );
+        mark_walked(&mut lib, &mut walked_whole, &mut fresh);
         let mut index = 0;
         while index < hung.folders.len() {
             match hung.folders[index].aside.end.take() {
@@ -1932,6 +2004,19 @@ fn serve(
                         tracing::warn!("index: what the develop keys are made under: {e}");
                     }
                 }
+                // A root asked for as never walked before the seed came
+                // (added in the first session of a build with the marks)
+                // is not marked from rows its folders' passes wrote.
+                Ask::SeedWalked(mut roots) => {
+                    roots.retain(|r| !fresh.contains(r));
+                    match lib.seed_walked_whole(&roots) {
+                        Ok(Some(n)) => {
+                            tracing::info!("index: {n} root(s) with rows taken for walked whole");
+                        }
+                        Ok(None) => {}
+                        Err(e) => tracing::warn!("index: the walked roots were not seeded: {e}"),
+                    }
+                }
                 Ask::ForgetPendingUnder(root) => {
                     // The root is out of the library: none of its passes
                     // waits, and a walk kept for it is not taken up by the
@@ -1945,6 +2030,11 @@ fn serve(
                     walks.retain(|d, _| !d.starts_with(&root));
                     stalls.clear(&root);
                     lib.forget_given_up(&root);
+                    // Added again, it is walked as one never walked.
+                    fresh.retain(|r| !r.starts_with(&root));
+                    if let Err(e) = lib.forget_walked_whole(&root) {
+                        tracing::warn!("index: {}: its walked mark kept: {e}", root.display());
+                    }
                     retries.forget(&root);
                     look_first.retain(|b| !b.path().starts_with(&root));
                     if !removed.contains(&root) {
@@ -1990,6 +2080,7 @@ fn serve(
                             left_out.push(point);
                         }
                     }
+                    let mut ahead = Vec::new();
                     for root in roots {
                         if !known.contains(&root) {
                             known.push(root.clone());
@@ -2000,10 +2091,36 @@ fn serve(
                         // Added again, or a root above or below one taken out.
                         removed.retain(|r| !r.starts_with(&root) && !root.starts_with(r));
                         if added {
-                            queue_ahead(&mut background, Background::Root(root));
+                            if !fresh.contains(&root) {
+                                fresh.push(root.clone());
+                            }
+                            ahead.push(Background::Root(root));
                         } else {
-                            queue(&mut background, Background::Root(root));
+                            // One look in `meta` a root: one no walk has
+                            // read whole waits behind no re-walk of one
+                            // that a walk has, however long (issue 389).
+                            // Rows do not say it: the folders opened
+                            // under a root write theirs long before its
+                            // walk reaches the rest.
+                            let walked = lib.walked_whole(&root).unwrap_or_else(|e| {
+                                tracing::warn!("index: {}: not looked up: {e}", root.display());
+                                true
+                            });
+                            if walked {
+                                queue(&mut background, Background::Root(root));
+                            } else {
+                                tracing::info!(
+                                    "index: {} never walked; walked ahead of the roots walked before",
+                                    root.display()
+                                );
+                                queue_fresh(&mut background, &mut fresh, root);
+                            }
                         }
+                    }
+                    // Each in turn ahead of the walks: the last first, so
+                    // they are walked in the order added.
+                    for job in ahead.into_iter().rev() {
+                        queue_ahead(&mut background, job);
                     }
                 }
                 Ask::Changes(changes) => {
@@ -2106,8 +2223,13 @@ fn serve(
                                     root.display()
                                 );
                                 retries.asked.insert(root.clone());
+                                queue(&mut background, Background::Change(Change::Tree(root)));
+                            } else {
+                                // A root back is walked behind the roots
+                                // no walk has reached yet: hours over a
+                                // large share would keep them empty.
+                                queue_back(&mut background, &fresh, root);
                             }
-                            queue(&mut background, Background::Change(Change::Tree(root)));
                         }
                     }
                 }
@@ -2120,7 +2242,10 @@ fn serve(
                     left_out = points;
                 }
                 Ask::Scored(folders) => told(Told::Scored(folders)),
-                Ask::Leave => return,
+                Ask::Leave => {
+                    mark_walked(&mut lib, &mut walked_whole, &mut fresh);
+                    return;
+                }
             }
         }
         // The window's own moves first, so the saves after them find
@@ -2536,6 +2661,7 @@ fn serve(
                 removed: &removed,
                 retries: &mut retries,
                 look_again: guard.look_again,
+                walked_whole: &mut walked_whole,
             },
             told,
         );
@@ -2771,6 +2897,9 @@ struct Put<'a> {
     retries: &'a mut Retries,
     /// [`Guard::look_again`].
     look_again: Duration,
+    /// The roots whose own walk landed whole, to be marked so
+    /// ([`mark_walked`]).
+    walked_whole: &'a mut Vec<PathBuf>,
 }
 
 /// The passes in the background set aside that have come back since
@@ -2915,6 +3044,9 @@ fn pass_back(back: Handed, passed: Passed, put: &mut Put<'_>, told: &dyn Fn(Told
     // waited for (kept only while it stops partway, to be taken up).
     let asked = (finished || passed.0.is_err())
         && tree.as_ref().is_some_and(|d| put.retries.asked.remove(d));
+    if whole && own && !put.walked_whole.contains(&key) {
+        put.walked_whole.push(key.clone());
+    }
     if whole {
         put.retries.answered(&key);
         if let Some(dir) = tree.as_ref().filter(|_| own || asked) {

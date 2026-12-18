@@ -634,6 +634,26 @@ fn packages_mark(root: &Path) -> String {
     mark
 }
 
+/// The `meta` name that says a root's walk ran to its end, whole
+/// ([`Library::mark_walked_whole`]): keyed as [`packages_mark`] is.
+fn walked_mark(root: &Path) -> String {
+    walked_mark_of(&path_bytes(root))
+}
+
+fn walked_mark_of(bytes: &[u8]) -> String {
+    let mut mark = String::from(WALKED_MARK);
+    for b in bytes {
+        mark.push_str(&format!("{b:02x}"));
+    }
+    mark
+}
+
+const WALKED_MARK: &str = "walked_whole ";
+
+/// The `meta` name that says the walked marks were seeded from the rows
+/// ([`Library::seed_walked_whole`]): there once a library.
+const WALKED_SEEDED: &str = "walked_whole_seeded";
+
 /// What one pass, a folder's or a walk's call, has learned of the
 /// shares' mount points, so a walk over a large share asks the table and
 /// each point once ([`Library::unmounted_above`]). A folder gone is
@@ -1696,6 +1716,64 @@ impl Library {
         follow_missing(self.conn_mut(), &pairs)?;
         walk.report.moved_folders.extend(pairs);
         Ok(walk.report.clone())
+    }
+
+    /// Whether a walk of `root` (as [`crate::Roots`] keeps it) has run to its
+    /// end, whole, in this library: one look in `meta`. Rows alone do
+    /// not say it: a folder opened under a root writes its rows long
+    /// before the root's walk reaches the rest (issue 389).
+    pub fn walked_whole(&mut self, root: &Path) -> Result<bool> {
+        Ok(self
+            .conn_mut()
+            .prepare_cached("SELECT 1 FROM meta WHERE name = ?")?
+            .exists(params![walked_mark(root)])?)
+    }
+
+    /// Mark `root`'s walk run to its end, whole ([`Library::walked_whole`]).
+    pub fn mark_walked_whole(&mut self, root: &Path) -> Result<()> {
+        self.conn_mut()
+            .prepare_cached("INSERT OR REPLACE INTO meta (name, value) VALUES (?, '1')")?
+            .execute(params![walked_mark(root)])?;
+        Ok(())
+    }
+
+    /// Forget the walked marks of `root` and of every folder under it:
+    /// a root taken out of the library and added again is walked as one
+    /// never walked. How many went.
+    pub fn forget_walked_whole(&mut self, root: &Path) -> Result<usize> {
+        let bytes = path_bytes(root);
+        let under = walked_mark_of(&under_prefix(&bytes));
+        Ok(self
+            .conn_mut()
+            .prepare_cached("DELETE FROM meta WHERE name = ? OR substr(name, 1, ?) = ?")?
+            .execute(params![walked_mark_of(&bytes), under.len() as i64, under])?)
+    }
+
+    /// Once a library, at the first launch of a build that keeps the
+    /// walked marks: each of `roots` with rows under it marked walked, so
+    /// a library from before them keeps the order its walks had. Told by
+    /// a `meta` name of its own, so no schema step is needed; how many
+    /// were marked, `None` when it was done before.
+    pub fn seed_walked_whole(&mut self, roots: &[PathBuf]) -> Result<Option<usize>> {
+        let tx = self.conn_mut().transaction()?;
+        let done = tx
+            .prepare_cached("SELECT 1 FROM meta WHERE name = ?")?
+            .exists(params![WALKED_SEEDED])?;
+        if done {
+            return Ok(None);
+        }
+        let mut marked = 0;
+        for root in roots {
+            if has_rows_under(&tx, &path_bytes(root))? {
+                tx.prepare_cached("INSERT OR REPLACE INTO meta (name, value) VALUES (?, '1')")?
+                    .execute(params![walked_mark(root)])?;
+                marked += 1;
+            }
+        }
+        tx.prepare_cached("INSERT OR REPLACE INTO meta (name, value) VALUES (?, '1')")?
+            .execute(params![WALKED_SEEDED])?;
+        tx.commit()?;
+        Ok(Some(marked))
     }
 
     /// Forget the rows of every folder below `root` that lies in
@@ -11739,6 +11817,54 @@ pub(crate) mod tests {
             [a.join("z.tif"), ab.join("c.tif")]
         );
         assert_eq!(lib.count_under(&a).unwrap(), 2);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// The walked marks: set and read by the root's exact path, forgotten
+    /// with the root and the folders under it and not a root beside it
+    /// whose name starts like it, and seeded once a library from the rows.
+    #[test]
+    fn a_roots_walked_mark_is_kept_forgotten_and_seeded_once() {
+        let dir = scratch("walked-marks");
+        let (a, a2, ab, b) = (
+            dir.join("a"),
+            dir.join("a2"),
+            dir.join("a").join("day"),
+            dir.join("b"),
+        );
+        for d in [&a2, &ab, &b] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        write_frame(&ab.join("x.tif"), &R5, 1);
+        let mut lib = Library::open_in_memory().unwrap();
+        assert!(!lib.walked_whole(&a).unwrap());
+        for r in [&a, &a2, &ab] {
+            lib.mark_walked_whole(r).unwrap();
+        }
+        assert!(lib.walked_whole(&a).unwrap());
+        assert!(!lib.walked_whole(&b).unwrap());
+        assert_eq!(lib.forget_walked_whole(&a).unwrap(), 2, "a and a/day");
+        assert!(!lib.walked_whole(&a).unwrap());
+        assert!(!lib.walked_whole(&ab).unwrap());
+        assert!(lib.walked_whole(&a2).unwrap(), "beside a, not under it");
+        // Seeded from the rows: a, with rows, marked; b, with none, not.
+        let canonical = crate::nearest_canonical(&dir);
+        let (ca, cb) = (canonical.join("a"), canonical.join("b"));
+        lib.index_folder(&ab, &mut quiet()).unwrap();
+        assert_eq!(
+            lib.seed_walked_whole(&[ca.clone(), cb.clone()]).unwrap(),
+            Some(1)
+        );
+        assert!(lib.walked_whole(&ca).unwrap());
+        assert!(!lib.walked_whole(&cb).unwrap());
+        // Once a library: a root forgotten since is not marked again.
+        lib.forget_walked_whole(&ca).unwrap();
+        assert_eq!(
+            lib.seed_walked_whole(std::slice::from_ref(&ca)).unwrap(),
+            None
+        );
+        assert!(!lib.walked_whole(&ca).unwrap());
+        drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
