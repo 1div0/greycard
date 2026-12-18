@@ -339,7 +339,7 @@ fn the_sheet_says_the_platforms_modifier() {
     let delete = "Delete the selected frames, after a confirmation";
     assert_eq!(find(false, delete).as_deref(), Some("Delete"));
     assert_eq!(find(true, delete).as_deref(), Some("Delete, ⌫"));
-    let pointer = "Add a frame to the selection, or take it out";
+    let pointer = "Add a frame to the selection, or remove it";
     assert_eq!(find(true, pointer).as_deref(), Some("Cmd+click"));
 }
 

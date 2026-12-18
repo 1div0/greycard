@@ -4828,7 +4828,7 @@ msgid "{done} of {total} files"
 msgstr "importando {} de {total}: {name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "Añadir una foto a la selección, o quitarla"
 
 #: crates/greycard-ui/src/keys.rs
@@ -5032,7 +5032,7 @@ msgstr ""
 "edición"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "Añadir las fotos seleccionadas a una colección, o quitarlas"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6964,8 +6964,8 @@ msgid "not in {name}"
 msgstr "no está en {name}"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "{n} foto sacada de {name}"
 msgstr[1] "{n} fotos sacadas de {name}"
 
@@ -9587,8 +9587,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "Desactivado: las miniaturas se rehacen cada vez."
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "Desactivado. {n} imagen de antes, {mb} MB."
 msgstr[1] "Desactivado. {n} imágenes de antes, {mb} MB."
 
@@ -9813,8 +9813,8 @@ msgid "no frame selected is in a stack"
 msgstr "ninguna foto elegida está en una pila"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "{n} foto sacada de {stacks}"
 msgstr[1] "{n} fotos sacadas de {stacks}"
 

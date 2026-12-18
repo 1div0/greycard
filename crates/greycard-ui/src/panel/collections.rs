@@ -618,7 +618,7 @@ fn remove_from(
         members_changed(&mut st, app);
         app.set_status(
             tr!(
-                "{n} frame taken out of {name}" | "{n} frames taken out of {name}" % n,
+                "{n} frame removed from {name}" | "{n} frames removed from {name}" % n,
                 name = name
             )
             .into(),

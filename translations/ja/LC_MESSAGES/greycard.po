@@ -4767,7 +4767,7 @@ msgid "{done} of {total} files"
 msgstr "{total}枚中{}枚目を読み込み中：{name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "写真を選択に追加、または選択から外す"
 
 #: crates/greycard-ui/src/keys.rs
@@ -4961,7 +4961,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr "写真の向きを左または右に90°変える。編集には含まれません"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "選択した写真をコレクションに追加、または外す"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6819,8 +6819,8 @@ msgid "not in {name}"
 msgstr "{name}にはありません"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "{n}枚を{name}から外しました"
 
 #: crates/greycard-ui/src/panel/collections.rs
@@ -9317,8 +9317,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "オフ：サムネイルは毎回作り直されます。"
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "オフ。以前の画像{n}枚、{mb} MB。"
 
 #. Cache: a kind's count and size, its cap now off
@@ -9540,8 +9540,8 @@ msgid "no frame selected is in a stack"
 msgstr "選択した写真にスタック内のものはありません"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "{n}枚を{stacks}から外しました"
 
 #: crates/greycard-ui/src/panel/stacks.rs

@@ -4818,7 +4818,7 @@ msgid "{done} of {total} files"
 msgstr "importando {} de {total}: {name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "Adicionar uma foto à seleção, ou tirá-la"
 
 #: crates/greycard-ui/src/keys.rs
@@ -5016,7 +5016,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr "Virar a foto um quarto à esquerda ou à direita; fora da edição"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "Adicionar as fotos selecionadas a uma coleção, ou tirá-las"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6942,8 +6942,8 @@ msgid "not in {name}"
 msgstr "não está em {name}"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "{n} foto tirada de {name}"
 msgstr[1] "{n} fotos tiradas de {name}"
 
@@ -9546,8 +9546,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "Desligado: as miniaturas são refeitas toda vez."
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "Desligado. {n} foto de antes, {mb} MB."
 msgstr[1] "Desligado. {n} fotos de antes, {mb} MB."
 
@@ -9772,8 +9772,8 @@ msgid "no frame selected is in a stack"
 msgstr "nenhuma foto escolhida está em pilha"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "{n} foto tirada de {stacks}"
 msgstr[1] "{n} fotos tiradas de {stacks}"
 

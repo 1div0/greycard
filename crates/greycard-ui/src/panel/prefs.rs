@@ -513,8 +513,8 @@ pub(crate) fn thumb_cache_words(shown: CacheShown) -> String {
         CacheShown::Known { usage, cap: 0, .. } => {
             let all = usage.total();
             tr!(
-                "Off. {n} picture from before, {mb} MB."
-                    | "Off. {n} pictures from before, {mb} MB." % all.entries,
+                "Off. {n} thumbnail from before, {mb} MB."
+                    | "Off. {n} thumbnails from before, {mb} MB." % all.entries,
                 mb = one(all.bytes)
             )
         }

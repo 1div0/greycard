@@ -4881,7 +4881,7 @@ msgid "{done} of {total} files"
 msgstr "importowanie {} z {total}: {name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "Dodaj zdjęcie do zaznaczenia lub je usuń"
 
 #: crates/greycard-ui/src/keys.rs
@@ -5077,7 +5077,7 @@ msgstr ""
 "Obróć zdjęcie o ćwierć obrotu w lewo lub w prawo; nie jest częścią edycji"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "Dodaj zaznaczone zdjęcia do kolekcji lub je z niej usuń"
 
 #: crates/greycard-ui/src/keys.rs
@@ -7090,8 +7090,8 @@ msgid "not in {name}"
 msgstr "nie ma w {name}"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "usunięto {n} zdjęcie z {name}"
 msgstr[1] "usunięto {n} zdjęcia z {name}"
 msgstr[2] "usunięto {n} zdjęć z {name}"
@@ -9811,8 +9811,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "Wyłączone: miniatury są tworzone za każdym razem."
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "Wyłączone. Zostało z wcześniej: {n}, {mb} MB."
 msgstr[1] "Wyłączone. Zostało z wcześniej: {n}, {mb} MB."
 msgstr[2] "Wyłączone. Zostało z wcześniej: {n}, {mb} MB."
@@ -10044,8 +10044,8 @@ msgid "no frame selected is in a stack"
 msgstr "żadne wybrane zdjęcie nie jest w stosie"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "wyjęto {n} zdjęcie z {stacks}"
 msgstr[1] "wyjęto {n} zdjęcia z {stacks}"
 msgstr[2] "wyjęto {n} zdjęć z {stacks}"

@@ -4758,7 +4758,7 @@ msgid "{done} of {total} files"
 msgstr "{total}장 중 {}번째 가져오는 중: {name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "사진을 선택에 추가하거나 선택에서 빼기"
 
 #: crates/greycard-ui/src/keys.rs
@@ -4952,7 +4952,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr "사진을 왼쪽 또는 오른쪽으로 90° 돌리기, 편집에 포함되지 않음"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "선택한 사진을 컬렉션에 추가하거나 빼기"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6809,8 +6809,8 @@ msgid "not in {name}"
 msgstr "{name}에 없습니다"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "사진 {n}장을 {name}에서 뺐습니다"
 
 #: crates/greycard-ui/src/panel/collections.rs
@@ -9304,8 +9304,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "끔: 축소판을 매번 다시 만듭니다."
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "끔. 이전 이미지 {n}장, {mb} MB."
 
 #. Cache: a kind's count and size, its cap now off
@@ -9523,8 +9523,8 @@ msgid "no frame selected is in a stack"
 msgstr "선택한 사진 중 스택에 든 것이 없습니다"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "사진 {n}장을 {stacks}에서 뺐습니다"
 
 #: crates/greycard-ui/src/panel/stacks.rs

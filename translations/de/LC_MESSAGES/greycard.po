@@ -4773,7 +4773,7 @@ msgid "{done} of {total} files"
 msgstr "{done} von {total} Dateien"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "Ein Bild zur Auswahl hinzufügen oder herausnehmen"
 
 #: crates/greycard-ui/src/keys.rs
@@ -4975,7 +4975,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr "Bild um 90° links/rechts drehen; nicht Teil der Bearbeitung"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "Die gewählten Bilder zu einer Sammlung hinzufügen oder herausnehmen"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6910,8 +6910,8 @@ msgid "not in {name}"
 msgstr "nicht in {name}"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "{n} Bild aus {name} herausgenommen"
 msgstr[1] "{n} Bilder aus {name} herausgenommen"
 
@@ -9483,8 +9483,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "Aus: Miniaturen werden jedes Mal neu erstellt."
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "Aus. {n} Bild von früher, {mb} MB."
 msgstr[1] "Aus. {n} Bilder von früher, {mb} MB."
 
@@ -9708,8 +9708,8 @@ msgid "no frame selected is in a stack"
 msgstr "kein gewähltes Bild liegt in einem Stapel"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "{n} Bild aus {stacks} genommen"
 msgstr[1] "{n} Bilder aus {stacks} genommen"
 

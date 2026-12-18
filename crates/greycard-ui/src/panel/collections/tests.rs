@@ -357,7 +357,7 @@ fn the_menu_and_the_sidebar_make_fill_and_open_a_collection() {
     );
     // B again on y, all of it in: out again.
     crate::testing::press(app, "b");
-    assert_eq!(app.get_status(), "1 frame taken out of Clients/Cover picks");
+    assert_eq!(app.get_status(), "1 frame removed from Clients/Cover picks");
     assert_eq!(hints(&s, &id), ["shoot/x.tif", "shoot/z.tif"]);
     // The selects' x through the menu: already in, its hint moved.
     let copy = row_of(&state.borrow(), &s.copy);
@@ -1117,7 +1117,7 @@ fn a_version_in_a_collection_is_its_own_tile_and_mark() {
     // B on Warm, all of it in: Warm out, the original kept.
     app.invoke_select(row);
     crate::testing::press(app, "b");
-    assert_eq!(app.get_status(), "1 frame taken out of Warm ones");
+    assert_eq!(app.get_status(), "1 frame removed from Warm ones");
     assert_eq!(marks(app), [true, true, false, false, false]);
     assert_eq!(file_of(&s, &id)["version"], 1, "no version left in it");
     crate::testing::press(app, "b");

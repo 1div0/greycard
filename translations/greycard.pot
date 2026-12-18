@@ -4604,7 +4604,7 @@ msgid "{done} of {total} files"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -4778,7 +4778,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr ""
 
 #: crates/greycard-ui/src/keys.rs
@@ -6504,8 +6504,8 @@ msgid "not in {name}"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -8818,8 +8818,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr ""
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -9025,8 +9025,8 @@ msgid "no frame selected is in a stack"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] ""
 msgstr[1] ""
 

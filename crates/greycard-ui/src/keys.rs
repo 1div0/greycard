@@ -156,7 +156,7 @@ const POINTER: &[Binding] = &[
     shown(
         &[],
         "Ctrl+click",
-        marked::tr!("Add a frame to the selection, or take it out"),
+        marked::tr!("Add a frame to the selection, or remove it"),
     ),
     shown(
         &[],
@@ -373,7 +373,7 @@ pub(crate) const TABLE: &[Group] = &[
             act(
                 "collection",
                 &["B"],
-                marked::tr!("Add the selected frames to a collection, or take them out"),
+                marked::tr!("Add the selected frames to a collection, or remove them"),
             ),
             act(
                 "stack",

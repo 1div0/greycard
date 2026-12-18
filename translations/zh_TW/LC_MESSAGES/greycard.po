@@ -4743,7 +4743,7 @@ msgid "{done} of {total} files"
 msgstr "正在匯入第 {} 張，共 {total} 張：{name}"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add a frame to the selection, or take it out"
+msgid "Add a frame to the selection, or remove it"
 msgstr "將相片加入選取，或從中移出"
 
 #: crates/greycard-ui/src/keys.rs
@@ -4936,7 +4936,7 @@ msgid "Turn the frame a quarter left or right; not part of the edit"
 msgstr "將相片向左或向右轉四分之一圈；不屬於編輯"
 
 #: crates/greycard-ui/src/keys.rs
-msgid "Add the selected frames to a collection, or take them out"
+msgid "Add the selected frames to a collection, or remove them"
 msgstr "將所選相片加入收藏集，或從中移出"
 
 #: crates/greycard-ui/src/keys.rs
@@ -6743,8 +6743,8 @@ msgid "not in {name}"
 msgstr "不在 {name} 中"
 
 #: crates/greycard-ui/src/panel/collections.rs
-msgid "{n} frame taken out of {name}"
-msgid_plural "{n} frames taken out of {name}"
+msgid "{n} frame removed from {name}"
+msgid_plural "{n} frames removed from {name}"
 msgstr[0] "已從 {name} 中移出 {n} 張相片"
 
 #: crates/greycard-ui/src/panel/collections.rs
@@ -9186,8 +9186,8 @@ msgid "Off: thumbnails are rebuilt each time."
 msgstr "關：每次都重新產生縮圖。"
 
 #: crates/greycard-ui/src/panel/prefs.rs
-msgid "Off. {n} picture from before, {mb} MB."
-msgid_plural "Off. {n} pictures from before, {mb} MB."
+msgid "Off. {n} thumbnail from before, {mb} MB."
+msgid_plural "Off. {n} thumbnails from before, {mb} MB."
 msgstr[0] "關。之前的 {n} 張，{mb} MB。"
 
 #. Cache: a kind's count and size, its cap now off
@@ -9401,8 +9401,8 @@ msgid "no frame selected is in a stack"
 msgstr "所選相片都不在堆疊中"
 
 #: crates/greycard-ui/src/panel/stacks.rs
-msgid "{n} frame taken out of {stacks}"
-msgid_plural "{n} frames taken out of {stacks}"
+msgid "{n} frame removed from {stacks}"
+msgid_plural "{n} frames removed from {stacks}"
 msgstr[0] "已從{stacks}中移出 {n} 張相片"
 
 #: crates/greycard-ui/src/panel/stacks.rs

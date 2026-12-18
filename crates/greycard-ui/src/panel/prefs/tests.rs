@@ -1250,7 +1250,7 @@ fn the_thumbnail_cache_is_said_in_megabytes() {
     assert!(thumb_cache_words(known(0, 0, 0)).starts_with("Off:"));
     assert_eq!(
         thumb_cache_words(known(3 * mb, 40, 0)),
-        "Off. 40 pictures from before, 3.0 MB."
+        "Off. 40 thumbnails from before, 3.0 MB."
     );
     assert_eq!(known(3 * mb, 40, 0).entries(), 40);
     // The previews against their own cap, counted in what Clear
