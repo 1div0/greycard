@@ -630,6 +630,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A summary of the frames of a focus stack that hold sharp detail,
       as ReeStack's "In focus: 18–53 (of 1–79)", for picking the frames
       to merge (issue 508)
+- [ ] A second frame laid over the picture with a blend mode and
+      opacity, as darktable's composite and Snapseed's Double Exposure
+      (pixls 61420, 2026-12-18)
 
 ### Export and interop with other apps
 
@@ -1028,6 +1031,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       the rest; Korean has a table of its own): keys are matched by the
       text a press types, and Slint passes no physical key, so this
       waits on a request upstream (issue 720)
+- [ ] Panels floating and resized freely, as Capture One's (pixls 61420,
+      2026-12-18)
+- [ ] A key that turns the Look section's switch on and off, as S does
+      the soft proof (pixls 61420, 2026-12-18)
 
 ## Leftovers
 
