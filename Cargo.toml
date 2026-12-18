@@ -117,11 +117,12 @@ slint = { version = "1.19", features = ["unstable-wgpu-30", "unstable-winit-030"
 # dnglab/dnglab#1023, Nikon High Efficiency decoding, behind a `jpegxs`
 # feature that is off unless greycard's `nikon-he` turns it on. It
 # reads the transfer curve from the stream, where #835 and our refit
-# of it guessed one (§867). The patch comes out when a release has
-# all five. fuzz/Cargo.toml carries a copy of this line, its
-# workspace being its own; change both.
+# of it guessed one (§867). Upstream's a52e37e6, describing an HE
+# frame without reading its stream, is picked on top. The patch comes
+# out when a release has all five. fuzz/Cargo.toml carries a copy of
+# this line, its workspace being its own; change both.
 [patch.crates-io]
-rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "227dbe575328bcd6dcca7990e2c38657b869734d" }
+rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "c335f0ce1c758c7677ac439aa3f491aebf66577f" }
 # Slint's femtovg renderer, drawing glyph runs from whole pixels (271).
 # slint pins it =1.19.0: past that this stops applying; text_pixel_grid fails.
 i-slint-renderer-femtovg = { path = "vendor/i-slint-renderer-femtovg" }

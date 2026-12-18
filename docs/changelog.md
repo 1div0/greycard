@@ -159,6 +159,7 @@ design note behind it.
 - A new import naming token, `{date-seq}`, numbers frames within their capture date and carries on across imports, so names stay unique. Thanks to @edbaak (PR 590,
   [§919](https://github.com/jessolmstead/greycard/blob/master/docs/notes/919-persistent-date-sequences-for-import-names.md))!
 - On a network share, a picked frame shows its own preview at once, or an empty view, never another frame's picture (issues 615, 648).
+- A build with Nikon HE support indexes an HE frame from its head again, not the whole file (issue 716).
 
 ### Camera match
 
