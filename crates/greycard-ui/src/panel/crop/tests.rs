@@ -2985,23 +2985,23 @@ fn the_orientation_row_says_what_it_does() {
     app.set_panel_tab("Crop".into());
     let tip = orientation_tip;
     pick(&app, "Free");
-    assert_eq!(tip(&app), "Pick a ratio to turn it upright.");
+    assert_eq!(tip(&app), "Pick a ratio to turn it upright");
     pick(&app, "1:1");
     assert!(
         !app.get_portrait_live(),
         "a square is the same either way up"
     );
-    assert_eq!(tip(&app), "A square is the same either way up.");
+    assert_eq!(tip(&app), "A square is the same either way up");
     pick(&app, "5:4");
-    assert_eq!(tip(&app), "Stands 5:4 up as 4:5.");
+    assert_eq!(tip(&app), "Stands 5:4 up as 4:5");
     click_portrait(&app);
-    assert_eq!(tip(&app), "Lays 4:5 down as 5:4.");
+    assert_eq!(tip(&app), "Lays 4:5 down as 5:4");
     pick(&app, "7:5");
-    assert_eq!(tip(&app), "Lays 5:7 down as 7:5.");
+    assert_eq!(tip(&app), "Lays 5:7 down as 7:5");
     click_portrait(&app);
-    assert_eq!(tip(&app), "Stands 7:5 up as 5:7.");
+    assert_eq!(tip(&app), "Stands 7:5 up as 5:7");
     pick(&app, "Custom");
-    assert_eq!(tip(&app), "Stands the crop up, or lays it down.");
+    assert_eq!(tip(&app), "Stands the crop up, or lays it down");
 }
 
 /// Under 1:1 the switch is greyed, so a flag left on there said

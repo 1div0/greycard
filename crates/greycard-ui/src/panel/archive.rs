@@ -534,7 +534,7 @@ pub(crate) fn ask(state: &Rc<Shared>, app: &App, from: Pressed, choice: usize) {
         if let Some(&i) = offline.first() {
             crate::rows::say_offline_for(&st, app, i, &tr!(": nothing to copy"));
         } else {
-            app.set_status(tr!("nothing is chosen to copy").into());
+            app.set_status(tr!("nothing is selected to copy").into());
         }
         return;
     }
@@ -824,10 +824,7 @@ fn look(st: &mut State, app: &App) {
                 .find(|(_, a)| !**a)
                 .map(|(l, _)| l)
             {
-                return Err(tr!(
-                    "{name} isn't reachable; nothing was copied",
-                    name = name
-                ));
+                return Err(tr!("{name} is offline; nothing was copied", name = name));
             }
             let gone = gone_pairings(&pairings, &local, &archive, beat);
             if let Some(how) = &to_settle {
@@ -885,7 +882,7 @@ fn land_look(
                 "archive: the look at {} stopped without a report",
                 asked.label
             );
-            app.set_status(tr!("the look at the archive failed; the log has why").into());
+            app.set_status(tr!("the look at the archive failed; see the log").into());
             close(&mut st, app);
         }
         Heard::Done { late: true, .. } => {}
@@ -1178,7 +1175,9 @@ pub(crate) fn answered(state: &Rc<Shared>, app: &App, yes: bool) {
     }
     if !st.window.deletes_allowed {
         tracing::info!("not copied: a capture, an export or a timing run never copies");
-        app.set_status(tr!("not copied: a capture, an export or a timing run never copies").into());
+        app.set_status(
+            tr!("not copied: a capture, an export, or a timing run never copies").into(),
+        );
         return;
     }
     // The folder chosen is kept as this folder's pairing (§219).
@@ -1529,8 +1528,8 @@ pub(crate) fn summary(report: &Report, direction: Direction, label: &str) -> Str
         let many = report.failed.len();
         parts.push(if many > 1 {
             tr!(
-                "{n} failed: {name} ({why}; the log has the rest)"
-                    | "{n} failed: {name} ({why}; the log has the rest)" % many,
+                "{n} failed: {name} ({why}; see the log for the rest)"
+                    | "{n} failed: {name} ({why}; see the log for the rest)" % many,
                 name = file_name(f),
                 why = why
             )
@@ -1551,8 +1550,8 @@ pub(crate) fn summary(report: &Report, direction: Direction, label: &str) -> Str
     }
     if report.canceled > 0 {
         parts
-            .push(tr!("canceled, {n} frame not copied"
-                | "canceled, {n} frames not copied" % report.canceled));
+            .push(tr!("stopped, {n} frame not copied"
+                | "stopped, {n} frames not copied" % report.canceled));
     }
     parts.join("; ")
 }
@@ -1772,7 +1771,7 @@ fn land_delete(
         } => app.set_delete_archive(result.into()),
         Heard::Done { late: true, .. } => {}
         Heard::Aside | Heard::Lost => app.set_delete_archive(
-            tr!("An archive isn't reachable; unknown whether these are on it.").into(),
+            tr!("An archive is offline; unknown whether these are on it.").into(),
         ),
     }
 }
@@ -1851,7 +1850,7 @@ pub(crate) fn delete_words(
         .map(|(l, _)| l.as_str())
         .collect();
     if !quiet.is_empty() {
-        words.push_str(&tr!(" Not reachable: {names}.", names = quiet.join(", ")));
+        words.push_str(&tr!(" Offline: {names}.", names = quiet.join(", ")));
     }
     words.trim().to_string()
 }
@@ -2161,7 +2160,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             delete_words(&labels, &[true, false], &on(&[&[], &[0]]), false),
-            "1 of these is on no archive. Not reachable: Cloud."
+            "1 of these is on no archive. Offline: Cloud."
         );
         // Unknowns: never counted as on, and said.
         let mut some = on(&[&[0], &[], &[]]);
@@ -2656,7 +2655,7 @@ pub(crate) mod tests {
             status.starts_with("the timed-out copy finished: backed up 0 frames to nas"),
             "{status}"
         );
-        assert!(status.contains("canceled, 4 frames not copied"), "{status}");
+        assert!(status.contains("stopped, 4 frames not copied"), "{status}");
         land_sent(&state, &app, &worker);
         app.invoke_archive_header_pressed(0);
         assert_eq!(land_sent(&state, &app, &worker), 1);

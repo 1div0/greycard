@@ -67,7 +67,7 @@ Kept in {kept_in}.",
         license = greycard_lens::store::LICENSE.0,
         url = greycard_lens::store::LICENSE.1,
         kept_in = greycard_lens::Store::user().map_or_else(
-            |_| tr!("no cache directory"),
+            |_| tr!("no cache folder"),
             |s| s.root().display().to_string()
         ),
     );
@@ -81,7 +81,7 @@ Kept in {kept_in}.",
     app.set_fetch_text(text.into());
     app.set_fetch_note(
         if unprompted {
-            tr!("You can also download them later, in the Lens section.")
+            tr!("They can also be downloaded later, in the Lens section.")
         } else {
             String::new()
         }
@@ -90,7 +90,7 @@ Kept in {kept_in}.",
     // Unasked, declining is for good, and the button says so.
     app.set_fetch_no(
         if unprompted {
-            tr!("Don't ask again")
+            tr!("Do not ask again")
         } else {
             tr!("Not now")
         }
@@ -172,7 +172,7 @@ pub(crate) fn offered(
     app.set_fetch_note(
         if falls_back {
             tr!(
-                "Your Subject model runs on the CPU here; a GPU version is {size} MB. {note}",
+                "The Subject model runs on the CPU here; a GPU version is {size} MB. {note}",
                 size = mb(model.bytes()),
                 note = note
             )
@@ -199,7 +199,7 @@ Kept in {kept_in}.",
             license = model.license.name,
             url = model.license.url,
             kept_in = st.develop.store.as_ref().map_or_else(
-                || tr!("no cache directory"),
+                || tr!("no cache folder"),
                 |s| s.root().display().to_string()
             ),
         )
@@ -321,7 +321,7 @@ Kept in {kept_in}.",
             license = runtime.license.name,
             url = runtime.license.url,
             kept_in = st.develop.store.as_ref().map_or_else(
-                || tr!("no cache directory"),
+                || tr!("no cache folder"),
                 |s| s.root().display().to_string()
             ),
         )
@@ -440,7 +440,7 @@ pub(crate) fn show_presets_missing(st: &State, app: &App) {
 /// The settings' words for the shipped presets not in the store.
 pub(crate) fn presets_missing_words(store: bool, missing: &[String]) -> String {
     if !store {
-        return tr!("No configuration directory to keep presets in.");
+        return tr!("No configuration folder to keep presets in.");
     }
     match missing {
         [] => tr!("Every default preset is in the list."),
@@ -492,7 +492,7 @@ const STATUS_ROOM: usize = 80;
 pub(crate) fn import_presets(st: &mut State, app: &App, paths: &[PathBuf]) {
     let Some(store) = st.develop.preset_store.as_ref() else {
         tracing::warn!("preset import: no configuration directory to save into");
-        app.set_status(tr!("no configuration directory to keep presets in").into());
+        app.set_status(tr!("no configuration folder to keep presets in").into());
         return;
     };
     // A folder is its preset files, each with the group it gives them
@@ -1435,7 +1435,7 @@ pub(crate) fn show_profiles(st: &State, edit: &greycard_edit::camera::Camera, ap
                     "No profiles yet. Put DCP files in this folder: {folder}",
                     folder = super::name_mark(dir.display())
                 ),
-                None => tr!("No profile directory on this machine."),
+                None => tr!("No profile folder on this machine."),
             },
             (_, 0) => String::new(),
             (_, n) => {
@@ -1965,7 +1965,7 @@ pub(crate) fn show_looks(st: &State, chosen: &greycard_edit::look::LookLut, app:
                 "No looks yet. Add .cube or HaldCLUT .png files to this folder: {folder}",
                 folder = super::name_mark(dir.display())
             ),
-            None => tr!("No look directory on this machine."),
+            None => tr!("No look folder on this machine."),
         },
         None => String::new(),
     };
@@ -2617,7 +2617,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                         "preset {}: no configuration directory to save into",
                         preset.name
                     );
-                    app.set_status(tr!("no configuration directory to save into").into());
+                    app.set_status(tr!("no configuration folder to save into").into());
                 }
             }
             refresh_presets(&mut st, &app);
@@ -2702,7 +2702,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                     app.set_status(tr!("restoring the default presets: {why}", why = e).into());
                 }
                 None => {
-                    app.set_status(tr!("no configuration directory to restore into").into());
+                    app.set_status(tr!("no configuration folder to restore into").into());
                 }
             }
             refresh_presets(&mut st, &app);

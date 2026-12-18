@@ -139,7 +139,7 @@ fn a_bracket_is_merged_named_stacked_and_given_its_reference_edit() {
     app.invoke_select(row(cell(0)));
     state.borrow_mut().views.picked = vec![cell(0)];
     app.invoke_merge_hdr();
-    assert_eq!(app.get_status(), "choose two frames or more to merge");
+    assert_eq!(app.get_status(), "select two frames or more to merge");
 
     // All three, on a card the learned denoiser lost: an HDR asks
     // for no tier, so its line says nothing of it.
@@ -357,7 +357,7 @@ fn a_focus_stack_is_merged_named_stacked_and_given_its_reference_edit() {
     app.invoke_select(row(cell(0)));
     state.borrow_mut().views.picked = vec![cell(0)];
     app.invoke_merge_focus();
-    assert_eq!(app.get_status(), "choose two frames or more to merge");
+    assert_eq!(app.get_status(), "select two frames or more to merge");
     let out = shoot.join("IMG_0-stack.dng");
     assert!(!out.exists());
 

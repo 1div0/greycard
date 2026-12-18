@@ -54,6 +54,7 @@ design note behind it.
 - Library's Loupe shows a photo card above VIEW, and FOLDERS shows in Library only; in Develop the filmstrip bar's source menu switches folders (PR 680).
 - The German translation was revised by a native speaker: over two hundred strings filled or corrected, and long lines shortened.
 - **Hide panel arrows until hovered** is gone from Settings, since no arrow floats over the picture anymore (PR 680).
+- The app's words are held to one vocabulary: frame, folder, keyword, menu, panel, selected, delete, offline, and full words in place of contractions.
 
 ### Develop
 

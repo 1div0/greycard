@@ -141,7 +141,7 @@ fitted to your camera's JPEGs.
   name. Edits in other folders aren't reached: they show the old name
   as missing, and the old name's files stay until nothing in reach
   still needs them.
-- **Remove this look…** moves the chosen look's files to the trash,
+- **Delete this look…** moves the chosen look's files to the trash,
   after you confirm.
 - The switch at the title turns the look off and on, keeping the look
   you chose and its strength. While it is off, the section is dimmed
@@ -164,7 +164,7 @@ always open. If you have no looks yet, the section names the folder.
 
 A look is known by its place: moving its file to another folder makes
 edits that use it show it as missing until it is moved back. **Rename…**
-and **Remove this look…** work in a folder as they do at the top, but
+and **Delete this look…** work in a folder as they do at the top, but
 not in a folder that is a link to somewhere else.
 
 ## White balance

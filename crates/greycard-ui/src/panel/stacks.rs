@@ -160,7 +160,7 @@ pub(crate) fn make(st: &mut State, app: &App, worker: &Worker) {
     }
     let frames = frames_of(st, &cells);
     if frames.len() != cells.len() {
-        app.set_status(tr!("not stacked: a frame chosen could not be read").into());
+        app.set_status(tr!("not stacked: a frame selected could not be read").into());
         return;
     }
     let mut hashes = frames.into_iter();
@@ -184,7 +184,7 @@ pub(crate) fn make(st: &mut State, app: &App, worker: &Worker) {
         }
     }
     if refs.len() < 2 {
-        app.set_status(tr!("choose two frames or more to stack").into());
+        app.set_status(tr!("select two frames or more to stack").into());
         return;
     }
     let n = refs.len();
@@ -203,7 +203,7 @@ pub(crate) fn make(st: &mut State, app: &App, worker: &Worker) {
 pub(crate) fn unmake(st: &mut State, app: &App, worker: &Worker) {
     let stacks = chosen_stacks(st);
     if stacks.is_empty() {
-        app.set_status(tr!("no stack chosen").into());
+        app.set_status(tr!("no stack selected").into());
         return;
     }
     let said = match stacks.as_slice() {
@@ -238,7 +238,7 @@ pub(crate) fn toggle(st: &mut State, app: &App, worker: &Worker, row: Option<usi
         None => chosen_stacks(st),
     };
     if stacks.is_empty() {
-        app.set_status(tr!("no stack chosen").into());
+        app.set_status(tr!("no stack selected").into());
         return;
     }
     let open = stacks.iter().any(|l| !l.open);
@@ -320,7 +320,7 @@ pub(crate) fn remove(st: &mut State, app: &App, worker: &Worker) {
         }
     }
     if out.is_empty() {
-        app.set_status(tr!("no frame chosen is in a stack").into());
+        app.set_status(tr!("no frame selected is in a stack").into());
         return;
     }
     let n: usize = out

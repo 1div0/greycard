@@ -1524,7 +1524,7 @@ fn a_frames_unknown_copy_row_is_not_cleared_by_another_frames_write() {
     );
     assert_eq!(
         app.get_sync_note(),
-        "1 edit waiting for Archive; 1 can't tell which copy is its own"
+        "1 edit waiting for Archive; 1 cannot tell which copy is its own"
     );
     state.borrow_mut().current = Some(0);
     save(&state, 1.0);

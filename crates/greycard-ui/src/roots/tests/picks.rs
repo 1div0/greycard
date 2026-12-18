@@ -457,7 +457,7 @@ fn a_marks_only_frame_whose_sidecar_is_out_of_reach_is_left_alone() {
         .collect();
     let share = OnAShare::put(&m.root);
     let one = "a.tif: sidecar missing, left alone";
-    let two = "2 photos: sidecars missing, left alone";
+    let two = "2 frames: sidecars missing, left alone";
     // Opened: it stands in, said.
     crate::panel::browser::open_row(&mut state.borrow_mut(), app, worker, 0, false);
     crate::rows::land_pending(state, app, worker);

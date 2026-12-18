@@ -476,7 +476,7 @@ macro_rules! __tr_args {
 }
 
 /// A string of a `&'static str` table that the window shows, marked
-/// for the catalog: `marked::tr!("Views")` is the literal as written,
+/// for the catalog: `marked::tr!("Modules and views")` is the literal as written,
 /// so a `const` may hold it, and `xtr` takes it into the catalog as it
 /// takes [`tr!`](crate::tr). It is translated where it is shown, by
 /// [`text`], never where it is compared or stored.

@@ -353,7 +353,7 @@ fn a_search_keeps_the_lines_that_hold_it_under_their_headings() {
     assert_eq!(
         words,
         [
-            (true, "Views".to_string()),
+            (true, "Modules and views".to_string()),
             (false, "S".to_string()),
             (true, "Rating and sorting".to_string()),
             (false, "Ctrl+G".to_string()),
@@ -1162,7 +1162,7 @@ fn a_rebinding_moves_the_action_and_frees_its_old_chord() {
         Some("Q")
     );
     assert_eq!(
-        keys("In the grid, open or close a stack; make the frame its top").as_deref(),
+        keys("In the grid, fold or unfold a stack; make the frame its top").as_deref(),
         Some("Q, Shift+S"),
         "S's other line goes with it"
     );

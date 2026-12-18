@@ -564,7 +564,7 @@ export component ExportSheet inherits Rectangle {
                                 spacing: Theme.space-2;
                                 watermark-words := Text { accessible-role: none; text: @tr("Watermark"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
                                 // Export watermark: off, a text, or a PNG
-                                Segmented { name: watermark-words.text; options: ["Off", "Text", "Image"]; labels: [@tr("Off"), @tr("Text"), @tr("Image")]; current <=> root.export-mark; }
+                                Segmented { name: watermark-words.text; options: ["Off", "Text", "Image"]; labels: [@tr("Off"), @tr("Text"), @tr("PNG")]; current <=> root.export-mark; }
                             }
                             if root.export-mark == "Text": HorizontalLayout {
                                 spacing: Theme.space-2;
@@ -574,13 +574,13 @@ export component ExportSheet inherits Rectangle {
                                     horizontal-stretch: 1;
                                     text <=> root.export-mark-text;
                                     // Export watermark: the text's default, which the user replaces
-                                    placeholder-text: @tr("© Your Name");
+                                    placeholder-text: @tr("© Name");
                                 }
                                 Segmented { width: 110px; name: @tr("Color"); options: ["White", "Black"]; labels: [@tr("White"), @tr("Black")]; current <=> root.export-mark-color; }
                             }
                             if root.export-mark == "Image": HorizontalLayout {
                                 spacing: Theme.space-2;
-                                Text { text: @tr("Image"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
+                                Text { text: @tr("PNG"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
                                 Text {
                                     text: root.export-mark-image-name == "" ? @tr("No PNG chosen") : root.export-mark-image-name;
                                     color: root.export-mark-image-name == "" ? Theme.text-muted : Theme.text-secondary;
@@ -857,7 +857,7 @@ export component ExportSheet inherits Rectangle {
                     if root.queue-sets > 0 && root.confirm-clear: HorizontalLayout {
                         spacing: Theme.space-2;
                         clear-question := Text {
-                            text: @tr("Clear the queue of {n} set?" | "Clear the queue of {n} sets?" % root.queue-sets);
+                            text: @tr("Clear the queue of {n} batch?" | "Clear the queue of {n} batches?" % root.queue-sets);
                             color: Theme.text-secondary;
                             font-size: Theme.font-sm;
                             vertical-alignment: center;
@@ -916,7 +916,7 @@ export component ExportSheet inherits Rectangle {
         widest-if-it-exists := Text { text: @tr("If it exists"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
         widest-watermark := Text { text: @tr("Watermark"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
         widest-text := Text { text: @tr("Text"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
-        widest-image := Text { text: @tr("Image"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
+        widest-image := Text { text: @tr("PNG"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
         widest-border := Text { text: @tr("Border"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
         widest-width := Text { text: @tr("Width"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }
         widest-folder := Text { text: @tr("Output folder"); font-size: Theme.font-sm; color: transparent; accessible-role: none; }

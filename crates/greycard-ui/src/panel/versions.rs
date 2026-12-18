@@ -169,7 +169,7 @@ fn ask_name(st: &mut State, app: &App, path: &Path, id: &str, name: &str, fresh:
     );
     app.set_collection_sheet_note(
         tr!(
-            "A version of {file}, with an edit of its own; the rating, flag, label and keywords are the file's",
+            "A version of {file}, with an edit of its own; the rating, flag, label, and keywords are the file's",
             file = file_name(path)
         )
         .into(),
@@ -351,7 +351,7 @@ pub(crate) fn ask_delete(st: &mut State, app: &App, cells: &[usize]) {
         .filter_map(|&c| st.key_of(c))
         .collect();
     let Some(first) = cells.iter().find(|&&c| st.version_of(c).is_some()) else {
-        app.set_status(tr!("no version is chosen").into());
+        app.set_status(tr!("no version is selected").into());
         return;
     };
     let title = match keys.len() {

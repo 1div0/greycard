@@ -175,8 +175,8 @@ fn missing_words_for(st: &State, files: &[usize]) -> Option<String> {
     match files {
         [] => None,
         [one] => st.files.get(*one).map(|p| missing_words(p)),
-        many => Some(tr!("{n} photo: sidecar missing, left alone"
-            | "{n} photos: sidecars missing, left alone" % many.len())),
+        many => Some(tr!("{n} frame: sidecar missing, left alone"
+            | "{n} frames: sidecars missing, left alone" % many.len())),
     }
 }
 

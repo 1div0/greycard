@@ -13,11 +13,11 @@ fn the_making_is_said_over_its_own_word_and_never_over_another() {
     app.set_status("".into());
     app.set_grid_open(true);
     show_making(&app, &mut st, Making::Uncounted);
-    assert_eq!(app.get_status(), "making pictures...");
+    assert_eq!(app.get_status(), "making thumbnails...");
     show_making(&app, &mut st, Making::Left(12));
-    assert_eq!(app.get_status(), "making 12 pictures...");
+    assert_eq!(app.get_status(), "making 12 thumbnails...");
     show_making(&app, &mut st, Making::Left(1));
-    assert_eq!(app.get_status(), "making 1 picture...");
+    assert_eq!(app.get_status(), "making 1 thumbnail...");
     show_making(&app, &mut st, Making::Over);
     assert_eq!(app.get_status(), "");
     show_making(&app, &mut st, Making::Left(5));
@@ -727,7 +727,7 @@ fn the_making_is_not_said_over_the_picture_in_develop() {
     app.set_status("".into());
     app.set_grid_open(true);
     show_making(&app, &mut st, Making::Left(12));
-    assert_eq!(app.get_status(), "making 12 pictures...");
+    assert_eq!(app.get_status(), "making 12 thumbnails...");
     app.set_grid_open(false);
     show_making(&app, &mut st, Making::Left(11));
     assert_eq!(app.get_status(), "");
@@ -735,7 +735,7 @@ fn the_making_is_not_said_over_the_picture_in_develop() {
     assert_eq!(app.get_status(), "");
     app.set_grid_open(true);
     show_making(&app, &mut st, Making::Left(9));
-    assert_eq!(app.get_status(), "making 9 pictures...");
+    assert_eq!(app.get_status(), "making 9 thumbnails...");
 }
 
 /// The fill model's word on the status line: the patch alone when
@@ -3009,7 +3009,7 @@ fn the_sheets_fields_and_sliders_hand_enter_back_to_the_sheet() {
     // It counts the one set.
     assert_eq!(
         crate::testing::label_of(&app, "ExportSheet::clear-question"),
-        crate::tr!("Clear the queue of {n} set?" | "Clear the queue of {n} sets?" % 1)
+        crate::tr!("Clear the queue of {n} batch?" | "Clear the queue of {n} batches?" % 1)
     );
     press(&app, Key::Escape);
     assert!(app.get_export_open());

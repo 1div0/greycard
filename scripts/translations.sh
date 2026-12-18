@@ -86,10 +86,12 @@ msgcat --use-first --add-location=file -o translations/greycard.pot "$work/heade
 #
 # Each language: new strings added untranslated, gone ones kept as
 # obsolete (#~) for the translator, and a changed one marked fuzzy,
-# which the builds leave in English until it is checked.
+# which the builds leave in English until it is checked. A fuzzy one
+# keeps the English it was made for (#|, --previous), so the
+# translator sees what changed.
 for po in translations/*/LC_MESSAGES/greycard.po; do
     [ -f "$po" ] || continue
-    msgmerge --quiet --update --backup=none --add-location=file "$po" translations/greycard.pot
+    msgmerge --quiet --update --previous --backup=none --add-location=file "$po" translations/greycard.pot
     echo "$po: $(msgfmt --statistics -o /dev/null "$po" 2>&1)"
 done
 

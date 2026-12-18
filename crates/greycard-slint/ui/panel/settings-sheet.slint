@@ -948,7 +948,7 @@ export component SettingsSheet inherits Rectangle {
                                 // One press instead of two: the key and
                                 // then the arrow. Off until asked for.
                                 move-on-toggle := Toggle {
-                                    label: @tr("Move on after a rating, flag or label");
+                                    label: @tr("Move on after a rating, flag, or label");
                                     checked <=> root.move-on;
                                     toggled => { root.move-on-changed(); }
                                 }
@@ -1040,7 +1040,7 @@ export component SettingsSheet inherits Rectangle {
                                         toggled => { root.xmp-changed(); }
                                     }
                                     Text {
-                                        text: @tr("Rating, label and keywords, for Lightroom and darktable.");
+                                        text: @tr("Rating, label, and keywords, for Lightroom and darktable.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-muted;
                                         wrap: word-wrap;
@@ -1062,8 +1062,8 @@ export component SettingsSheet inherits Rectangle {
                                         options: ["together", "apart"];
                                         labels: [@tr("One frame"), @tr("Separate frames")];
                                         tips: [
-                                            @tr("IMG_0001.JPG goes with IMG_0001.CR3: one frame, marked +JPEG."),
-                                            @tr("IMG_0001.JPG is a frame of its own, with its own rating."),
+                                            @tr("IMG_0001.JPG goes with IMG_0001.CR3: one frame, marked +JPEG"),
+                                            @tr("IMG_0001.JPG is a frame of its own, with its own rating"),
                                         ];
                                         // The host keeps the choice as a switch.
                                         picks: false;
@@ -1142,7 +1142,7 @@ export component SettingsSheet inherits Rectangle {
                                         }
                                     }
                                     Text {
-                                        text: @tr("Previews let you cull offline drives; about 0.5 MB a frame.");
+                                        text: @tr("Previews allow culling on offline drives; about 0.5 MB a frame.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-muted;
                                         wrap: word-wrap;
@@ -1162,7 +1162,7 @@ export component SettingsSheet inherits Rectangle {
                                         toggled => { root.network-poll-changed(); }
                                     }
                                     Text {
-                                        text: @tr("Shares can't be watched, so they're rescanned.");
+                                        text: @tr("Shares cannot be watched, so they are rescanned.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-muted;
                                         wrap: word-wrap;
@@ -1352,8 +1352,8 @@ export component SettingsSheet inherits Rectangle {
                                                 // Edit in: what an app is handed, a rendered TIFF or the raw itself
                                                 labels: ["TIFF", @tr("Raw")];
                                                 tips: [
-                                                    @tr("Hand the app the frame rendered with its edit, as a 16-bit TIFF"),
-                                                    @tr("Hand the app the raw itself, for a tool that develops raws, such as PureRAW"),
+                                                    @tr("Hands the app the frame rendered with its edit, as a 16-bit TIFF"),
+                                                    @tr("Hands the app the raw itself, for a tool that develops raws, such as PureRAW"),
                                                 ];
                                                 // Rust keeps the choice and shows it back through the list.
                                                 picks: false;

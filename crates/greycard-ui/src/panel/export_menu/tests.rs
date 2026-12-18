@@ -254,7 +254,7 @@ fn the_menu_lists_its_rows_for_each_state() {
     assert_eq!(words(&app, "dialog"), text("Export..."));
     assert_eq!(words(&app, "small"), text("Small JPEG"));
     assert_eq!(words(&app, "full"), text("Full-size JPEG"));
-    assert_eq!(line(&app, "dialog"), text("Choose format, size and more"));
+    assert_eq!(line(&app, "dialog"), text("Choose format, size, and more"));
     assert_eq!(line(&app, "small"), "JPEG, quality 92 · 2048 px");
     assert_eq!(line(&app, "full"), "JPEG, quality 92 · Full size");
     let mac = cfg!(target_os = "macos");

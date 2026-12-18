@@ -491,7 +491,7 @@ fn the_kind_row_is_counted_from_the_paths_and_holds_a_frame_with_no_row() {
     assert_eq!(app.global::<FilterState>().get_facet_note(), "");
     assert_eq!(
         facet_note(&st, false),
-        "No camera, lens or date in these files' EXIF"
+        "No camera, lens, or date in these files' EXIF"
     );
 
     // `--filter kind:raw` has the chip on before any frame is read,
@@ -534,7 +534,7 @@ fn the_kind_row_is_counted_from_the_paths_and_holds_a_frame_with_no_row() {
     crate::panel::cull::show_filter(&st, &app);
     assert_eq!(
         app.global::<FilterState>().get_facet_note(),
-        "No camera, lens or date in these files' EXIF"
+        "No camera, lens, or date in these files' EXIF"
     );
     drop(st);
     crate::testing::remove_dir_retry(&dir);
@@ -1751,9 +1751,9 @@ fn a_root_that_answers_takes_back_its_words() {
             slow: false,
         },
     );
-    assert!(app.get_status().starts_with("Usb isn't reachable"));
+    assert!(app.get_status().starts_with("Usb is offline"));
     told(&app, Told::Answers(dir.join("other")));
-    assert!(app.get_status().starts_with("Usb isn't reachable"));
+    assert!(app.get_status().starts_with("Usb is offline"));
     told(&app, Told::Answers(root.clone()));
     assert_eq!(app.get_status(), "");
     app.set_status("something else".into());
@@ -2051,7 +2051,7 @@ fn the_window_says_a_skipped_root_once_and_counts_its_launch_pass() {
     };
     told(&app, skipped(true, true, None));
     assert!(
-        app.get_status().starts_with("Archive isn't reachable"),
+        app.get_status().starts_with("Archive is offline"),
         "{}",
         app.get_status()
     );
@@ -2074,7 +2074,7 @@ fn the_window_says_a_skipped_root_once_and_counts_its_launch_pass() {
         st.views
             .index_error
             .as_deref()
-            .is_some_and(|e| e.starts_with("Archive isn't reachable"))
+            .is_some_and(|e| e.starts_with("Archive is offline"))
     );
     drop(st);
     drop(state);
@@ -4497,7 +4497,7 @@ fn the_date_column_nests_and_a_click_picks_one_row() {
         .map(|(w, _, _)| w)
         .collect();
     assert_eq!(words[2], "September");
-    assert_eq!(words[3], "21 - Monday");
+    assert_eq!(words[3], "21 · Monday");
     // A year alone, then the other alone, then back to All.
     app.global::<FilterState>()
         .invoke_value_clicked(date, "2026".into(), false, false, false);

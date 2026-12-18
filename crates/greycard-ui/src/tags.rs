@@ -136,8 +136,8 @@ pub fn hidden_by_filter(change: &Change, who: &str, many: bool, filter: &str) ->
             "labeled {}",
             crate::i18n::text(&label.name().to_lowercase())
         ),
-        Change::AddKeywords(words) => tr!("tagged {}", words.join(", ")),
-        Change::RemoveKeyword(word) => tr!("untagged {word}", word = word),
+        Change::AddKeywords(words) => tr!("added to keywords: {}", words.join(", ")),
+        Change::RemoveKeyword(word) => tr!("removed from keywords: {word}", word = word),
         Change::Text(Text::Title, text) if text.is_empty() => tr!("untitled"),
         Change::Text(Text::Title, _) => tr!("titled"),
         // No filter reads the caption or the location, so neither can

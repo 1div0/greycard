@@ -239,7 +239,7 @@ fn land_look(
             close(&mut st, app);
         }
         Heard::Lost => {
-            app.set_status(tr!("the look at the archive failed; the log has why").into());
+            app.set_status(tr!("the look at the archive failed; see the log").into());
             close(&mut st, app);
         }
         Heard::Done { late: true, .. } => {}
@@ -350,7 +350,7 @@ fn fill(app: &App, asked: &Asked, look: &Look, offer: Offer) {
     }
     if !look.answered {
         lines.push(tr!(
-            "{label} isn't reachable: moves will queue, deletes can't run.",
+            "{label} is offline: moves will queue, deletes cannot run.",
             label = label
         ));
     }
@@ -377,7 +377,7 @@ fn fill(app: &App, asked: &Asked, look: &Look, offer: Offer) {
         (true, false) => tr!("Delete uses the trash."),
         (true, true) => {
             tr!(
-                "The trash failed on {label} earlier; a permanent delete can't be undone.",
+                "The trash failed on {label} earlier; a permanent delete cannot be undone.",
                 label = label
             )
         }
@@ -453,7 +453,7 @@ pub(crate) fn answered(state: &Rc<Shared>, app: &App, answer: i32) {
         _ => None,
     };
     if matches!(answer, 2 | 3) && !look.answered {
-        app.set_status(tr!("not deleted: {} isn't reachable", asked.label).into());
+        app.set_status(tr!("not deleted: {} is offline", asked.label).into());
         run_due(&mut st, app);
         return;
     }
@@ -464,7 +464,8 @@ pub(crate) fn answered(state: &Rc<Shared>, app: &App, answer: i32) {
     if !st.window.deletes_allowed {
         tracing::info!("nothing done: a capture, an export or a timing run never moves or deletes");
         app.set_status(
-            tr!("nothing done: a capture, an export or a timing run never moves or deletes").into(),
+            tr!("nothing done: a capture, an export, or a timing run never moves or deletes")
+                .into(),
         );
         return;
     }
@@ -693,14 +694,14 @@ fn landed_words(
             st.archive.rejects.tried.remove(&archive);
             match enqueue(st, &archive, &entries) {
                 Ok(dropped) => tr!(
-                    "{label} isn't reachable; the move of {n} reject is queued until it's back{dropped}"
-                        | "{label} isn't reachable; the move of {n} rejects is queued until it's back{dropped}"
+                    "{label} is offline; the move of {n} reject is queued until it is back{dropped}"
+                        | "{label} is offline; the move of {n} rejects is queued until it is back{dropped}"
                             % entries.len(),
                     label = label,
                     dropped = dropped
                 ),
                 Err(e) => tr!(
-                    "{label} isn't reachable, and the move couldn't be queued: {e}",
+                    "{label} is offline, and the move could not be queued: {e}",
                     label = label,
                     e = e
                 ),
@@ -709,14 +710,14 @@ fn landed_words(
         (Kind::Delete(_), Ran::NotAnswering) => {
             st.archive.rejects.tried.remove(&archive);
             tr!(
-                "not deleted: {label} isn't reachable; try again when it's back",
+                "not deleted: {label} is offline; try again when it is back",
                 label = label
             )
         }
         (Kind::Queue, Ran::NotAnswering) => {
             st.archive.rejects.tried.remove(&archive);
             tr!(
-                "{label} isn't reachable after all; its queued moves wait",
+                "{label} is offline after all; its queued moves wait",
                 label = label
             )
         }
@@ -834,8 +835,8 @@ fn dropped_words(dropped: &[String]) -> String {
             one = one
         ),
         many => tr!(
-            "; dropped from the archive queue as malformed: {n} entry ({first}; the log has the rest)"
-                | "; dropped from the archive queue as malformed: {n} entries ({first}; the log has the rest)"
+            "; dropped from the archive queue as malformed: {n} entry ({first}; see the log for the rest)"
+                | "; dropped from the archive queue as malformed: {n} entries ({first}; see the log for the rest)"
                     % many.len(),
             first = many[0]
         ),
@@ -874,8 +875,9 @@ pub(crate) fn moves_words(m: &Moves, label: &str) -> String {
         parts.push(tr!("a copy not known, left alone: {}", names(&m.not_known)));
     }
     if !m.canceled.is_empty() {
-        parts.push(tr!("canceled, {n} frame not reached"
-            | "canceled, {n} frames not reached" % m.canceled.len()));
+        parts
+            .push(tr!("stopped, {n} frame not reached"
+                | "stopped, {n} frames not reached" % m.canceled.len()));
     }
     parts.join("; ")
 }
@@ -901,7 +903,7 @@ pub(crate) fn deletes_words(d: &Deletes, how: How, label: &str) -> String {
         let why = if d.deleted.trash_refused.is_some() {
             tr!("after the refusal")
         } else {
-            tr!("canceled,")
+            tr!("stopped,")
         };
         words.push_str(&tr!(
             "; {why} {n} frame not reached" | "; {why} {n} frames not reached" % d.canceled,
@@ -1309,7 +1311,7 @@ mod tests {
             "{figures}"
         );
         let text = c.app.get_archive_rejects_text();
-        assert!(text.contains("nas isn't reachable"), "{text}");
+        assert!(text.contains("nas is offline"), "{text}");
 
         // No delete is offered from a look the archive did not answer,
         // and one asked for anyway is refused and not queued.
@@ -1320,7 +1322,7 @@ mod tests {
         assert!(
             c.app
                 .get_status()
-                .starts_with("not deleted: nas isn't reachable"),
+                .starts_with("not deleted: nas is offline"),
             "{}",
             c.app.get_status()
         );
@@ -1336,7 +1338,7 @@ mod tests {
         assert!(
             c.app
                 .get_status()
-                .starts_with("not deleted: nas isn't reachable"),
+                .starts_with("not deleted: nas is offline"),
             "{}",
             c.app.get_status()
         );
@@ -1348,7 +1350,7 @@ mod tests {
         assert_eq!(c.land(), 1);
         let status = c.app.get_status();
         assert!(
-            status.starts_with("nas isn't reachable; the move of 2 rejects is queued"),
+            status.starts_with("nas is offline; the move of 2 rejects is queued"),
             "{status}"
         );
         let read = core::read_queue(&c.queue()).unwrap();
@@ -1630,10 +1632,7 @@ mod tests {
             status.starts_with("the timed-out job finished: nothing was moved on nas"),
             "{status}"
         );
-        assert!(
-            status.contains("canceled, 2 frames not reached"),
-            "{status}"
-        );
+        assert!(status.contains("stopped, 2 frames not reached"), "{status}");
         assert!(
             status.contains("the 2 frames not reached are queued until"),
             "{status}"
@@ -1856,9 +1855,7 @@ mod tests {
         );
         c.land();
         assert!(
-            c.app
-                .get_status()
-                .contains("canceled, 2 frames not reached"),
+            c.app.get_status().contains("stopped, 2 frames not reached"),
             "{}",
             c.app.get_status()
         );

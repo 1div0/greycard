@@ -99,7 +99,7 @@ impl Offer {
     /// The offer's words: every frame, the one picked on too.
     pub(crate) fn words(&self) -> String {
         let n = self.others.len() + 1;
-        tr!("Use this person on all {n} picture" | "Use this person on all {n} pictures" % n)
+        tr!("Use this person on all {n} frame" | "Use this person on all {n} frames" % n)
     }
 
     /// The shape as the pick left it.
@@ -112,8 +112,8 @@ impl Batch {
     /// What the status line says of it once every frame has answered.
     pub(crate) fn words(&self) -> String {
         let mut said = tr!(
-            "used this person on {used} of {n} picture"
-                | "used this person on {used} of {n} pictures" % self.count,
+            "used this person on {used} of {n} frame"
+                | "used this person on {used} of {n} frames" % self.count,
             used = self.used
         );
         if self.settled > 0 {
@@ -352,7 +352,7 @@ pub(crate) fn used(st: &mut State, app: &App, worker: &Worker) {
         })
         .collect();
     if jobs.is_empty() {
-        app.set_status(tr!("the other pictures no longer have this mask").into());
+        app.set_status(tr!("the other frames no longer have this mask").into());
         return;
     }
     let all = &mut st.develop.people_all;
@@ -378,8 +378,8 @@ pub(crate) fn used(st: &mut State, app: &App, worker: &Worker) {
         worker.send(Job::PersonOn(Box::new(job)));
     }
     app.set_status(
-        tr!("looking for this person on {n} more picture"
-            | "looking for this person on {n} more pictures" % n)
+        tr!("looking for this person on {n} more frame"
+            | "looking for this person on {n} more frames" % n)
         .into(),
     );
 }
@@ -533,8 +533,8 @@ pub(crate) fn landed(
         let looked = b.count - 1 - b.waiting.len();
         app.set_status(
             tr!(
-                "looking for this person: {looked} of {n} picture looked at"
-                    | "looking for this person: {looked} of {n} pictures looked at" % b.count - 1,
+                "looking for this person: {looked} of {n} frame looked at"
+                    | "looking for this person: {looked} of {n} frames looked at" % b.count - 1,
                 looked = looked
             )
             .into(),
@@ -763,27 +763,24 @@ mod tests {
         asking_on(&app, &state, 1);
         assert_eq!(app.get_people_offer(), "", "nothing before the pick");
         pick_second(&app, &state, 1);
-        assert_eq!(app.get_people_offer(), "Use this person on all 3 pictures");
+        assert_eq!(app.get_people_offer(), "Use this person on all 3 frames");
         assert_eq!(app.get_people_offer_mask(), 1, "under the first mask");
         let picked = two(1)[1].person();
         app.invoke_people_offer_used();
         assert_eq!(app.get_people_offer(), "", "the offer goes once taken");
-        assert_eq!(
-            app.get_status(),
-            "looking for this person on 2 more pictures"
-        );
+        assert_eq!(app.get_status(), "looking for this person on 2 more frames");
         let on_two = two(2)[1].person();
         answer(&app, &state, 2, PersonOn::Found(on_two.clone()));
         assert_eq!(
             app.get_status(),
-            "looking for this person: 1 of 2 pictures looked at"
+            "looking for this person: 1 of 2 frames looked at"
         );
         let on_three = two(3)[1].person();
         answer(&app, &state, 3, PersonOn::Found(on_three.clone()));
-        assert_eq!(app.get_status(), "used this person on 3 of 3 pictures");
+        assert_eq!(app.get_status(), "used this person on 3 of 3 frames");
         // A second press has no offer to take: nothing is sent again.
         app.invoke_people_offer_used();
-        assert_eq!(app.get_status(), "used this person on 3 of 3 pictures");
+        assert_eq!(app.get_status(), "used this person on 3 of 3 frames");
         let st = state.borrow();
         assert_eq!(person_on(&st, 2), Some(on_two));
         assert_eq!(person_on(&st, 3), Some(on_three));
@@ -808,7 +805,7 @@ mod tests {
         let (app, state, _worker) = synced(5, 4);
         asking_on(&app, &state, 1);
         pick_second(&app, &state, 1);
-        assert_eq!(app.get_people_offer(), "Use this person on all 4 pictures");
+        assert_eq!(app.get_people_offer(), "Use this person on all 4 frames");
         app.invoke_people_offer_used();
         let stale = {
             let st = state.borrow();
@@ -827,7 +824,7 @@ mod tests {
         answer(&app, &state, 4, PersonOn::Found(two(4)[1].person()));
         assert_eq!(
             app.get_status(),
-            "used this person on 2 of 4 pictures; 1 kept its own person; 1 not found"
+            "used this person on 2 of 4 frames; 1 kept its own person; 1 not found"
         );
         let st = state.borrow();
         assert_eq!(person_in(&st.develop.edit), Some(two(4)[1].person()));
@@ -881,7 +878,7 @@ mod tests {
         answer(&app, &state, 3, PersonOn::Found(two(3)[1].person()));
         assert_eq!(
             app.get_status(),
-            "used this person on 2 of 3 pictures; 1 changed since"
+            "used this person on 2 of 3 frames; 1 changed since"
         );
         {
             let st = state.borrow();
@@ -921,7 +918,7 @@ mod tests {
             assert_eq!(person_in(&st.develop.edit), Some(hers.clone()));
         }
         assert_eq!(app.get_placing(), "");
-        assert_eq!(app.get_status(), "used this person on 2 of 2 pictures");
+        assert_eq!(app.get_status(), "used this person on 2 of 2 frames");
         saved();
         let st = state.borrow();
         let line = st.line(2).unwrap();
@@ -956,7 +953,7 @@ mod tests {
         }
         asking_on(&app, &state, 1);
         pick_second(&app, &state, 1);
-        assert_eq!(app.get_people_offer(), "Use this person on all 3 pictures");
+        assert_eq!(app.get_people_offer(), "Use this person on all 3 frames");
         // A sync after it of no masks leaves those frames as they were.
         {
             let mut st = state.borrow_mut();
@@ -965,7 +962,7 @@ mod tests {
         }
         asking_on(&app, &state, 2);
         pick_second(&app, &state, 2);
-        assert_eq!(app.get_people_offer(), "Use this person on all 2 pictures");
+        assert_eq!(app.get_people_offer(), "Use this person on all 2 frames");
     }
 
     /// A sync onto one frame offers nothing, nor does All people, nor a
@@ -1007,7 +1004,7 @@ mod tests {
         // the offer is for the frames that hold the mask as it came.
         asking_on(&app, &state, 2);
         pick_second(&app, &state, 2);
-        assert_eq!(app.get_people_offer(), "Use this person on all 2 pictures");
+        assert_eq!(app.get_people_offer(), "Use this person on all 2 frames");
         app.invoke_people_offer_dismissed();
         assert_eq!(app.get_people_offer(), "");
         let said = app.get_status();

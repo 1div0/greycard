@@ -41,7 +41,7 @@ pub(crate) fn pick_focus(st: &State, app: &App, x: f32, y: f32) -> bool {
 /// picture, which the log says.
 pub(crate) fn pick_missed(st: &State) -> Option<String> {
     if st.develop.lens_depth.is_none() && st.develop.lens_depth_pending {
-        return Some(tr!("Making the depth map…"));
+        return Some(tr!("Making the depth map..."));
     }
     tracing::info!(
         "pick focus: nothing set (the map {})",
@@ -247,7 +247,7 @@ mod tests {
         state.borrow_mut().develop.lens_depth_pending = true;
         assert_eq!(
             pick_missed(&state.borrow()).as_deref(),
-            Some(tr!("Making the depth map…").as_str())
+            Some(tr!("Making the depth map...").as_str())
         );
     }
 

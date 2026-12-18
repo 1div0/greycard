@@ -258,7 +258,7 @@ fn checked(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, dir: &Path, there
     let Some(there) = there else {
         tracing::warn!("recently opened: {} is not answering", dir.display());
         // Not "in 3 s": a look still out from before answers no at once.
-        let said = tr!("{} isn't reachable; is its drive connected?", tilde(dir));
+        let said = tr!("{} is offline; is its drive connected?", tilde(dir));
         app.set_status(said.as_str().into());
         app.set_open_folder_note(said.into());
         return;

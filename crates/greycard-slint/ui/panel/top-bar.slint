@@ -312,7 +312,7 @@ export component TopBar inherits Rectangle {
             if !root.gpu-retry-failed: gpu-again-button := PanelButton {
                 y: (parent.height - self.height) / 2;
                 // Top bar banner: turns GPU acceleration back on
-                text: @tr("Attempt to Re-Enable GPU");
+                text: @tr("Attempt to re-enable GPU");
                 // Top bar banner: what Attempt to Re-Enable GPU does
                 words: @tr("Saves and restarts greycard on the GPU");
                 horizontal-stretch: 0;
@@ -435,7 +435,7 @@ export component TopBar inherits Rectangle {
             code: "dialog";
             text: @tr("Export...");
             // The Export menu: under Export..., what its dialog is for
-            detail: @tr("Choose format, size and more");
+            detail: @tr("Choose format, size, and more");
             hint: ExportMenuState.dialog-key;
             icon: @image-url("../icons/sliders-horizontal.svg");
             icon-size: 16px;

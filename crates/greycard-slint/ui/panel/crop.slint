@@ -157,19 +157,19 @@ export component CropSection inherits Section {
             portrait-toggle := Rectangle {
                 property <string> greyed: root.aspect-name == "1:1"
                         // Crop section: the orientation button's hover text under 1:1
-                        ? @tr("A square is the same either way up.")
+                        ? @tr("A square is the same either way up")
                     : !root.portrait-live
                         // Crop section: the orientation button's hover text under Free
-                        ? @tr("Pick a ratio to turn it upright.")
+                        ? @tr("Pick a ratio to turn it upright")
                     : "";
                 property <string> turns: root.flipped-text == ""
                         // Crop section: the orientation button's hover text, no ratio named
-                        ? @tr("Stands the crop up, or lays it down.")
+                        ? @tr("Stands the crop up, or lays it down")
                     : root.portrait-shown
                         // Crop section, upright now: tall ratio now, wide ratio after
-                        ? @tr("Lays {} down as {}.", root.shown-text, root.flipped-text)
+                        ? @tr("Lays {} down as {}", root.shown-text, root.flipped-text)
                         // Crop section, lying now: wide ratio now, tall ratio after
-                        : @tr("Stands {} up as {}.", root.shown-text, root.flipped-text);
+                        : @tr("Stands {} up as {}", root.shown-text, root.flipped-text);
                 property <bool> usable: self.greyed == "";
                 // The ratio as landscape: the list's, or 3:2 for an
                 // entry with no shape of its own (Free, Original, Custom).
@@ -275,7 +275,7 @@ export component CropSection inherits Section {
             // Crop section: the switch that lets the crop past the picture's edge
             label: @tr("Past the edge");
             // Crop section: the Past the edge switch's hover text
-            tip: @tr("Lets the crop reach past the picture after a turn or a perspective. What the picture does not cover is exported black.");
+            tip: @tr("Lets the crop reach past the picture after a rotation or a perspective. What the picture does not cover is exported black.");
             checked: root.past-edge;
             follows: true;
             toggled => {

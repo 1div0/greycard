@@ -4283,7 +4283,7 @@ pub(crate) fn facet_note(st: &State, rows: bool) -> String {
             )
         }
         (Some(_), None) if rows || !narrowed_known(st) => String::new(),
-        (Some(_), None) => tr!("No camera, lens or date in these files' EXIF"),
+        (Some(_), None) => tr!("No camera, lens, or date in these files' EXIF"),
         (None, None) if st.views.index.is_some() => tr!("Opening the library index"),
         (None, None) => String::new(),
     }
@@ -4810,7 +4810,7 @@ pub(crate) fn skipped_words(roots: &greycard_library::Roots, root: &Path) -> Str
         root.display().to_string()
     };
     tr!(
-        "{name} isn't reachable; showing its last indexed frames",
+        "{name} is offline; showing its last indexed frames",
         name = name
     )
 }

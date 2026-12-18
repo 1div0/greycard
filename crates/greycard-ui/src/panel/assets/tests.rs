@@ -1217,7 +1217,7 @@ fn a_lens_switch_stands_down_for_what_the_profile_has_not() {
             .unwrap_or_default();
         match words.as_str() {
             "" => false,
-            "Not in the lens profile." => true,
+            "Not in the lens profile" => true,
             other => panic!("{id} says {other:?}"),
         }
     };

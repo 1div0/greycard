@@ -386,7 +386,7 @@ export component MetaSection inherits Section {
         focus-keys => { root.focus-keys(); }
     }
     if root.set-count > 1: Text {
-        text: @tr("What is typed goes on all {n} frame chosen; a dimmed word is on some of them." | "What is typed goes on all {n} frames chosen; a dimmed word is on some of them." % root.set-count);
+        text: @tr("What is typed goes on all {n} frame selected; a dimmed keyword is on some of them." | "What is typed goes on all {n} frames selected; a dimmed keyword is on some of them." % root.set-count);
         color: Theme.text-muted;
         font-size: Theme.font-xs;
         wrap: word-wrap;

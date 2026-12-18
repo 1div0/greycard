@@ -355,7 +355,7 @@ pub(crate) fn note() -> String {
 
 /// The note with no store to fetch into.
 pub(crate) fn no_store() -> String {
-    tr!("No cache directory, so nothing can be downloaded.")
+    tr!("No cache folder, so nothing can be downloaded.")
 }
 
 /// The Models category as it stands: a line a model, and Fetch all
@@ -1085,8 +1085,8 @@ pub(crate) fn offer_text(here: &Here, plan: &[(&'static Model, Stands)]) -> Stri
         .and_then(|m| m.files[0].url.split('/').nth(2))
         .map_or_else(|| tr!("the model host"), str::to_string);
     let mut text = tr!(
-        "{n} model, {size} from {host}. Or each comes as needed, the first time it's used."
-            | "{n} models, {size} from {host}. Or each comes as needed, the first time it's used."
+        "{n} model, {size} from {host}. Or each comes as needed, the first time it is used."
+            | "{n} models, {size} from {host}. Or each comes as needed, the first time it is used."
                 % fetched.len(),
         size = size_words(left(here, plan)),
         host = host
@@ -1135,7 +1135,7 @@ pub(crate) fn offer_note(here: &Here, plan: &[(&'static Model, Stands)]) -> Stri
 
 /// The status line once the offer is answered As needed.
 pub(crate) fn as_needed() -> String {
-    tr!("each model comes the first time it's used")
+    tr!("each model comes the first time it is used")
 }
 
 /// Offer every model at once, unprompted, the first time a picture is
@@ -1706,7 +1706,7 @@ mod tests {
         }
         assert_eq!(
             app.get_status(),
-            "each model comes the first time it's used"
+            "each model comes the first time it is used"
         );
         assert_eq!(
             app.get_fetch_yes(),
@@ -1771,7 +1771,7 @@ mod tests {
         assert!(lines(&app).iter().all(|l| l.status == "not downloaded"));
         assert_eq!(
             app.get_models_note(),
-            "No cache directory, so nothing can be downloaded."
+            "No cache folder, so nothing can be downloaded."
         );
         assert!(!app.get_models_fetch_enabled());
     }

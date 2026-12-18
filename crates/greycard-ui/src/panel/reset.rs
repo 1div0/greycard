@@ -18,7 +18,7 @@ use crate::worker::Worker;
 use crate::{App, Shared, State};
 
 /// The words the step is recorded with, which its history row shows.
-pub(crate) const LABEL: &str = "Reset to Original";
+pub(crate) const LABEL: &str = "Reset to original";
 
 /// The edit cell `c`'s line started from: its earliest state when that
 /// is the frame's default, which is what the history's Original row

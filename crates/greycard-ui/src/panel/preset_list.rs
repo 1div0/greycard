@@ -261,7 +261,7 @@ fn move_preset(
     group: Option<&str>,
 ) -> Result<(), String> {
     let Some(store) = st.develop.preset_store.clone() else {
-        return Err(tr!("no configuration directory to keep presets in"));
+        return Err(tr!("no configuration folder to keep presets in"));
     };
     // The list read again under the sheet: the preset is not where
     // it was asked for, and saying so beats a sheet that closes on
@@ -288,7 +288,7 @@ fn move_preset(
 /// A group renamed, the stars and the fold of its presets going along.
 fn rename_group(st: &mut State, app: &App, old: &str, new: &str) -> Result<(), String> {
     let Some(store) = st.develop.preset_store.clone() else {
-        return Err(tr!("no configuration directory to keep presets in"));
+        return Err(tr!("no configuration folder to keep presets in"));
     };
     let new = store.rename_group(old, new).map_err(|e| {
         tracing::warn!("preset group {old}: not renamed: {e}");

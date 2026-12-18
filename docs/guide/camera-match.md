@@ -234,7 +234,7 @@ update it in place under your name.
 
 ### Removing a look
 
-Pick the look and press **Remove this look…**. The sheet lists its
+Pick the look and press **Delete this look…**. The sheet lists its
 files and says how many pictures in this folder (or the library) use
 it. **Move to the trash** removes every table of the look together.
 

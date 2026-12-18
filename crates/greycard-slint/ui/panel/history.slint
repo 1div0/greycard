@@ -266,7 +266,7 @@ export component HistorySection inherits Section {
     callback reset-asked();
 
     title: @tr("HISTORY");
-    action: root.resettable ? @tr("Reset to Original") : "";
+    action: root.resettable ? @tr("Reset to original") : "";
     action-clicked => { root.reset-asked(); }
     collapsed <=> root.collapsed-history;
     shares: true;

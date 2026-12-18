@@ -219,7 +219,7 @@ pub(crate) fn ask(st: &mut State, app: &App, worker: &Worker, kind: Kind) {
         }
     }
     if cells.len() < 2 {
-        app.set_status(tr!("choose two frames or more to merge").into());
+        app.set_status(tr!("select two frames or more to merge").into());
         return;
     }
     let files: Vec<PathBuf> = cells

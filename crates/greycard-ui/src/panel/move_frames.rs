@@ -738,7 +738,7 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
     if let Some((_, why)) = result.skipped.first() {
         status.push_str(&tr!(
             "; {n} left where it was ({why})"
-                | "; {n} left where they were ({why}; the log has each)" % result.skipped.len(),
+                | "; {n} left where they were ({why}; see the log for each)" % result.skipped.len(),
             why = why
         ));
     }

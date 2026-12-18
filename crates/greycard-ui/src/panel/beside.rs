@@ -2298,7 +2298,7 @@ mod tests {
         assert_eq!(line("before-after").chords, &["Y"]);
         assert_eq!(
             line("before-after").does,
-            "Show the Original beside the edit, and back"
+            "Show the original beside the edit, and back"
         );
         assert_eq!(line("before-after-layout").chords, &["Shift+Y"]);
         assert_eq!(line("before-after-layout").does, "Side by side or split");

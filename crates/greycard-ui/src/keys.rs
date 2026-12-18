@@ -195,12 +195,12 @@ pub(crate) const TABLE: &[Group] = &[
             // Lightroom's Compare keys, with the photo C pinned.
             line(
                 &["Down"],
-                marked::tr!("In Compare, swap the pinned photo with the one beside it"),
+                marked::tr!("In Compare, swap the pinned frame with the one beside it"),
             ),
             line(
                 &["Up"],
                 marked::tr!(
-                    "In Compare, pin the photo on the right in place of the left one, and bring in the next"
+                    "In Compare, pin the frame on the right in place of the left one, and bring in the next"
                 ),
             ),
             shown(
@@ -236,7 +236,7 @@ pub(crate) const TABLE: &[Group] = &[
     },
     Group {
         // Keys sheet: a heading
-        title: marked::tr!("Views"),
+        title: marked::tr!("Modules and views"),
         lines: &[
             act(
                 "library",
@@ -246,7 +246,7 @@ pub(crate) const TABLE: &[Group] = &[
             act(
                 "loupe",
                 &["E"],
-                marked::tr!("In Library, the Loupe on one frame; in Develop, the Edit tool"),
+                marked::tr!("In Library, the Loupe on one frame; in Develop, the Edit tab"),
             ),
             act(
                 "develop",
@@ -287,7 +287,7 @@ pub(crate) const TABLE: &[Group] = &[
                 &["Return"],
                 "Enter",
                 marked::tr!(
-                    "Open the frame chosen in the grid or the lightbox; from the Loupe, Develop"
+                    "Open the frame selected in the grid or the lightbox; from the Loupe, Develop"
                 ),
             ),
             shown(
@@ -301,13 +301,13 @@ pub(crate) const TABLE: &[Group] = &[
             line(
                 &["Tab"],
                 marked::tr!(
-                    "Hide the panels and the filmstrip, and bring them back (in the grid, the sidebars; in the lightbox, the left pane)"
+                    "Hide the panels and the filmstrip, and bring them back (in the grid, the side panels; in the lightbox, the left panel)"
                 ),
             ),
             shown(
                 &["F6", "F7", "F8"],
                 "F6, F7, F8",
-                marked::tr!("The filmstrip, the left pane or the develop panel alone"),
+                marked::tr!("The filmstrip, the left panel, or the develop panel alone"),
             ),
             // Not on a Mac (`NOT_MAC`).
             line(&["F11"], marked::tr!("Full screen, and back")),
@@ -325,7 +325,7 @@ pub(crate) const TABLE: &[Group] = &[
             ),
             line(
                 &["Shift+I"],
-                marked::tr!("Fold or show the frame details and scopes"),
+                marked::tr!("Fold or unfold the frame details and scopes"),
             ),
             act(
                 "peaking",
@@ -362,7 +362,7 @@ pub(crate) const TABLE: &[Group] = &[
                 &["6", "7", "8", "9"],
                 // Keys sheet: the key column for the label keys
                 marked::tr!("6 to 9"),
-                marked::tr!("Red, yellow, green or blue label (again to clear)"),
+                marked::tr!("Red, yellow, green, or blue label (again to clear)"),
             ),
             pair(
                 ["turn-left", "turn-right"],
@@ -384,7 +384,7 @@ pub(crate) const TABLE: &[Group] = &[
             shown(
                 &["S", "Shift+S"],
                 "S, Shift+S",
-                marked::tr!("In the grid, open or close a stack; make the frame its top"),
+                marked::tr!("In the grid, fold or unfold a stack; make the frame its top"),
             ),
             // A brace is Shift and a bracket on most boards.
             shown(
@@ -436,7 +436,7 @@ pub(crate) const TABLE: &[Group] = &[
                 &["C", "R"],
                 "C or R",
                 marked::tr!(
-                    "In Library, Compare with the open photo pinned; in Compare, unpin or pin it"
+                    "In Library, Compare with the open frame pinned; in Compare, unpin or pin it"
                 ),
             ),
             acts(
@@ -522,12 +522,12 @@ pub(crate) const TABLE: &[Group] = &[
             act(
                 "original",
                 &["\\"],
-                marked::tr!("In Compare, open the pinned photo or the one beside it"),
+                marked::tr!("In Compare, open the pinned frame or the one beside it"),
             ),
             act(
                 "before-after",
                 &["Y"],
-                marked::tr!("Show the Original beside the edit, and back"),
+                marked::tr!("Show the original beside the edit, and back"),
             ),
             act(
                 "before-after-layout",
@@ -560,12 +560,12 @@ pub(crate) const TABLE: &[Group] = &[
     },
     Group {
         // Keys sheet: a heading
-        title: marked::tr!("Files, sheets and help"),
+        title: marked::tr!("Files, menus, and help"),
         lines: &[
             shown(
                 &["Ctrl+F", "/"],
                 "Ctrl+F or /",
-                marked::tr!("Filter the folder by rating, flag, label or words"),
+                marked::tr!("Filter the folder by rating, flag, label, name, or keyword"),
             ),
             act("open", &["Ctrl+O"], marked::tr!("Open a folder")),
             act(
@@ -580,13 +580,13 @@ pub(crate) const TABLE: &[Group] = &[
                 marked::tr!("Export with the last settings"),
             ),
             act("settings", &["Ctrl+,"], marked::tr!("Settings")),
-            act("keys", &["?"], marked::tr!("The keys sheet")),
+            act("keys", &["?"], marked::tr!("The list of keys")),
             // Not on a Mac (`NOT_MAC`).
             line(&["Ctrl+Q"], marked::tr!("Quit")),
             line(
                 &["Esc"],
                 marked::tr!(
-                    "Close a sheet, put a tool down, leave the crop, let go of a set, or go back to one frame"
+                    "Close a menu, put a tool down, leave the crop, let go of a selection, or go back to one frame"
                 ),
             ),
         ],

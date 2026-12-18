@@ -364,7 +364,7 @@ In the lightbox:
 - In a collection in its hand order, a drag still reorders it.
 - **Tab** shows or hides the left pane.
 - **Esc**, **G**, or **L** leave for the grid, as do **Grid** in the
-  view switch and **Leave lightbox** on the frame menu. With several frames
+  view switch and **Close lightbox** on the frame menu. With several frames
   selected, the first **Esc** goes back to one.
 - **E** leaves for the Loupe on the frame you are on, **C** for
   Compare, and **D** for Develop.

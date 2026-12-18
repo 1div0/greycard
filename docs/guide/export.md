@@ -75,7 +75,7 @@ Use the arrow keys to navigate the menu, Enter to activate a row, Right to open
 | **Subfolder** | a folder name | empty | Where the file goes. See [Where the files go](#where-the-files-go). |
 | **Name** | a pattern | `{name}` | What each file is called. See [The file's name](#the-files-name). |
 | **If it exists** | **Increment**, **Overwrite**, **Overwrite if changed**, **Skip** | Increment | What happens when a file of that name is already there. See [When a file is already there](#when-a-file-is-already-there). |
-| **Watermark** | **Off**, **Text**, **Image** | Off | A mark laid over the picture. See [Watermark](#watermark). |
+| **Watermark** | **Off**, **Text**, **PNG** | Off | A mark laid over the picture. See [Watermark](#watermark). |
 | **Border** | **Off**, four colors, **Match** | Off | A band of color around the picture. See [Border](#border). |
 | **Folder** | **Choose...** | the last folder chosen | Where **Export** writes, at the foot of the sheet. See [Where the files go](#where-the-files-go). |
 
@@ -133,8 +133,8 @@ only in its World Time setting keeps its time zone.
 
 ### Watermark
 
-Choose **Text** to type a line, such as "© Your Name", and pick
-**White** or **Black**. Choose **Image** and click **Choose...** to
+Choose **Text** to type a line, such as "© Name", and pick
+**White** or **Black**. Choose **PNG** and click **Choose...** to
 pick a PNG; its transparency is kept.
 
 Click a square in the 3 × 3 grid to place the mark (bottom right by

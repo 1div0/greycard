@@ -42,7 +42,7 @@ IMG_0003.CR3`, with `--reference` to pick the frame the others are put
 on (counting from 0), `--out` to name the file, and `--on-exists` for
 when that name is taken.
 
-## Merge to Panorama
+## Merge to panorama
 
 Frames shot turning the camera, each overlapping the next, can be
 stitched into one wide frame.
@@ -86,13 +86,13 @@ turned onto (counting from 0), `--out` to name the file, and
 `--on-exists` for when that name is taken. A second merge to a file
 that one is still writing is refused.
 
-## Merge to Focus stack
+## Merge to focus stack
 
 Frames of one subject shot at several focus distances can be merged
 into one frame that is sharp everywhere.
 
 - Select the frames, two or more, of one camera and one size, in focus
-  order, and choose **Merge to Focus stack** on the frame menu. The
+  order, and choose **Merge to focus stack** on the frame menu. The
   status line says each frame as it is read. Frames are read one at a
   time, so a long stack needs no more memory than a short one. If too
   little memory is free, the merge is refused: close other programs and

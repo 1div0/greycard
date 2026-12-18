@@ -5633,7 +5633,7 @@ fn a_depth_shape_with_no_store_is_offered_its_model() {
         st.sheets.fetch,
         Some(crate::Fetch::Model(&greycard_ai::DEPTH))
     );
-    assert!(app.get_fetch_text().contains("no cache directory"));
+    assert!(app.get_fetch_text().contains("no cache folder"));
     assert!(!st.develop.masks_failed.contains_key(&keys[0]));
     assert!(!st.develop.asked.contains_key(&keys[0]));
     assert!(!app.get_status().contains("not downloaded"));
@@ -5796,7 +5796,7 @@ fn a_text_field_has_its_menu_and_its_cross() {
     click(&app, middle.0, middle.1);
     crate::testing::settle(&app);
     app.set_adjustment_name("Sky".into());
-    const ITEMS: [&str; 6] = ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"];
+    const ITEMS: [&str; 6] = ["Undo", "Redo", "Cut", "Copy", "Paste", "Select all"];
     let before = ITEMS.map(|item| crate::testing::count_menu_entries(&app, item));
     crate::testing::click_with(&app, PointerEventButton::Right, middle.0, middle.1);
     for (item, before) in ITEMS.iter().zip(before) {

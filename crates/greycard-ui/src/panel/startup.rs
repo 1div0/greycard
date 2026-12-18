@@ -3358,7 +3358,7 @@ pub(crate) fn scripted_start(cli: &crate::Cli) -> bool {
 pub(crate) fn first_run_line() -> String {
     tr!(
         "Library and Loupe, top left (or G), switch between the grid \
-     and one frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the keys"
+     and one frame; Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
     )
 }
 

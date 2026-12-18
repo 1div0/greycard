@@ -179,7 +179,7 @@ fn a_text_fields_right_click_menu_keeps_its_selection() {
     let words = row_words(&app);
     assert_eq!(
         words,
-        ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"].map(text),
+        ["Undo", "Redo", "Cut", "Copy", "Paste", "Select all"].map(text),
         "the field's menu"
     );
     let copy_on = |app: &App| {

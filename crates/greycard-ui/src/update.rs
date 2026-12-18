@@ -292,7 +292,7 @@ pub fn words(outcome: &Outcome, current: &str) -> String {
         Outcome::Found(r) if is_newer(&r.tag, current) => {
             tr!("{} is available", shown(&r.tag))
         }
-        Outcome::Found(_) => tr!("You have the latest version"),
+        Outcome::Found(_) => tr!("This is the latest version"),
         Outcome::Refused => tr!("GitHub returned no release; try again later"),
         Outcome::Unreachable => tr!("Could not reach GitHub"),
     }
@@ -569,7 +569,7 @@ mod tests {
         let outcome = check(found);
         assert!(matches!(&outcome, Outcome::Found(r) if r.tag == "v0.1.4"));
         assert_eq!(words(&outcome, "0.1.2"), "0.1.4 is available");
-        assert_eq!(words(&outcome, "0.1.4"), "You have the latest version");
+        assert_eq!(words(&outcome, "0.1.4"), "This is the latest version");
         assert_eq!(check(down), Outcome::Unreachable);
         assert_eq!(words(&check(down), "0.1.2"), "Could not reach GitHub");
         assert_eq!(check(limited), Outcome::Refused);
@@ -716,7 +716,7 @@ mod tests {
         });
         apply(&app, &latest, 3, false, Some(first));
         assert!(!app.get_update_checking());
-        assert_eq!(app.get_update_note(), "You have the latest version");
+        assert_eq!(app.get_update_note(), "This is the latest version");
         assert_eq!(app.get_update_version(), "");
         // A late answer to an earlier press is dropped.
         app.invoke_update_check_now();

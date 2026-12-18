@@ -92,7 +92,7 @@ export component ViewSection inherits Section {
                 height: parent.height - 6px;
                 border-radius: Theme.radius-sm;
                 icon: @image-url("../icons/pin.svg");
-                words: @tr("Pin this photo on the left");
+                words: @tr("Pin this frame on the left");
                 primary: root.frame-kept;
                 // Unlit, clear as the options not chosen are.
                 quiet: !root.frame-kept;
@@ -106,7 +106,7 @@ export component ViewSection inherits Section {
     // One press instead of two while culling: the key and then the
     // arrow. The same setting as the Settings sheet's switch.
     move-on-toggle := Toggle {
-        label: @tr("Move on after a rating, flag or label");
+        label: @tr("Move on after a rating, flag, or label");
         checked <=> root.move-on;
         toggled => { root.move-on-changed(); root.focus-keys(); }
     }

@@ -164,12 +164,12 @@ pub(crate) fn named_on_disk(paths: &[PathBuf], name: &str) -> usize {
 /// "in this folder" or "in the library".
 pub(crate) fn uses_line(named: usize, pending: usize, place: &str) -> String {
     let mut out = match (named, pending) {
-        (0, 0) => tr!("No picture {place} uses it.", place = place),
+        (0, 0) => tr!("No frame {place} uses it.", place = place),
         (0, _) => String::new(),
         (n, _) => tr!(
-            "{n} picture {place} uses it; it will show the look as missing and render \
+            "{n} frame {place} uses it; it will show the look as missing and render \
              without it."
-                | "{n} pictures {place} use it; they will show the look as missing and render \
+                | "{n} frames {place} use it; they will show the look as missing and render \
                    without it."
                     % n,
             place = place
@@ -179,10 +179,8 @@ pub(crate) fn uses_line(named: usize, pending: usize, place: &str) -> String {
         if !out.is_empty() {
             out.push(' ');
         }
-        out.push_str(&tr!(
-            "Reading the edits of {n} more picture to count them..."
-                | "Reading the edits of {n} more pictures to count them..." % pending
-        ));
+        out.push_str(&tr!("Reading the edits of {n} more frame to count them..."
+            | "Reading the edits of {n} more frames to count them..." % pending));
     }
     out
 }
@@ -214,16 +212,16 @@ fn offer_note(offer: Offer, files: usize) -> String {
 /// status line why there is nothing to ask.
 pub(crate) fn ask(st: &mut State, app: &App) {
     if st.sheets.look_removing {
-        app.set_status(tr!("a look is still being removed").into());
+        app.set_status(tr!("a look is still being deleted").into());
         return;
     }
     let name = app.get_look_name().to_string();
     if name == "none" {
-        app.set_status(tr!("no look is chosen to remove").into());
+        app.set_status(tr!("no look is chosen to delete").into());
         return;
     }
     let Some(dir) = store() else {
-        app.set_status(tr!("there is no look directory on this machine").into());
+        app.set_status(tr!("there is no look folder on this machine").into());
         return;
     };
     // The directory as it is now, not as it was when the section was
@@ -233,7 +231,7 @@ pub(crate) fn ask(st: &mut State, app: &App) {
     if all.is_empty() {
         app.set_status(
             tr!(
-                "{name} has no file in the look directory to remove",
+                "{name} has no file in the look folder to delete",
                 name = name
             )
             .into(),
@@ -253,8 +251,8 @@ pub(crate) fn ask(st: &mut State, app: &App) {
     if files.is_empty() {
         app.set_status(
             tr!(
-                "{names} is a link and stays; nothing is removed through one"
-                    | "{names} are links and stay; nothing is removed through one"
+                "{names} is a link and stays; nothing is deleted through one"
+                    | "{names} are links and stay; nothing is deleted through one"
                         % link_names.len(),
                 names = link_names.join(", ")
             )
@@ -298,20 +296,20 @@ pub(crate) fn ask(st: &mut State, app: &App) {
         );
         (
             tr!(
-                "Remove {} of {shown}'s {} tables?",
+                "Delete {} of {shown}'s {} tables?",
                 files.len(),
                 files.len() + link_names.len(),
                 shown = shown
             ),
             tr!(
-                "The look stays for pictures through {}, so none of them shows it as missing.",
+                "The look stays for frames through {}, so none of them shows it as missing.",
                 link_names.join(", ")
             ),
         )
     } else {
         (
             tr!(
-                "Remove the look {shown}?",
+                "Delete the look {shown}?",
                 shown = crate::panel::name_mark(&shown)
             ),
             uses_line(counted.named, counted.unread.len(), &place),
@@ -443,16 +441,16 @@ pub(crate) fn answered(st: &mut State, app: &App, answer: i32) {
     if !st.window.deletes_allowed {
         tracing::info!("not removed: a capture, an export or a timing run never deletes");
         app.set_status(
-            tr!("not removed: a capture, an export or a timing run never deletes").into(),
+            tr!("not deleted: a capture, an export, or a timing run never deletes").into(),
         );
         return;
     }
     if st.sheets.look_removing {
-        app.set_status(tr!("a look is still being removed").into());
+        app.set_status(tr!("a look is still being deleted").into());
         return;
     }
     st.sheets.look_removing = true;
-    app.set_status(tr!("removing {}...", asked.name).into());
+    app.set_status(tr!("deleting {}...", asked.name).into());
     let job = Job {
         name: asked.name,
         files: asked.files,
@@ -461,7 +459,7 @@ pub(crate) fn answered(st: &mut State, app: &App, answer: i32) {
     };
     if !send_off(app, job) {
         st.sheets.look_removing = false;
-        app.set_status(tr!("the removal could not be started; nothing was removed").into());
+        app.set_status(tr!("the delete could not be started; nothing was deleted").into());
     }
 }
 
@@ -506,7 +504,7 @@ fn send_off(_app: &App, job: Job) -> bool {
 fn summary(done: &Done) -> String {
     if let Some(why) = &done.panicked {
         return tr!(
-            "the removal of {} failed ({why}); {} of {} went before it did",
+            "the delete of {} failed ({why}); {} of {} went before it did",
             done.name,
             done.gone,
             files(done.total),
@@ -519,7 +517,7 @@ fn summary(done: &Done) -> String {
     };
     let mut out = if done.gone == done.total {
         tr!(
-            "removed {}: {} {how}",
+            "deleted {}: {} {how}",
             done.name,
             files(done.total),
             how = how
@@ -548,7 +546,7 @@ fn summary(done: &Done) -> String {
     }
     if let Some((f, why)) = done.deleted.failed.first() {
         out.push_str(&tr!(
-            "; {} not removed: {why}",
+            "; {} not deleted: {why}",
             f.file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
@@ -736,7 +734,7 @@ mod tests {
         assert!(app.get_look_remove_open());
         assert_eq!(
             crate::panel::unmarked(app.get_look_remove_title()),
-            "Remove the look Neon?"
+            "Delete the look Neon?"
         );
         answered(&mut state.borrow_mut(), &app, 1);
         let job = SENT.with(|s| s.borrow_mut().pop()).unwrap();
@@ -822,24 +820,23 @@ mod tests {
     fn the_line_counts_the_pictures_that_name_the_look() {
         assert_eq!(
             uses_line(0, 0, "in this folder"),
-            "No picture in this folder uses it."
+            "No frame in this folder uses it."
         );
         assert!(
             uses_line(1, 0, "in this folder")
-                .starts_with("1 picture in this folder uses it; it will show")
+                .starts_with("1 frame in this folder uses it; it will show")
         );
         assert!(
-            uses_line(3, 0, "in this folder").starts_with(
-                "3 pictures in this folder use it; they will show the look as missing"
-            )
+            uses_line(3, 0, "in this folder")
+                .starts_with("3 frames in this folder use it; they will show the look as missing")
         );
         let pending = uses_line(2, 4, "in this folder");
         assert!(
-            pending.contains("2 pictures") && pending.contains("4 more"),
+            pending.contains("2 frames") && pending.contains("4 more"),
             "{pending}"
         );
         assert!(
-            uses_line(0, 4, "in this folder").starts_with("Reading the edits of 4 more pictures")
+            uses_line(0, 4, "in this folder").starts_with("Reading the edits of 4 more frames")
         );
     }
 
@@ -941,7 +938,7 @@ mod tests {
         want.sort();
         assert_eq!(called, want);
         assert_eq!((done.gone, done.total), (2, 2));
-        assert_eq!(summary(&done), "removed Neon: 2 files moved to the trash");
+        assert_eq!(summary(&done), "deleted Neon: 2 files moved to the trash");
         assert_eq!(there(&store), ["Mono.cube", "Neon.agx.cube.keep"]);
 
         // A trash that refuses leaves the files where they were, and the
@@ -1036,7 +1033,7 @@ mod tests {
         remove(&app);
         assert_eq!(
             crate::panel::unmarked(app.get_look_remove_title()),
-            "Remove the look Neon?"
+            "Delete the look Neon?"
         );
         assert!(app.get_look_remove_uses().contains("in this folder"));
         let listed: Vec<String> = app
@@ -1047,7 +1044,7 @@ mod tests {
         assert_eq!(listed, ["Neon.cube", "Neon.agx.cube"]);
         let uses = app.get_look_remove_uses();
         assert!(
-            uses.starts_with("2 pictures in this folder use it; they will show"),
+            uses.starts_with("2 frames in this folder use it; they will show"),
             "{uses}"
         );
 
@@ -1079,7 +1076,7 @@ mod tests {
         assert_eq!(there(&store), ["Mono.cube", "Neon.agx.cube.keep"]);
         assert!(
             app.get_status()
-                .starts_with("removed Neon: 2 files moved to the trash"),
+                .starts_with("deleted Neon: 2 files moved to the trash"),
             "{}",
             app.get_status()
         );
@@ -1161,10 +1158,10 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         assert_eq!(listed, ["Neon.agx.cube"]);
-        assert_eq!(app.get_look_remove_title(), "Remove 1 of Neon's 2 tables?");
+        assert_eq!(app.get_look_remove_title(), "Delete 1 of Neon's 2 tables?");
         assert!(
             app.get_look_remove_uses()
-                .starts_with("The look stays for pictures through Neon.cube"),
+                .starts_with("The look stays for frames through Neon.cube"),
             "{}",
             app.get_look_remove_uses()
         );

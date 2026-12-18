@@ -62,7 +62,7 @@ frame back to no crop.
 the same way under **Original**, a ratio and **Custom**, so on a photo
 shot on end it is on for the frame's own shape. The row shows the ratio the
 crop holds, and the switch's hint says what a click makes it, such as
-"Stands 3:2 up as 2:3." Under **Free** the crop can be any shape, so
+"Stands 3:2 up as 2:3". Under **Free** the crop can be any shape, so
 the switch is greyed and does nothing.
 A square is the same either way up, so picking **1:1** turns the
 switch off and greys it too.

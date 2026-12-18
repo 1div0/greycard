@@ -196,7 +196,7 @@ pub(crate) fn offer_note(offer: Offer) -> String {
     match (offer.trash, offer.permanent) {
         // Always "files": a frame goes with its sidecar.
         (true, false) => tr!("The files go to the system trash, where they can be restored from."),
-        (true, true) => tr!("The trash failed here earlier; a permanent delete can't be undone."),
+        (true, true) => tr!("The trash failed here earlier; a permanent delete cannot be undone."),
         _ => tr!("No trash here: this is permanent."),
     }
 }
@@ -273,7 +273,7 @@ pub(crate) fn ask_delete(st: &mut State, app: &App, which: Which) {
                     return;
                 }
             } else if frames.is_empty() {
-                app.set_status(tr!("nothing is chosen to delete").into());
+                app.set_status(tr!("nothing is selected to delete").into());
                 return;
             }
             // The chosen frames' own folders, and the rejects folders
@@ -628,7 +628,7 @@ pub(crate) fn answered(st: &mut State, app: &App, answer: i32) {
     if !st.window.deletes_allowed {
         tracing::info!("not deleted: a capture, an export or a timing run never deletes");
         app.set_status(
-            tr!("not deleted: a capture, an export or a timing run never deletes").into(),
+            tr!("not deleted: a capture, an export, or a timing run never deletes").into(),
         );
         return;
     }
@@ -767,9 +767,9 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, done: Done) {
             tracing::error!("the delete failed: {message}");
             tr!(
                 "the delete failed, and nothing more was deleted ({n} frame went before it did; \
-                 the log has why)"
+                 see the log)"
                     | "the delete failed, and nothing more was deleted ({n} frames went before it did; \
-                       the log has why)"
+                       see the log)"
                         % done.deleted.frames.len()
             )
         }
@@ -955,7 +955,7 @@ pub(crate) mod tests {
             "2 Frames, 3 Sidecars"
         );
         assert!(app.get_delete_place().ends_with("shoot"));
-        assert!(app.get_delete_note().contains("can't be undone"));
+        assert!(app.get_delete_note().contains("cannot be undone"));
 
         app.invoke_delete_answered(2);
         land_all(&state, &app, &worker);
@@ -1271,7 +1271,7 @@ pub(crate) mod tests {
         assert_eq!(
             app.get_status(),
             "the delete failed, and nothing more was deleted (0 frames went before it \
-             did; the log has why)"
+             did; see the log)"
         );
         assert!(files.iter().all(|f| f.exists()));
         assert_eq!(state.borrow().files.len(), files.len());

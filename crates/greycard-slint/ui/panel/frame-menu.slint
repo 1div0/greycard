@@ -203,7 +203,7 @@ export component FrameMenu inherits Rectangle {
             activated => { root.sync(); }
         }
         if !root.queue: PopItem {
-            text: @tr("Reset to Original");
+            text: @tr("Reset to original");
             activated => { root.reset(); }
         }
         if !root.queue: PopItem {
@@ -248,7 +248,7 @@ export component FrameMenu inherits Rectangle {
             activated => { root.stack-make(); }
         }
         if root.stack > 0: PopItem {
-            text: root.stack-open ? @tr("Collapse stack") : @tr("Expand stack");
+            text: root.stack-open ? @tr("Fold stack") : @tr("Unfold stack");
             activated => { root.stack-toggle(); }
         }
         if root.stack > 0 && !root.stack-top: PopItem {
@@ -276,16 +276,16 @@ export component FrameMenu inherits Rectangle {
             activated => { root.merge-hdr(); }
         }
         if !root.queue && root.count > 1: PopItem {
-            text: @tr("Merge to Panorama");
+            text: @tr("Merge to panorama");
             activated => { root.merge-pano(); }
         }
         if !root.queue && root.count > 1: PopItem {
-            text: @tr("Merge to Focus stack");
+            text: @tr("Merge to focus stack");
             activated => { root.merge-focus(); }
         }
         if root.can-stack || root.stack > 0 || !root.queue: PopLine { }
         PopItem {
-            text: root.lightbox ? @tr("Leave lightbox") : @tr("Lightbox");
+            text: root.lightbox ? @tr("Close lightbox") : @tr("Lightbox");
             activated => { root.lightbox-toggled(); }
         }
         PopLine { }

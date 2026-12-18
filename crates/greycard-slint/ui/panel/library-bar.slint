@@ -219,7 +219,7 @@ export component LibraryBar inherits Rectangle {
             if root.queue-view: queue-run-button := PanelButton {
                 text: @tr("Export the queue");
                 icon: @image-url("../icons/image-down.svg");
-                words: @tr("Export every queued set, in order");
+                words: @tr("Export every queued batch, in order");
                 enabled: root.queue-can-run;
                 clicked => { root.focus-keys(); root.queue-run(); }
             }

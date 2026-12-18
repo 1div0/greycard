@@ -449,7 +449,7 @@ pub(crate) fn show(st: &State, app: &App) {
             if r.copies > 0 {
                 facts.push(crate::panel::fact(
                     r.copies,
-                    tr!("Virtual copy" | "Virtual copies" % r.copies),
+                    tr!("count" => "Version" | "Versions" % r.copies),
                     false,
                 ));
             }

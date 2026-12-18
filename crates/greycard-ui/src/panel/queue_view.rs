@@ -918,7 +918,7 @@ mod tests {
         assert!(s.app.get_collection_sheet_open());
         assert_eq!(
             s.app.get_collection_sheet_title(),
-            "Take 2 frames out of the queue?"
+            "Remove 2 frames from the queue?"
         );
         s.app.invoke_collection_sheet_done();
         {
@@ -939,7 +939,7 @@ mod tests {
         }
         assert!(s.files.iter().all(|f| f.exists()), "no file is touched");
         assert_eq!(listed(&s), [0]);
-        assert_eq!(s.app.get_export_queue_line(), "1 set, 1 frame queued");
+        assert_eq!(s.app.get_export_queue_line(), "1 batch, 1 frame queued");
         assert_eq!(s.app.get_queue_view_count(), 1);
 
         // The menu over a tile outside the selection: that tile alone.
@@ -957,7 +957,7 @@ mod tests {
         s.app.invoke_queue_menu_remove();
         assert_eq!(
             s.app.get_collection_sheet_title(),
-            "Take 1 frame out of the queue?"
+            "Remove 1 frame from the queue?"
         );
         s.app.invoke_collection_sheet_done();
         assert_eq!(listed(&s), [0, 1]);
@@ -1585,7 +1585,7 @@ mod tests {
         crate::panel::export_queue::show_queue(&s.state.borrow(), &s.app);
         open(&s);
         assert!(s.app.get_grid_open());
-        assert_eq!(s.app.get_export_queue_line(), "2 sets, 2 frames queued");
+        assert_eq!(s.app.get_export_queue_line(), "2 batches, 2 frames queued");
         let (x, y) = run_button(&s).expect("the run control in the header");
         crate::testing::click(&s.app, x, y);
         {

@@ -129,7 +129,7 @@ impl Look {
                     None => {
                         // Not "in 3 s": a look still out from before
                         // answers no at once.
-                        said = Some(tr!("{} isn't reachable", dir.display()));
+                        said = Some(tr!("{} is offline", dir.display()));
                         None
                     }
                     Some(_) => {
@@ -527,7 +527,7 @@ fn list_folder(
 ) -> Option<greycard_library::pairs::Paired> {
     match files::list(dir, apart) {
         Ok(listed) if listed.frames.is_empty() => {
-            *said = Some(tr!("no pictures in {}", dir.display()));
+            *said = Some(tr!("no frames in {}", dir.display()));
             None
         }
         Ok(listed) => Some(listed),

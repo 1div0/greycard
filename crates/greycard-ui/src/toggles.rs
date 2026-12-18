@@ -555,7 +555,7 @@ fn rest_at(b: &Bench, x: f32) {
 /// when the pointer leaves.
 #[test]
 fn a_greyed_switch_says_its_tip_and_still_flips_nothing() {
-    const WHY: &str = "Not in the lens profile.";
+    const WHY: &str = "Not in the lens profile";
     let b = bench("Vignetting", false);
     b.set_enabled(false);
     let p = parts(&b);
@@ -587,7 +587,7 @@ fn a_greyed_switch_says_its_tip_and_still_flips_nothing() {
 /// switch has already is what it says, cut or not.
 #[test]
 fn a_cut_label_comes_up_whole_unless_a_tip_speaks() {
-    const WHY: &str = "Not in the lens profile.";
+    const WHY: &str = "Not in the lens profile";
     let b = bench(LONG, false);
     b.set_row_width(160.0);
     let p = parts(&b);

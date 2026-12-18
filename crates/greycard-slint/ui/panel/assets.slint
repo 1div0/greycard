@@ -428,7 +428,7 @@ export component LookSection inherits Section {
             clicked => { root.look-rename-asked(); }
         }
         if root.look-removable: remove-look-button := PanelButton {
-            text: @tr("Remove this look...");
+            text: @tr("Delete this look...");
             icon: @image-url("../icons/trash-2.svg");
             clicked => { root.look-remove-asked(); }
         }

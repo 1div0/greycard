@@ -6199,7 +6199,7 @@ fn move_back_leaves_a_frame_under_an_offline_root_alone() {
     }
     assert_eq!(app.get_back_count(), 0);
     app.invoke_move_back_asked();
-    assert_eq!(app.get_status(), "no frame chosen is in a rejects folder");
+    assert_eq!(app.get_status(), "no frame selected is in a rejects folder");
     assert!(files[1].exists() && !shoot.join("a.tif").exists());
     drop(state);
     drop(worker);

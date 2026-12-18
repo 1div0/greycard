@@ -565,7 +565,7 @@ pub fn summary(done: &Deleted, how: How, refused: &[(PathBuf, String)]) -> Strin
             name = name(frame),
             why = why,
             each = if not.len() > 1 {
-                tr!("; the log has each")
+                tr!("; see the log for each")
             } else {
                 String::new()
             }

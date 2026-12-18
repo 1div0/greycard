@@ -117,7 +117,7 @@ export component ThumbMarks inherits Rectangle {
         : root.shows == 1 ? @tr("Showing the camera preview") : "";
     property <string> waiting: root.unmade
         // A thumbnail's tip and badge: making the picture from the edit failed
-        ? @tr("Couldn't render the edit")
+        ? @tr("Could not render the edit")
         // A thumbnail's tip and badge: the picture from the edit is on its way
         : root.behind ? @tr("Updating to show the edit...") : "";
     out property <string> tip: root.showing != "" && root.waiting != ""

@@ -109,8 +109,8 @@ pub(crate) fn making_line(making: crate::thumbpool::Making) -> String {
     use crate::thumbpool::Making;
     match making {
         Making::Over | Making::Left(0) => String::new(),
-        Making::Left(n) => tr!("making {n} picture..." | "making {n} pictures..." % n),
-        Making::Uncounted => tr!("making pictures..."),
+        Making::Left(n) => tr!("making {n} thumbnail..." | "making {n} thumbnails..." % n),
+        Making::Uncounted => tr!("making thumbnails..."),
     }
 }
 
@@ -1270,7 +1270,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                     && fills.depth == crate::worker::DepthReport::Pending
                     && !left
                     && !original)
-                    .then(|| tr!("Making the depth map…"));
+                    .then(|| tr!("Making the depth map..."));
                 // A frame whose masks wait on a shape nothing has
                 // measured yet is read-only, and says so first (§724).
                 // So does a frame standing in under a sidecar that

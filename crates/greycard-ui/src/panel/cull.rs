@@ -3842,7 +3842,7 @@ fn left_words(skipped: &[(usize, String)]) -> String {
     };
     tr!(
         "; {n} left where it was ({why})"
-            | "; {n} left where they were ({why}; the log has each)" % skipped.len(),
+            | "; {n} left where they were ({why}; see the log for each)" % skipped.len(),
         why = why
     )
 }
@@ -3948,7 +3948,7 @@ pub(crate) fn move_back(st: &mut State, app: &App, worker: &Worker) {
     }
     let frames = back_frames(st);
     if frames.is_empty() {
-        app.set_status(tr!("no frame chosen is in a rejects folder").into());
+        app.set_status(tr!("no frame selected is in a rejects folder").into());
         return;
     }
     crate::panel::saves::finish(st, None);
