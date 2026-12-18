@@ -959,3 +959,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§945. The Export menu in the top bar](notes/945-the-export-menu-in-the-top-bar.md) (2026-12-17)
 - [§946. The develop's log line times every stage and says where it ran](notes/946-the-develop-line-times-every-stage.md) (2026-12-17)
 - [§947. A memory gate on the background's decodes](notes/947-a-memory-gate-on-background-decodes.md) (2026-12-17)
+- [§948. The denoise cache's read in one pass](notes/948-the-denoise-cache-read-in-one-pass.md) (2026-12-17)

@@ -1,4 +1,4 @@
-# The denoise cache's read in one pass
+# §948. The denoise cache's read in one pass
 
 A develop whose learned denoiser's answer is on disk (§37) logged
 "denoiser cached 0.35 s" on a 40 MP X-T50 frame: the network did not
