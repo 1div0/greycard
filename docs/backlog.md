@@ -421,6 +421,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Library, sidecars, culling, and search
 
+- [ ] A sidecar removed by another program is walked as a folder gone,
+      over a second each, and the index is not told the frame lost its
+      edit; the watcher should know a sidecar's name (issue 714)
 - [ ] A re-walk skips a folder whose own time has not changed, where the
       file system keeps it; about five round trips a file today (issue
       389, §950)
