@@ -426,41 +426,57 @@ const MAX_SCALE: f32 = 4.0;
 /// moves, its gain changed where the vignetting says.
 pub fn correct(image: &WorkingImage, correction: &LensCorrection) -> (WorkingImage, LensStats) {
     let (w, h) = (image.width as f32, image.height as f32);
-    let scale = correction.scale_for(w, h);
-    let corner_gain = correction
-        .vignetting
-        .map(|_| correction.gain_at(0.0, 0.0, w, h));
-    if !correction.moves() {
-        let mut out = image.clone();
-        if correction.vignetting.is_some() {
-            out.data
-                .par_chunks_mut(image.width * 3)
-                .enumerate()
-                .for_each(|(y, row)| vignette_row(row, y, correction, (w, h)));
-        }
-        return (
-            out,
-            LensStats {
-                scale,
-                resampled: false,
-                corner_gain,
-            },
-        );
+    let stats = stats(correction, w, h);
+    if !stats.resampled && correction.vignetting.is_none() {
+        return (image.clone(), stats);
     }
     let mut out = WorkingImage::new(image.width, image.height);
-    let vignetted = correction.vignetting.is_some();
-    out.data
-        .par_chunks_mut(image.width * 3)
-        .enumerate()
-        .for_each(|(y, row)| resample_row(row, y, image, correction, (w, h), scale, vignetted));
-    (
-        out,
-        LensStats {
-            scale,
-            resampled: true,
-            corner_gain,
-        },
-    )
+    let rows = out.data.par_chunks_mut(image.width * 3);
+    if stats.resampled {
+        let vignetted = correction.vignetting.is_some();
+        rows.enumerate().for_each(|(y, row)| {
+            resample_row(row, y, image, correction, (w, h), stats.scale, vignetted)
+        });
+    } else {
+        // Written from the source in one pass, not copied and then
+        // changed in a second.
+        rows.zip(image.data.par_chunks(image.width * 3))
+            .enumerate()
+            .for_each(|(y, (row, src))| vignette_row_from(row, src, y, correction, (w, h)));
+    }
+    (out, stats)
+}
+
+/// [`correct`] on a picture the caller gives up: a correction that
+/// moves no pixel changes it in place, with no second picture.
+pub fn correct_owned(
+    mut image: WorkingImage,
+    correction: &LensCorrection,
+) -> (WorkingImage, LensStats) {
+    if correction.moves() {
+        return correct(&image, correction);
+    }
+    let (w, h) = (image.width as f32, image.height as f32);
+    if correction.vignetting.is_some() {
+        let width = image.width;
+        image
+            .data
+            .par_chunks_mut(width * 3)
+            .enumerate()
+            .for_each(|(y, row)| vignette_row(row, y, correction, (w, h)));
+    }
+    (image, stats(correction, w, h))
+}
+
+/// What `correction` does to a picture `w` by `h`.
+fn stats(correction: &LensCorrection, w: f32, h: f32) -> LensStats {
+    LensStats {
+        scale: correction.scale_for(w, h),
+        resampled: correction.moves(),
+        corner_gain: correction
+            .vignetting
+            .map(|_| correction.gain_at(0.0, 0.0, w, h)),
+    }
 }
 
 /// Row `y` of the picture brightened by the vignetting's gain.
@@ -476,6 +492,24 @@ fn vignette_row(row: &mut [f32], y: usize, correction: &LensCorrection, (w, h): 
         let g = correction.gain_at(x as f32 + 0.5, y as f32 + 0.5, w, h);
         for v in px {
             *v *= g;
+        }
+    }
+}
+
+/// [`vignette_row`] reading the source row `src` and writing `row`.
+#[inline(never)]
+fn vignette_row_from(
+    row: &mut [f32],
+    src: &[f32],
+    y: usize,
+    correction: &LensCorrection,
+    (w, h): (f32, f32),
+) {
+    let dst = row.as_chunks_mut::<3>().0.iter_mut();
+    for (x, (px, sp)) in dst.zip(src.as_chunks::<3>().0).enumerate() {
+        let g = correction.gain_at(x as f32 + 0.5, y as f32 + 0.5, w, h);
+        for (v, s) in px.iter_mut().zip(sp) {
+            *v = s * g;
         }
     }
 }
@@ -669,6 +703,92 @@ mod tests {
             }
         }
         image
+    }
+
+    /// The picture's bits, so that a NaN or a signed zero counts.
+    fn bits(image: &WorkingImage) -> Vec<u32> {
+        image.data.iter().map(|v| v.to_bits()).collect()
+    }
+
+    #[test]
+    fn the_vignetting_in_one_pass_or_in_place_is_a_copy_vignetted() {
+        // The Sigma 50mm f/1.4 DG HSM | A's `pa` vignetting from the
+        // lens database at f/1.4, f/2, f/2.8, and f/4, and one stronger.
+        let sets = [
+            [-1.7584, 1.8503, -0.8208],
+            [-0.2253, -0.5403, 0.3434],
+            [-0.3100, -0.1997, 0.2306],
+            [-0.4812, 0.1346, 0.0260],
+            [-2.5, 2.0, -0.5],
+        ];
+        // One pixel, odd sizes, a single row, and a strip three wide:
+        // the rows split across the pool in every shape.
+        let sizes = [(1, 1), (7, 3), (64, 48), (333, 17), (1024, 1), (3, 701)];
+        for k in sets {
+            let c = LensCorrection {
+                vignetting: Some(Vignetting { k }),
+                ..Default::default()
+            };
+            assert!(!c.moves() && !c.is_identity());
+            for (w, h) in sizes {
+                let mut image = ramp(w, h);
+                // Values a develop has: negative, zero, and over one.
+                for (i, v) in image.data.iter_mut().enumerate() {
+                    *v = (*v - 3.0) * 0.37 + (i % 5) as f32 * 0.25;
+                }
+                // What `correct` did before: a copy, then its gain
+                // changed in place.
+                let mut want = image.clone();
+                for (y, row) in want.data.chunks_mut(w * 3).enumerate() {
+                    vignette_row(row, y, &c, (w as f32, h as f32));
+                }
+                let (one_pass, s1) = correct(&image, &c);
+                let (in_place, s2) = correct_owned(image.clone(), &c);
+                assert_eq!(bits(&one_pass), bits(&want), "one pass, {k:?}, {w}x{h}");
+                assert_eq!(bits(&in_place), bits(&want), "in place, {k:?}, {w}x{h}");
+                assert_eq!((one_pass.width, one_pass.height), (w, h));
+                assert_eq!((in_place.width, in_place.height), (w, h));
+                assert_eq!(s1, s2);
+                assert!(!s1.resampled);
+                assert_eq!(
+                    s1.corner_gain,
+                    Some(c.gain_at(0.0, 0.0, w as f32, h as f32))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_given_up_is_vignetted_where_it_lies() {
+        let c = LensCorrection {
+            vignetting: Some(Vignetting {
+                k: [-0.3100, -0.1997, 0.2306],
+            }),
+            ..Default::default()
+        };
+        let image = ramp(97, 61);
+        let at = image.data.as_ptr();
+        let (out, _) = correct_owned(image, &c);
+        assert_eq!(out.data.as_ptr(), at);
+    }
+
+    #[test]
+    fn a_picture_given_up_takes_a_move_or_nothing_as_correct_does() {
+        let image = ramp(97, 61);
+        let moving = LensCorrection {
+            distortion: Some(Distortion::Poly3 { k1: -0.05 }),
+            vignetting: Some(Vignetting {
+                k: [-0.3100, -0.1997, 0.2306],
+            }),
+            ..Default::default()
+        };
+        assert!(moving.moves());
+        for c in [moving, LensCorrection::default()] {
+            let (want, want_stats) = correct(&image, &c);
+            let (got, stats) = correct_owned(image.clone(), &c);
+            assert_eq!(bits(&got), bits(&want));
+            assert_eq!(stats, want_stats);
+        }
     }
 
     #[test]

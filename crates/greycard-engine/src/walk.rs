@@ -3335,11 +3335,8 @@ fn cpu_op(
                 lens_in_camera(plain, prepared.width, prepared.height, corrections);
             }
             _ => {
-                let mut image = owned(working(&mut st.buf));
-                for c in corrections {
-                    image = greycard_core::develop::lens::correct(&image, c).0;
-                }
-                st.buf = Buf::Working(Arc::new(image));
+                let image = working(&mut st.buf);
+                st.buf = Buf::Working(lens_working(image, corrections));
             }
         },
         Stage::Defringe(options) => {
@@ -3520,6 +3517,25 @@ fn lens_in_camera(
         };
         *rgb = greycard_core::develop::lens::correct(&image, c).0.data;
     }
+}
+
+/// `corrections` made of the working picture `image`. A picture
+/// something else holds too, such as the learned denoiser's at full
+/// strength, is read where it lies and corrected into a new one, not
+/// copied first. One nothing else holds is vignetted in place when the
+/// correction moves no pixel.
+fn lens_working(
+    mut image: Arc<WorkingImage>,
+    corrections: &[greycard_core::develop::lens::LensCorrection],
+) -> Arc<WorkingImage> {
+    use greycard_core::develop::lens;
+    for c in corrections {
+        image = Arc::new(match Arc::try_unwrap(image) {
+            Ok(own) => lens::correct_owned(own, c).0,
+            Err(shared) => lens::correct(&shared, c).0,
+        });
+    }
+    image
 }
 
 /// A run of stages on the device, `i..end` of `steps`: the CA and the
@@ -8099,5 +8115,82 @@ mod tests {
             "reduced, one mired, spread: {}",
             spread(&reduced, &reduced_mired)
         );
+    }
+
+    mod lens_stage {
+        use greycard_core::develop::lens::{self, Distortion, LensCorrection, Vignetting};
+
+        use super::*;
+
+        /// The Sigma 50mm f/1.4 DG HSM | A's vignetting at f/2.8: a
+        /// correction that moves no pixel.
+        const VIGNETTING: LensCorrection = LensCorrection {
+            distortion: None,
+            chromatic_aberration: None,
+            vignetting: Some(Vignetting {
+                k: [-0.3100, -0.1997, 0.2306],
+            }),
+            radius_scale: 1.0,
+            vignetting_scale: 1.0,
+            scale: lens::Scale::Auto,
+        };
+
+        /// A picture `w` by `h` whose samples differ by pixel and
+        /// channel.
+        fn picture(w: usize, h: usize) -> WorkingImage {
+            let mut image = WorkingImage::new(w, h);
+            for (i, v) in image.data.iter_mut().enumerate() {
+                *v = 0.1 + (i % 97) as f32 * 0.01;
+            }
+            image
+        }
+
+        /// The picture's bits, so that a NaN or a signed zero counts.
+        fn bits(image: &WorkingImage) -> Vec<u32> {
+            image.data.iter().map(|v| v.to_bits()).collect()
+        }
+
+        /// `corrections` made of `image` one after another by `correct`.
+        fn corrected(image: &WorkingImage, corrections: &[LensCorrection]) -> WorkingImage {
+            corrections
+                .iter()
+                .fold(image.clone(), |image, c| lens::correct(&image, c).0)
+        }
+
+        #[test]
+        fn a_picture_nothing_else_holds_is_vignetted_where_it_lies() {
+            // One correction: after two, a copy could land where the
+            // freed picture was and pass for it.
+            let corrections = [VIGNETTING];
+            let want = corrected(&picture(97, 61), &corrections);
+            let image = Arc::new(picture(97, 61));
+            let at = image.data.as_ptr();
+            let out = lens_working(image, &corrections);
+            assert_eq!(out.data.as_ptr(), at);
+            assert_eq!(bits(&out), bits(&want));
+        }
+
+        #[test]
+        fn a_picture_held_twice_is_corrected_into_a_new_one_and_left_as_it_was() {
+            let moving = LensCorrection {
+                distortion: Some(Distortion::Poly3 { k1: -0.05 }),
+                ..VIGNETTING
+            };
+            assert!(moving.moves() && !VIGNETTING.moves());
+            for first in [VIGNETTING, moving] {
+                let corrections = [first, VIGNETTING];
+                let image = Arc::new(picture(97, 61));
+                // The second holder, as the kept pair holds the learned
+                // denoiser's picture at full strength.
+                let kept = Arc::clone(&image);
+                let before = bits(&kept);
+                let want = corrected(&kept, &corrections);
+                let out = lens_working(image, &corrections);
+                assert!(!Arc::ptr_eq(&out, &kept));
+                assert_eq!(Arc::strong_count(&kept), 1);
+                assert_eq!(bits(&kept), before);
+                assert_eq!(bits(&out), bits(&want));
+            }
+        }
     }
 }
