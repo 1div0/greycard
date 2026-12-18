@@ -709,6 +709,14 @@ export struct SidebarEntry {
     icon: image,
 }
 
+/// Row data for the top bar's Export menu (quick export or saved preset).
+export struct ExportMenuRow {
+    id: string,
+    name: string,
+    detail: string,
+    place: string,
+}
+
 /// An entry of a section header's + menu: its words, the key the
 /// section's callback is given, and whether it can be chosen now.
 export struct SectionAdd {

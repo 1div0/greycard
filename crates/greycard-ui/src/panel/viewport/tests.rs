@@ -5489,6 +5489,7 @@ fn help_has_the_keys_and_the_guide_and_a_test_opens_no_browser() {
     assert_eq!(app.get_status(), "the guide is open in the browser");
     assert_eq!(Shown::sheet("keys"), Ok(Shown::Keys));
     assert_eq!(Shown::sheet("help"), Ok(Shown::Help));
+    assert_eq!(Shown::sheet("export-menu"), Ok(Shown::ExportMenu));
     Shown::Keys.open(&app);
     assert!(app.get_keys_open());
     assert!(app.get_keys_rows().row_count() > 20);

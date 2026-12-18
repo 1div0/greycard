@@ -108,16 +108,6 @@ msgstr ""
 "내보내기 대기 중이라 내보낼 모습으로 표시합니다. 편집은 해당 폴더에서 하십시"
 "오."
 
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Export..."
-msgstr "내보내기..."
-
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Stop export"
-msgstr "내보내기 중지"
-
 #. View menu: the filmstrip
 #: crates/greycard-slint/ui/app.slint
 msgid "Filmstrip"
@@ -160,7 +150,7 @@ msgstr "가져오기..."
 msgid "Stop import"
 msgstr "가져오기 중지"
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stopping..."
 msgstr "중지하는 중..."
@@ -179,7 +169,7 @@ msgstr "카드 또는 폴더에서..."
 msgid "A Lightroom catalog..."
 msgstr "Lightroom 카탈로그..."
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
 msgstr "중지"
@@ -2046,6 +2036,10 @@ msgid_plural "Export {n} frames..."
 msgstr[0] "사진 {n}장 내보내기..."
 
 #: crates/greycard-slint/ui/panel/frame-menu.slint
+msgid "Export..."
+msgstr "내보내기..."
+
+#: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "Edit in..."
 msgstr "외부 앱에서 편집..."
 
@@ -2918,6 +2912,7 @@ msgstr ""
 msgid "Sync..."
 msgstr "동기화..."
 
+#. The Export menu: over the saved export presets
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "프리셋"
@@ -3785,6 +3780,28 @@ msgstr ""
 msgid "Not now: do not offer {} again"
 msgstr "나중에: {} 버전 다시 알리지 않기"
 
+#. The Export menu: under Export..., what its dialog is for
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "Choose format, size and more"
+msgstr "브러시 페더, 적게 및 많이"
+
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Export with the last settings"
+msgstr "마지막 설정으로 내보내기"
+
+#. The Export menu: over the two exports that need no settings
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "QUICK EXPORT"
+msgstr "내보내기"
+
+#. The Export menu: opens the presets not listed in it
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "More presets"
+msgstr "프리셋 가져오기"
+
 #. Help menu: opens the keyboard shortcuts sheet
 #: crates/greycard-slint/ui/panel/top-bar.slint
 msgid "Keys (?)"
@@ -4300,6 +4317,28 @@ msgid_plural ""
 "; {n} camera JPEGs left where they were when their raws went ({name}: {why})"
 msgstr[0] ""
 "; RAW를 삭제할 때 카메라 JPEG {n}장이 원래 위치에 남았습니다 ({name}: {why})"
+
+#. Export menu: format and quality
+#: crates/greycard-ui/src/export_menu.rs
+msgid "{format}, quality {quality}"
+msgstr ""
+
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{n} px"
+msgstr "항목 {n}개"
+
+#. Export menu: subfolder destination next to each original
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{}, next to each original"
+msgstr "{sheet}, 각 원본 옆"
+
+#. Export menu: original/unresized output
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "Full size"
+msgstr "셀 크기"
 
 #: crates/greycard-ui/src/export_queue.rs
 msgid "{n} set"
@@ -5008,10 +5047,6 @@ msgstr "폴더 열기"
 #: crates/greycard-ui/src/keys.rs
 msgid "Import from a card"
 msgstr "카드에서 가져오기"
-
-#: crates/greycard-ui/src/keys.rs
-msgid "Export with the last settings"
-msgstr "마지막 설정으로 내보내기"
 
 #: crates/greycard-ui/src/keys.rs
 msgid "The keys sheet"
@@ -7226,6 +7261,7 @@ msgid "{title}: overwrite?"
 msgstr "{title}: 덮어쓰시겠습니까?"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "export canceled"
 msgstr "내보내기를 취소했습니다"
 
@@ -7251,6 +7287,7 @@ msgid "{folder} cannot be written to"
 msgstr "{folder}에 쓸 수 없습니다"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "choosing the folder exports go to..."
 msgstr "내보낼 폴더 선택 중..."
 
@@ -7286,17 +7323,17 @@ msgstr "내보내기 프리셋 '{name}'을(를) 저장했습니다"
 msgid "export preset {name} deleted"
 msgstr "내보내기 프리셋 '{name}'을(를) 삭제했습니다"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/edit_in.rs
+msgid "not exported: {why}"
+msgstr "내보내지 않았습니다: {why}"
+
 #. The frame on screen with a panel that is not its own (its
 #. root offline, its sidecar not read): nothing to export, and
 #. the worker's open picture is another frame's.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "nothing is exported"
 msgstr "아무것도 내보내지 않습니다"
-
-#: crates/greycard-ui/src/panel/deliver.rs
-#: crates/greycard-ui/src/panel/edit_in.rs
-msgid "not exported: {why}"
-msgstr "내보내지 않았습니다: {why}"
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "exporting to {folder}..."
@@ -7374,6 +7411,17 @@ msgstr ""
 #, fuzzy
 msgid "{file} back from {app}"
 msgstr "{}({}에서)"
+
+#. Export menu: JPEG with 2048 px long edge
+#: crates/greycard-ui/src/panel/export_menu.rs
+#, fuzzy
+msgid "Small JPEG"
+msgstr "카메라 JPEG"
+
+#. Export menu: JPEG at original size
+#: crates/greycard-ui/src/panel/export_menu.rs
+msgid "Full-size JPEG"
+msgstr ""
 
 #. A profile file the export cannot use
 #: crates/greycard-ui/src/panel/export_profiles.rs
@@ -10685,6 +10733,9 @@ msgstr "확인 중..."
 msgid "the release page is open in the browser: {url}"
 msgstr "브라우저에서 릴리스 페이지를 열었습니다: {url}"
 
+#~ msgid "Stop export"
+#~ msgstr "내보내기 중지"
+
 #~ msgid "Camera JPEG pictures"
 #~ msgstr "카메라 JPEG 이미지"
 
@@ -10970,9 +11021,6 @@ msgstr "브라우저에서 릴리스 페이지를 열었습니다: {url}"
 
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "RAW 옆의 JPEG를 별도의 사진으로 취급"
-
-#~ msgid "EXPORT"
-#~ msgstr "내보내기"
 
 #~ msgid "MODELS"
 #~ msgstr "모델"

@@ -3,6 +3,7 @@
 
 import { Theme } from "../theme.slint";
 import { SidebarEntry } from "../structs.slint";
+import { ButtonKeys } from "../kit/globals.slint";
 
 // Hover tooltip beside a strip icon: displays the label and shortcut key
 // after a short hover delay, positioned relative to the icon (`anchor-w`
@@ -86,6 +87,8 @@ export component StripIcon inherits Rectangle {
     in property <bool> lit;
     /// Whether this button represents a toggle/selection state for screen readers.
     in property <bool> checkable: true;
+    /// Whether this button opens a menu or popover (exposes expanded state).
+    in property <bool> expandable: false;
     /// Open the hover card to the left (used on the right strip).
     in property <bool> card-left: false;
     /// Open the hover card below (used on the top bar).
@@ -96,19 +99,33 @@ export component StripIcon inherits Rectangle {
     /// centered at `edge` beyond the icon button.
     in property <bool> dot: false;
     in property <length> edge: 0px;
+    /// When false, the icon is dimmed and clicks are ignored (tooltip still shows).
+    in property <bool> enabled: true;
+    /// Whether Tab reaches it, and Return or Space then press it, as
+    /// the kit's `IconButton` does.
+    in property <bool> focusable: false;
+    /// Whether the keys are the button's.
+    out property <bool> focused: fs.has-focus;
     callback chosen(string);
     width: Theme.strip-button;
     height: Theme.strip-button;
     border-radius: Theme.radius-md;
-    background: root.lit ? Theme.selection : (ta.has-hover ? Theme.hover : transparent);
+    border-width: root.focusable && fs.has-focus ? 1px : 0px;
+    border-color: Theme.focus-ring;
+    background: root.lit ? Theme.selection : (ta.has-hover && root.enabled ? Theme.hover : transparent);
     animate background { duration: Theme.quick; }
     accessible-role: button;
     accessible-id: root.entry.id;
     accessible-label: root.spoken != "" ? root.spoken : root.entry.name;
     accessible-checkable: root.checkable;
     accessible-checked: root.checkable && root.lit;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expandable && root.lit;
     accessible-description: root.entry.key;
-    accessible-action-default => { root.chosen(root.entry.id); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) { root.chosen(root.entry.id); }
+    }
     if root.dot: Rectangle {
         width: 6px;
         height: 6px;
@@ -119,15 +136,28 @@ export component StripIcon inherits Rectangle {
     }
     Image {
         source: root.entry.icon;
-        colorize: root.lit ? Theme.text-strong : (ta.has-hover ? Theme.text : Theme.text-secondary);
+        colorize: !root.enabled ? Theme.text-muted
+            : root.lit ? Theme.text-strong : (ta.has-hover ? Theme.text : Theme.text-secondary);
+        opacity: root.enabled ? 1 : 0.6;
         width: Theme.strip-icon;
         height: Theme.strip-icon;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
     }
+    fs := FocusScope {
+        enabled: root.enabled && root.focusable;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                if (root.enabled) { root.chosen(root.entry.id); }
+                return accept;
+            }
+            return ButtonKeys.pass(e) ? accept : reject;
+        }
+    }
     ta := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => {
+            if (!root.enabled) { return; }
             root.dismissed = true;
             root.chosen(root.entry.id);
         }

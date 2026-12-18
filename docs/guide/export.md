@@ -8,7 +8,8 @@ greycard never changes the raw. The export is a new file.
 
 ## Opening the Export sheet
 
-- Click **Export...** at the bottom of the right panel.
+- Click the **Export** button at the right of the top bar, and choose
+  **Export...**.
 - Press **Ctrl+Shift+E**.
 - Right-click a frame and choose **Export...**.
 
@@ -27,6 +28,37 @@ out from the sheet, **Ctrl+E** opens the sheet instead, as
 Enter presses **Export** unless a field or a control has the focus.
 Esc presses **Cancel**, or first cancels a preset name or a queue
 clear in hand.
+
+### The Export button
+
+The **Export** button at the right of the top bar opens a menu from any module.
+Its title shows how many frames are selected. The button is dimmed when no
+export can start (no frame selected, culling, the Export sheet open, a frame
+developing, or an export already running).
+
+| Row | What it does |
+|---|---|
+| **Export...** | Opens the Export sheet (same as **Ctrl+Shift+E**). |
+| **Export with the last settings** | Exports immediately using the Export sheet's current settings (same as **Ctrl+E**). Shown once you have exported from the sheet at least once. |
+| **Small JPEG** | Exports a JPEG at quality 92 with a 2048 px long edge. |
+| **Full-size JPEG** | Exports a JPEG at quality 92 at the original resolution. |
+| A preset | Exports with that preset. Up to three are shown (most recently used first), with the rest under **More presets**. |
+
+**Small JPEG**, **Full-size JPEG**, and presets without a **Subfolder** open
+the folder chooser first (starting at the last export folder). Picking a folder
+starts the export and updates the Export sheet's **Folder**; canceling exports
+nothing. Presets with a **Subfolder** export immediately next to each original.
+
+Quick exports and preset exports from this menu do not change the Export sheet's
+settings, so **Ctrl+E** continues using whatever you configured there. All other
+options on the two quick exports use the sheet's defaults.
+
+If a menu export fails validation (such as an empty watermark or a missing
+folder), nothing is written and the Export sheet opens on those settings with
+the error message.
+
+Use the arrow keys to navigate the menu, Enter to activate a row, Right to open
+**More presets**, and Esc to close it.
 
 ## The sheet, row by row
 
@@ -302,14 +334,13 @@ If any are there, a sheet lists every one by its full path and asks:
 
 ## While it runs
 
-The status line shows progress. For several frames, the **Export...**
-button becomes **Stop export**. Click it or press Esc to finish the
-frame in hand and leave the rest. In every view, a running export also
-shows on one card, with a bar and its count.
+The status line shows progress. Press Esc to finish the frame in hand
+and leave the rest. In every view, a running export also shows on one
+card, with a bar, its count and a **Stop** that does the same.
 
 Each export is also a job on the jobs list, at the right of the top
 bar: its frames and where they go, how far it has got, and a square
-that stops it as **Stop export** does. An export where a frame did not
+that stops it as Esc does. An export where a frame did not
 go stays on the list, in red, until its **×** dismisses it.
 
 If an edit uses something this computer has not got, such as a
@@ -344,7 +375,7 @@ survives quitting and restarting, and never runs on its own.
 When it runs:
 
 - Sets are sent in the order they were added.
-- **Stop export** or Esc stops after the frame in hand. The rest stay
+- **Stop** on the card, or Esc, stops after the frame in hand. The rest stay
   queued.
 - A frame whose file is not there, such as on an unplugged drive,
   stays queued and is named in the status line.

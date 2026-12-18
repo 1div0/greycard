@@ -108,16 +108,6 @@ msgstr ""
 "Na fila de exportação, mostrada como será exportada. Edite-a a partir da "
 "pasta dela."
 
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Export..."
-msgstr "Exportar..."
-
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Stop export"
-msgstr "Parar exportação"
-
 #. View menu: the filmstrip
 #: crates/greycard-slint/ui/app.slint
 msgid "Filmstrip"
@@ -160,7 +150,7 @@ msgstr "Importar..."
 msgid "Stop import"
 msgstr "Parar importação"
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stopping..."
 msgstr "Parando..."
@@ -179,7 +169,7 @@ msgstr "De um cartão ou pasta..."
 msgid "A Lightroom catalog..."
 msgstr "Um catálogo do Lightroom..."
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
 msgstr "Parar"
@@ -2061,6 +2051,10 @@ msgstr[0] "Exportar {n} foto..."
 msgstr[1] "Exportar {n} fotos..."
 
 #: crates/greycard-slint/ui/panel/frame-menu.slint
+msgid "Export..."
+msgstr "Exportar..."
+
+#: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "Edit in..."
 msgstr "Editar em..."
 
@@ -2945,6 +2939,7 @@ msgstr ""
 msgid "Sync..."
 msgstr "Sincronizar..."
 
+#. The Export menu: over the saved export presets
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "PREDEFINIÇÕES"
@@ -3819,6 +3814,28 @@ msgstr ""
 msgid "Not now: do not offer {} again"
 msgstr "Agora não: não oferecer {} de novo"
 
+#. The Export menu: under Export..., what its dialog is for
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "Choose format, size and more"
+msgstr "Difusão do pincel, menos e mais"
+
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Export with the last settings"
+msgstr "Exportar com as últimas configurações"
+
+#. The Export menu: over the two exports that need no settings
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "QUICK EXPORT"
+msgstr "EXPORTAR"
+
+#. The Export menu: opens the presets not listed in it
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "More presets"
+msgstr "Importar predefinições"
+
 #. Help menu: opens the keyboard shortcuts sheet
 #: crates/greycard-slint/ui/panel/top-bar.slint
 msgid "Keys (?)"
@@ -4343,6 +4360,28 @@ msgstr[0] ""
 msgstr[1] ""
 "; {n} JPEGs da câmera ficaram onde estavam quando os raws saíram ({name}: "
 "{why})"
+
+#. Export menu: format and quality
+#: crates/greycard-ui/src/export_menu.rs
+msgid "{format}, quality {quality}"
+msgstr ""
+
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{n} px"
+msgstr "{n} parte"
+
+#. Export menu: subfolder destination next to each original
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{}, next to each original"
+msgstr "{sheet}, ao lado de cada original"
+
+#. Export menu: original/unresized output
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "Full size"
+msgstr "Célula"
 
 #: crates/greycard-ui/src/export_queue.rs
 msgid "{n} set"
@@ -5071,10 +5110,6 @@ msgstr "Abrir uma pasta"
 #: crates/greycard-ui/src/keys.rs
 msgid "Import from a card"
 msgstr "Importar de um cartão"
-
-#: crates/greycard-ui/src/keys.rs
-msgid "Export with the last settings"
-msgstr "Exportar com as últimas configurações"
 
 #: crates/greycard-ui/src/keys.rs
 msgid "The keys sheet"
@@ -7396,6 +7431,7 @@ msgid "{title}: overwrite?"
 msgstr "{title}: sobrescrever?"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "export canceled"
 msgstr "exportação cancelada"
 
@@ -7421,6 +7457,7 @@ msgid "{folder} cannot be written to"
 msgstr "{folder} não aceita gravação"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "choosing the folder exports go to..."
 msgstr "escolhendo a pasta das exportações..."
 
@@ -7456,17 +7493,17 @@ msgstr "predefinição de exportação {name} salva"
 msgid "export preset {name} deleted"
 msgstr "predefinição de exportação {name} excluída"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/edit_in.rs
+msgid "not exported: {why}"
+msgstr "não exportado: {why}"
+
 #. The frame on screen with a panel that is not its own (its
 #. root offline, its sidecar not read): nothing to export, and
 #. the worker's open picture is another frame's.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "nothing is exported"
 msgstr "nada é exportado"
-
-#: crates/greycard-ui/src/panel/deliver.rs
-#: crates/greycard-ui/src/panel/edit_in.rs
-msgid "not exported: {why}"
-msgstr "não exportado: {why}"
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "exporting to {folder}..."
@@ -7547,6 +7584,17 @@ msgstr ""
 #, fuzzy
 msgid "{file} back from {app}"
 msgstr "{} de {}"
+
+#. Export menu: JPEG with 2048 px long edge
+#: crates/greycard-ui/src/panel/export_menu.rs
+#, fuzzy
+msgid "Small JPEG"
+msgstr "JPEG da câmera"
+
+#. Export menu: JPEG at original size
+#: crates/greycard-ui/src/panel/export_menu.rs
+msgid "Full-size JPEG"
+msgstr ""
 
 #. A profile file the export cannot use
 #: crates/greycard-ui/src/panel/export_profiles.rs
@@ -10993,6 +11041,9 @@ msgstr "Verificando..."
 msgid "the release page is open in the browser: {url}"
 msgstr "a página da versão está aberta no navegador: {url}"
 
+#~ msgid "Stop export"
+#~ msgstr "Parar exportação"
+
 #~ msgid "Camera JPEG pictures"
 #~ msgstr "Imagens JPEG da câmera"
 
@@ -11288,9 +11339,6 @@ msgstr "a página da versão está aberta no navegador: {url}"
 
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "Tratar um JPEG ao lado do raw como foto separada"
-
-#~ msgid "EXPORT"
-#~ msgstr "EXPORTAR"
 
 #~ msgid "MODELS"
 #~ msgstr "MODELOS"

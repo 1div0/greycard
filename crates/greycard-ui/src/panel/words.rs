@@ -1050,7 +1050,7 @@ mod tests {
             if grid {
                 950.0
             } else {
-                420.0 + testing::TOP_BAR
+                367.0 + testing::TOP_BAR
             },
         ));
         let (state, worker) = state_for(&app, folder(2));

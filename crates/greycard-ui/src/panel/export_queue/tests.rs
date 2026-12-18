@@ -1208,12 +1208,12 @@ fn the_sheet_does_not_grow_past_five_rows() {
 
 /// Between a queue's sets, while the next one's files are looked for,
 /// the card stays with the bar where it was, and its Stop (as
-/// Escape, and the panel's Stop export) ends the run there, every
+/// Escape, and the jobs list's Stop) ends the run there, every
 /// entry left as it is, said on the card until Close.
 #[test]
 fn the_card_stays_between_a_queues_sets_and_stop_ends_the_look() {
     let (dir, files) = shoot("gap", 3);
-    for how in ["card", "escape", "panel"] {
+    for how in ["card", "escape", "jobs"] {
         let app = crate::testing::window(3);
         let (state, _worker) = crate::testing::state_for(&app, files.clone());
         {

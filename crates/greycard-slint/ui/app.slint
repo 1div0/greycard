@@ -28,6 +28,8 @@ import { LightSection, NoiseSection, DetailSection, OutputSharpenSection, Sharpe
 export { DetailWords, NoiseWords } from "panel/edit.slint";
 export { StripMarks } from "stores/marks.slint";
 export { FilterPresetState, FilterState } from "stores/filters.slint";
+export { ExportMenuState } from "stores/export-menu.slint";
+import { ExportMenuState } from "stores/export-menu.slint";
 import { MenuOption } from "kit/dropdown.slint";
 export { MenuOption } from "kit/dropdown.slint";
 export { MenuState } from "kit/menu.slint";
@@ -3130,8 +3132,8 @@ export component App inherits Window {
     /// until Close when a frame failed or it was stopped.
     in-out property <bool> export-ended: false;
     in property <bool> export-ended-held: false;
-    /// A set running, or a queue's run between its sets: Stop export,
-    /// Escape, and the card's Stop all end it.
+    /// A set running, or a queue's run between its sets: Escape and
+    /// the card's Stop both end it.
     out property <bool> export-under-way: root.export-running || root.export-queue-busy;
     callback export-stop();
     /// The jobs list behind the top bar's jobs button: Rust's rows, the
@@ -3282,6 +3284,8 @@ export component App inherits Window {
     callback models-move(bool);
     // The export sheet.
     in-out property <bool> export-open: false;
+    /// Whether the keys are the top bar's Export button's.
+    out property <bool> export-button-focused: top-bar.export-focused;
     in-out property <string> export-format: "JPEG";
     in-out property <float> export-quality: 92;
     in-out property <string> export-size: "Full";
@@ -3745,6 +3749,11 @@ export component App inherits Window {
     /// Ctrl+Shift+E, and the frame menu's Export...
     public function export-asked() {
         if (root.can-export()) { root.export-open = true; }
+    }
+    /// Run Ctrl+E / "Export with the last settings": export immediately if a
+    /// dialog export has run before, otherwise open the Export dialog.
+    function export-again() {
+        if (root.can-export() && root.export-remembered()) { root.export(); } else { root.export-asked(); }
     }
     /// A right-click over row `row` (-1: the viewport's frame), at
     /// (x, y) in the window: the target settled, then the menu. Not
@@ -4653,7 +4662,7 @@ export component App inherits Window {
             // export has set the sheet, the sheet.
             if (chord == "Ctrl+E") {
                 if (root.sheet-open()) { return accept; }
-                if (root.can-export() && root.export-remembered()) { root.export(); } else { root.export-asked(); }
+                root.export-again();
                 return accept;
             }
             // Ctrl+, is where a desktop application keeps its
@@ -5248,9 +5257,9 @@ export component App inherits Window {
                     padding-bottom: Theme.space-2;
                     AdjustmentsList {
                         // What the panel has under its head (the
-                        // scope, whose height is the scope's) and over
-                        // the footer, none of which reads the list.
-                        room: root.height - root.top-h - root.strip-room - root.edge-b - head-box.preferred-height - panel-foot.height;
+                        // scope, whose height is the scope's), which
+                        // does not read the list.
+                        room: root.height - root.top-h - root.strip-room - root.edge-b - head-box.preferred-height;
                         adjustment-names <=> root.adjustment-names;
                         target <=> root.target;
                         adjustment-on <=> root.adjustment-on;
@@ -6610,27 +6619,6 @@ export component App inherits Window {
                         }
                     }
                 }
-                panel-foot := Rectangle {
-                    height: Theme.control-height + 2 * Theme.space-3 + 1px;
-                    background: Theme.surface;
-                    Rectangle { y: 0; height: 1px; width: 100%; background: Theme.border; }
-                    HorizontalLayout {
-                        padding: Theme.space-3;
-                        padding-left: Theme.space-2;
-                        padding-right: Theme.space-2;
-                        spacing: Theme.space-2;
-                        export-button := PanelButton {
-                            // File menu
-                            text: root.export-under-way ? @tr("Stop export") : @tr("Export...");
-                            icon: @image-url("icons/image-down.svg");
-                            primary: !root.export-under-way;
-                            enabled: root.export-under-way || (!root.busy && root.selected >= 0 && !root.culling);
-                            clicked => {
-                                if (root.export-under-way) { root.export-stop(); } else { root.export-open = true; }
-                            }
-                        }
-                    }
-                }
                 }
             }
         }
@@ -7565,7 +7553,7 @@ export component App inherits Window {
         if root.export-under-way || root.export-ended: export-card := JobCard {
             fraction: root.export-fraction;
             line: root.export-line;
-            // Escape and the panel's Stop export are the same stop.
+            // Its Stop and Escape are the same stop.
             action: root.export-under-way ? (root.export-stopping ? @tr("Stopping...") : @tr("Stop"))
                 : @tr("Close");
             action-enabled: !root.export-under-way || !root.export-stopping;
@@ -7648,6 +7636,27 @@ export component App inherits Window {
         jobs-shown <=> root.jobs-shown;
         job-stopped(id) => { root.job-stopped(id); }
         job-dismissed(id) => { root.job-dismissed(id); }
+        export-enabled: root.can-export();
+        export-count: root.set-count;
+        export-opening => { keys.focus(); }
+        // Only restore focus via `menu-done` when the Export dialog did not
+        // open; otherwise its 1ms timer would steal focus from the dialog.
+        export-dialog-picked => {
+            root.export-asked();
+            if (!root.export-open) { root.menu-done(); }
+        }
+        export-last-picked => {
+            root.export-again();
+            if (!root.export-open) { root.menu-done(); }
+        }
+        export-quick-picked(id) => {
+            ExportMenuState.quick-picked(id);
+            if (!root.export-open) { root.menu-done(); }
+        }
+        export-preset-picked(name) => {
+            ExportMenuState.preset-picked(name);
+            if (!root.export-open) { root.menu-done(); }
+        }
         update-version: root.update-version;
         update-open => { root.update-open(); }
         update-dismissed => { root.update-dismissed(); }

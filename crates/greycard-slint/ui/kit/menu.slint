@@ -1,7 +1,8 @@
 // Menus drawn in the window (§907):
 // every dropdown and right-click menu. A `PopMenu` holds its rows
 // as children (`PopItem`, `PopLine`, `PopSub`), written as Slint's own
-// `Menu` is, with rows behind `if` and `for`.
+// `Menu` is, with rows behind `if` and `for`. Popover-style menus can
+// also include section headings (`PopHead`) and two-line rows.
 
 import { Theme, MenuFit } from "../theme.slint";
 
@@ -144,6 +145,10 @@ export global MenuState {
 /// the window by (`MenuFit`).
 global MenuSizes {
     out property <length> row: MenuFit.row;
+    /// Height for a two-line row (`detail` or `place` set).
+    out property <length> tall: 42px;
+    /// Height for a submenu trigger row inside a two-line menu.
+    out property <length> roomy: 30px;
     /// The card's inset round its rows: its border and padding.
     out property <length> inset: 5px;
     /// A separator's height, the most room between two rows.
@@ -221,6 +226,10 @@ global MenuSizes {
 export component PopMenu inherits Rectangle {
     /// The narrowest the card is. Its rows widen it past this.
     in property <length> min-menu-width: 160px;
+    /// Fixed card width when > 0; two-line rows elide to fit.
+    in property <length> menu-width: 0px;
+    /// Use the top bar popover styling (raised surface, larger radius/shadow).
+    in property <bool> popover: false;
     /// The rest are set by `PopSub` for its submenu: its depth and
     /// where its card goes. The card opens at `anchor-x`, or ends at
     /// `anchor-left` when it does not fit on the right.
@@ -387,15 +396,16 @@ export component PopMenu inherits Rectangle {
             };
             init => { MenuState.cards[root.depth] = self.place; }
             changed place => { MenuState.cards[root.depth] = self.place; }
-            width: max(root.min-menu-width, rows.preferred-width + 2 * MenuSizes.inset);
+            width: root.menu-width > 0 ? min(root.menu-width, MenuFit.window-width)
+                : max(root.min-menu-width, rows.preferred-width + 2 * MenuSizes.inset);
             height: min(rows.preferred-height + 2 * MenuSizes.inset, MenuSizes.tallest);
-            background: Theme.surface;
-            border-radius: Theme.radius-md;
+            background: root.popover ? Theme.raised : Theme.surface;
+            border-radius: root.popover ? Theme.radius-lg : Theme.radius-md;
             border-width: 1px;
             border-color: Theme.border-strong;
-            drop-shadow-blur: 16px;
-            drop-shadow-offset-y: 4px;
-            drop-shadow-color: Theme.shadow-md;
+            drop-shadow-blur: root.popover ? 24px : 16px;
+            drop-shadow-offset-y: root.popover ? 0px : 4px;
+            drop-shadow-color: root.popover ? #00000080 : Theme.shadow-md;
             // Absorb clicks on card padding and clear any stale
             // close-grace highlight when moving over padding,
             // separators, or disabled rows.
@@ -513,7 +523,17 @@ export component PopItem inherits Rectangle {
     in property <bool> checked: false;
     /// Said to a screen reader as a choice that is on or off.
     in property <bool> checkable: false;
+    /// Optional secondary subtitle and folder destination (rendered with a
+    /// folder icon). Setting either switches the row to the tall two-line
+    /// layout, which elides text instead of widening the menu.
+    in property <string> detail;
+    in property <string> place;
+    /// Icon size in pixels.
+    in property <length> icon-size: 14px;
+    /// Stable identifier exposed as `accessible-id` for tests and automation.
+    in property <string> code;
     callback activated();
+    property <bool> tall: root.detail != "" || root.place != "";
     property <int> menu;
     property <int> depth;
     init => {
@@ -557,13 +577,17 @@ export component PopItem inherits Rectangle {
     // Highlighted by the backdrop while an open submenu covers this menu.
     property <bool> hot: MenuState.hot-menu == root.menu && MenuSizes.hot-at(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
     property <bool> lit: root.enabled && (ta.has-hover || fs.has-focus || root.hot);
-    height: MenuSizes.row;
-    min-width: row.preferred-width;
+    height: root.tall ? MenuSizes.tall : MenuSizes.row;
+    min-width: root.tall ? 0px : row.preferred-width;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-sm;
+    border-radius: root.tall ? Theme.radius-md : Theme.radius-sm;
     background: root.lit ? Theme.hover : transparent;
     accessible-role: list-item;
+    accessible-id: root.code;
     accessible-label: root.text;
+    accessible-description: root.detail == "" ? root.place
+        : root.place == "" ? root.detail
+        : root.detail + " · " + root.place;
     accessible-enabled: root.enabled;
     accessible-checkable: root.checkable || root.checked;
     accessible-checked: root.checked;
@@ -591,22 +615,23 @@ export component PopItem inherits Rectangle {
         }
     }
     row := HorizontalLayout {
-        padding-left: Theme.space-1;
+        padding-left: root.tall ? Theme.space-2 : Theme.space-1;
         padding-right: Theme.space-2;
-        spacing: Theme.space-1 + 2px;
+        spacing: root.tall ? Theme.space-3 : Theme.space-1 + 2px;
         Rectangle {
-            width: 14px;
+            width: root.tall ? 16px : 14px;
             Image {
                 visible: root.checked || root.icon.width > 0;
                 source: root.checked ? @image-url("../icons/check.svg") : root.icon;
-                width: 14px;
-                height: 14px;
+                x: (parent.width - self.width) / 2;
+                width: root.checked ? 14px : root.icon-size;
+                height: self.width;
                 y: (parent.height - self.height) / 2;
-                colorize: root.enabled ? Theme.text : Theme.text-muted;
+                colorize: !root.enabled ? Theme.text-muted : root.tall ? Theme.text-secondary : Theme.text;
                 accessible-role: none;
             }
         }
-        Text {
+        if !root.tall: Text {
             text: root.text;
             color: root.enabled ? Theme.text : Theme.text-muted;
             font-size: Theme.font-sm;
@@ -614,13 +639,90 @@ export component PopItem inherits Rectangle {
             horizontal-stretch: 1;
             accessible-role: none;
         }
+        if root.tall: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.text;
+                color: root.enabled ? Theme.text : Theme.text-muted;
+                font-size: Theme.font-sm;
+                overflow: elide;
+                accessible-role: none;
+            }
+            HorizontalLayout {
+                if root.detail != "": Text {
+                    // Separator dot before the folder destination.
+                    text: root.place != "" ? root.detail + " · " : root.detail;
+                    color: root.enabled ? Theme.text-secondary : Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    overflow: elide;
+                    horizontal-stretch: root.place != "" ? 0 : 1;
+                    accessible-role: none;
+                }
+                if root.place != "": Rectangle {
+                    width: 12px + Theme.space-1;
+                    horizontal-stretch: 0;
+                    Image {
+                        source: @image-url("../icons/folder.svg");
+                        x: 0px;
+                        width: 12px;
+                        height: 12px;
+                        y: (parent.height - self.height) / 2;
+                        colorize: root.enabled ? Theme.text-secondary : Theme.text-muted;
+                        accessible-role: none;
+                    }
+                }
+                if root.place != "": Text {
+                    text: root.place;
+                    color: root.enabled ? Theme.text-secondary : Theme.text-muted;
+                    font-size: Theme.font-xs;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+            }
+        }
         if root.hint != "": Text {
             text: root.hint;
             color: Theme.text-muted;
-            font-size: Theme.font-xs;
+            font-size: root.tall ? Theme.font-sm : Theme.font-xs;
             vertical-alignment: center;
             accessible-role: none;
         }
+    }
+}
+
+/// Section heading or menu title (`title: true`). Non-interactive; keyboard
+/// navigation skips over it.
+export component PopHead inherits Rectangle {
+    in property <string> text;
+    in property <bool> title: false;
+    property <int> menu;
+    init => { root.menu = MenuState.building; }
+    // Forward focus queries past this heading to the next row.
+    property <int> asked: MenuState.asked;
+    changed asked => {
+        if (MenuState.want-menu == root.menu && MenuSizes.is-asked(root.y, root.height)) {
+            MenuState.ask(root.menu, MenuState.dir > 0 ? root.y + root.height : root.y, MenuState.dir);
+        }
+    }
+    height: root.title ? 34px : 24px;
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    Text {
+        x: Theme.space-2;
+        width: parent.width - 2 * Theme.space-2;
+        height: parent.height;
+        text: root.text;
+        color: root.title ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-xs;
+        font-weight: Theme.weight-semibold;
+        letter-spacing: 0.9px;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
     }
 }
 
@@ -647,6 +749,13 @@ export component PopSub inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> enabled: true;
+    /// Match the padding and height of two-line menu rows.
+    in property <bool> roomy: false;
+    /// Submenu width and popover styling forwarded to the child `PopMenu`.
+    in property <length> sub-width: 0px;
+    in property <bool> popover: false;
+    /// Stable identifier exposed as `accessible-id` for tests and automation.
+    in property <string> code;
     property <int> menu;
     property <int> depth;
     init => {
@@ -731,12 +840,13 @@ export component PopSub inherits Rectangle {
         }
     }
     property <bool> lit: root.enabled && (ta.has-hover || sub.shown || fs.has-focus || root.hot);
-    height: MenuSizes.row;
+    height: root.roomy ? MenuSizes.roomy : MenuSizes.row;
     min-width: row.preferred-width;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-sm;
+    border-radius: root.roomy ? Theme.radius-md : Theme.radius-sm;
     background: root.lit ? Theme.hover : transparent;
     accessible-role: list-item;
+    accessible-id: root.code;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-expandable: true;
@@ -798,11 +908,11 @@ export component PopSub inherits Rectangle {
         }
     }
     row := HorizontalLayout {
-        padding-left: Theme.space-1;
-        padding-right: Theme.space-1;
-        spacing: Theme.space-1 + 2px;
+        padding-left: root.roomy ? Theme.space-2 : Theme.space-1;
+        padding-right: root.roomy ? Theme.space-2 : Theme.space-1;
+        spacing: root.roomy ? Theme.space-3 : Theme.space-1 + 2px;
         Rectangle {
-            width: 14px;
+            width: root.roomy ? 16px : 14px;
             Image {
                 source: root.icon;
                 width: 14px;
@@ -831,6 +941,8 @@ export component PopSub inherits Rectangle {
     }
     sub := PopMenu {
         is-sub: true;
+        menu-width: root.sub-width;
+        popover: root.popover;
         depth: root.depth + 1;
         anchor-x: root.absolute-position.x + root.width + MenuSizes.inset - MenuSizes.overlap;
         anchor-left: root.absolute-position.x - MenuSizes.inset + MenuSizes.overlap;

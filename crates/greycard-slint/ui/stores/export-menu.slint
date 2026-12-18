@@ -1,0 +1,27 @@
+// Shared state and callbacks for the top bar's Export menu.
+// Populated by Rust when the menu opens and read directly by `TopBar`,
+// avoiding pass-through properties on `App`.
+
+import { ExportMenuRow } from "../structs.slint";
+
+export global ExportMenuState {
+    /// "Export with the last settings" visibility, subtitle, and folder label.
+    in property <bool> last;
+    in property <string> last-detail;
+    in property <string> last-place;
+    /// Active shortcut labels for "Export..." and "Export with the last settings".
+    in property <string> dialog-key;
+    in property <string> last-key;
+    /// Rows for Quick Export, top-level Presets, and the More Presets submenu.
+    in property <[ExportMenuRow]> quick;
+    in property <[ExportMenuRow]> presets;
+    in property <[ExportMenuRow]> more;
+    /// Fired right before the menu opens so Rust can populate its rows.
+    callback opening();
+    /// Start a quick export by ID or a saved preset by name without modifying
+    /// the Export dialog's fields.
+    callback quick-picked(id: string);
+    callback preset-picked(name: string);
+    /// Set by Rust (`--sheet export-menu`) to open the menu; cleared immediately.
+    in-out property <bool> asked;
+}

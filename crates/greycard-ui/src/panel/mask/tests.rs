@@ -3772,14 +3772,14 @@ fn the_folded_adjustments_list_names_the_chosen_row() {
     );
 }
 
-/// Where the bottom of the panel's footer (Export) is: its Export
-/// button's top.
+/// Where the panel's view ends: what a list in the panel would push
+/// down past the window's foot.
 fn footer_y(app: &App) -> f32 {
-    placed_id(app, "App::export-button")
+    let (at, size) = placed_id(app, "App::panel-view")
         .last()
-        .expect("the footer")
-        .0
-        .y
+        .copied()
+        .expect("the panel's view");
+    at.y + size.height
 }
 
 /// In a short window, or under a tall scope, the list gives up

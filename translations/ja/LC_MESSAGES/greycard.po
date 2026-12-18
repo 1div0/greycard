@@ -108,16 +108,6 @@ msgstr ""
 "書き出し待ちのため、書き出される状態で表示しています。編集はそのフォルダーか"
 "ら行ってください。"
 
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Export..."
-msgstr "書き出し..."
-
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Stop export"
-msgstr "書き出しを停止"
-
 #. View menu: the filmstrip
 #: crates/greycard-slint/ui/app.slint
 msgid "Filmstrip"
@@ -160,7 +150,7 @@ msgstr "読み込み..."
 msgid "Stop import"
 msgstr "読み込みを停止"
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stopping..."
 msgstr "停止中..."
@@ -179,7 +169,7 @@ msgstr "カードまたはフォルダーから..."
 msgid "A Lightroom catalog..."
 msgstr "Lightroomカタログ..."
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
 msgstr "停止"
@@ -2046,6 +2036,10 @@ msgid_plural "Export {n} frames..."
 msgstr[0] "{n}枚を書き出し..."
 
 #: crates/greycard-slint/ui/panel/frame-menu.slint
+msgid "Export..."
+msgstr "書き出し..."
+
+#: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "Edit in..."
 msgstr "外部アプリで編集..."
 
@@ -2921,6 +2915,7 @@ msgstr ""
 msgid "Sync..."
 msgstr "同期..."
 
+#. The Export menu: over the saved export presets
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "プリセット"
@@ -3790,6 +3785,28 @@ msgstr ""
 msgid "Not now: do not offer {} again"
 msgstr "後で：{}を今後表示しない"
 
+#. The Export menu: under Export..., what its dialog is for
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "Choose format, size and more"
+msgstr "ブラシのぼかし（少なく・多く）"
+
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Export with the last settings"
+msgstr "前回の設定で書き出し"
+
+#. The Export menu: over the two exports that need no settings
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "QUICK EXPORT"
+msgstr "書き出し"
+
+#. The Export menu: opens the presets not listed in it
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "More presets"
+msgstr "プリセットを読み込み"
+
 #. Help menu: opens the keyboard shortcuts sheet
 #: crates/greycard-slint/ui/panel/top-bar.slint
 msgid "Keys (?)"
@@ -4307,6 +4324,28 @@ msgid_plural ""
 "; {n} camera JPEGs left where they were when their raws went ({name}: {why})"
 msgstr[0] ""
 "。RAWの削除時に、カメラのJPEG {n}枚が元の場所に残りました（{name}：{why}）"
+
+#. Export menu: format and quality
+#: crates/greycard-ui/src/export_menu.rs
+msgid "{format}, quality {quality}"
+msgstr ""
+
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{n} px"
+msgstr "{n}個の項目"
+
+#. Export menu: subfolder destination next to each original
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{}, next to each original"
+msgstr "{sheet}、各元画像と同じ場所"
+
+#. Export menu: original/unresized output
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "Full size"
+msgstr "セルサイズ"
 
 #: crates/greycard-ui/src/export_queue.rs
 msgid "{n} set"
@@ -5016,10 +5055,6 @@ msgstr "フォルダーを開く"
 #: crates/greycard-ui/src/keys.rs
 msgid "Import from a card"
 msgstr "カードから読み込み"
-
-#: crates/greycard-ui/src/keys.rs
-msgid "Export with the last settings"
-msgstr "前回の設定で書き出し"
 
 #: crates/greycard-ui/src/keys.rs
 msgid "The keys sheet"
@@ -7232,6 +7267,7 @@ msgid "{title}: overwrite?"
 msgstr "{title}：上書きしますか？"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "export canceled"
 msgstr "書き出しをキャンセルしました"
 
@@ -7257,6 +7293,7 @@ msgid "{folder} cannot be written to"
 msgstr "{folder}に書き込めません"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "choosing the folder exports go to..."
 msgstr "書き出し先のフォルダーを選択中..."
 
@@ -7292,17 +7329,17 @@ msgstr "書き出しプリセット「{name}」を保存しました"
 msgid "export preset {name} deleted"
 msgstr "書き出しプリセット「{name}」を削除しました"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/edit_in.rs
+msgid "not exported: {why}"
+msgstr "書き出しませんでした：{why}"
+
 #. The frame on screen with a panel that is not its own (its
 #. root offline, its sidecar not read): nothing to export, and
 #. the worker's open picture is another frame's.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "nothing is exported"
 msgstr "何も書き出されません"
-
-#: crates/greycard-ui/src/panel/deliver.rs
-#: crates/greycard-ui/src/panel/edit_in.rs
-msgid "not exported: {why}"
-msgstr "書き出しませんでした：{why}"
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "exporting to {folder}..."
@@ -7380,6 +7417,17 @@ msgstr ""
 #, fuzzy
 msgid "{file} back from {app}"
 msgstr "{}（{}から）"
+
+#. Export menu: JPEG with 2048 px long edge
+#: crates/greycard-ui/src/panel/export_menu.rs
+#, fuzzy
+msgid "Small JPEG"
+msgstr "カメラのJPEG"
+
+#. Export menu: JPEG at original size
+#: crates/greycard-ui/src/panel/export_menu.rs
+msgid "Full-size JPEG"
+msgstr ""
 
 #. A profile file the export cannot use
 #: crates/greycard-ui/src/panel/export_profiles.rs
@@ -10700,6 +10748,9 @@ msgstr "確認中..."
 msgid "the release page is open in the browser: {url}"
 msgstr "ブラウザーでリリースページを開きました：{url}"
 
+#~ msgid "Stop export"
+#~ msgstr "書き出しを停止"
+
 #~ msgid "Camera JPEG pictures"
 #~ msgstr "カメラのJPEG画像"
 
@@ -10988,9 +11039,6 @@ msgstr "ブラウザーでリリースページを開きました：{url}"
 
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "RAWと並ぶJPEGを別の写真として扱う"
-
-#~ msgid "EXPORT"
-#~ msgstr "書き出し"
 
 #~ msgid "MODELS"
 #~ msgstr "モデル"

@@ -136,6 +136,8 @@ pub(crate) enum Shown {
     /// The jobs list under the top bar's jobs button, open over a
     /// sample: an export running, a root's index pass, and one waiting.
     Jobs,
+    /// The top bar's Export menu, open.
+    ExportMenu,
     /// The Fit button's menu of zooms, open.
     Zoom,
     /// The white balance's presets, open off Auto's chevron.
@@ -208,6 +210,7 @@ impl Shown {
             "keys" => Ok(Self::Keys),
             "help" => Ok(Self::Help),
             "jobs" => Ok(Self::Jobs),
+            "export-menu" => Ok(Self::ExportMenu),
             "zoom" => Ok(Self::Zoom),
             "wb-presets" => Ok(Self::WhitePresets),
             "guides" => Ok(Self::Guides),
@@ -221,7 +224,7 @@ impl Shown {
                  time-shift, root-name, \
                  delete, archive, archive-rejects, parts, landscape, lightroom, \
                  lightroom-report, lightroom-written, rawtherapee-offer, rawtherapee, \
-                 rawtherapee-written, sort, keys, help, jobs, zoom, wb-presets, strip-filter, \
+                 rawtherapee-written, sort, keys, help, jobs, export-menu, zoom, wb-presets, strip-filter, \
                  or strip-marks, not {name}"
             )),
         }
@@ -454,6 +457,7 @@ impl Shown {
                 sample_jobs(app);
                 app.set_jobs_shown(true);
             }
+            Self::ExportMenu => app.global::<crate::ExportMenuState>().set_asked(true),
             Self::Zoom => app.set_zoom_menu_shown(true),
             Self::WhitePresets => {
                 app.set_panel_tab("Develop".into());

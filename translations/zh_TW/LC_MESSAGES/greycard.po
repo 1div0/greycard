@@ -104,16 +104,6 @@ msgstr "全部下載"
 msgid "Queued for export, shown as it will export. Edit it from its folder."
 msgstr "已排入匯出佇列，顯示的是匯出後的樣子。請到它所在的資料夾中編輯。"
 
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Export..."
-msgstr "匯出..."
-
-#. File menu
-#: crates/greycard-slint/ui/app.slint
-msgid "Stop export"
-msgstr "停止匯出"
-
 #. View menu: the filmstrip
 #: crates/greycard-slint/ui/app.slint
 msgid "Filmstrip"
@@ -156,7 +146,7 @@ msgstr "匯入..."
 msgid "Stop import"
 msgstr "停止匯入"
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stopping..."
 msgstr "正在停止..."
@@ -175,7 +165,7 @@ msgstr "從記憶卡或資料夾..."
 msgid "A Lightroom catalog..."
 msgstr "Lightroom 目錄..."
 
-#. Escape and the panel's Stop export are the same stop.
+#. Its Stop and Escape are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
 msgstr "停止"
@@ -2042,6 +2032,10 @@ msgid_plural "Export {n} frames..."
 msgstr[0] "匯出 {n} 張相片..."
 
 #: crates/greycard-slint/ui/panel/frame-menu.slint
+msgid "Export..."
+msgstr "匯出..."
+
+#: crates/greycard-slint/ui/panel/frame-menu.slint
 msgid "Edit in..."
 msgstr "以其他應用程式編輯..."
 
@@ -2911,6 +2905,7 @@ msgstr ""
 msgid "Sync..."
 msgstr "同步..."
 
+#. The Export menu: over the saved export presets
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "預設集"
@@ -3774,6 +3769,28 @@ msgstr ""
 msgid "Not now: do not offer {} again"
 msgstr "以後再說：不再提示 {}"
 
+#. The Export menu: under Export..., what its dialog is for
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "Choose format, size and more"
+msgstr "筆刷羽化，減少和增加"
+
+#: crates/greycard-slint/ui/panel/top-bar.slint
+msgid "Export with the last settings"
+msgstr "以上次的設定匯出"
+
+#. The Export menu: over the two exports that need no settings
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "QUICK EXPORT"
+msgstr "匯出"
+
+#. The Export menu: opens the presets not listed in it
+#: crates/greycard-slint/ui/panel/top-bar.slint
+#, fuzzy
+msgid "More presets"
+msgstr "匯入預設集"
+
 #. Help menu: opens the keyboard shortcuts sheet
 #: crates/greycard-slint/ui/panel/top-bar.slint
 msgid "Keys (?)"
@@ -4286,6 +4303,28 @@ msgid "; {n} camera JPEG left where it was when its raw went ({name}: {why})"
 msgid_plural ""
 "; {n} camera JPEGs left where they were when their raws went ({name}: {why})"
 msgstr[0] "；{n} 張相機 JPEG 在其 RAW 檔案刪除時留在原處（{name}：{why}）"
+
+#. Export menu: format and quality
+#: crates/greycard-ui/src/export_menu.rs
+msgid "{format}, quality {quality}"
+msgstr ""
+
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{n} px"
+msgstr "{n} 項"
+
+#. Export menu: subfolder destination next to each original
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "{}, next to each original"
+msgstr "{sheet}，到每張原始相片旁"
+
+#. Export menu: original/unresized output
+#: crates/greycard-ui/src/export_menu.rs
+#, fuzzy
+msgid "Full size"
+msgstr "格子大小"
 
 #: crates/greycard-ui/src/export_queue.rs
 msgid "{n} set"
@@ -4991,10 +5030,6 @@ msgstr "開啟資料夾"
 #: crates/greycard-ui/src/keys.rs
 msgid "Import from a card"
 msgstr "從記憶卡匯入"
-
-#: crates/greycard-ui/src/keys.rs
-msgid "Export with the last settings"
-msgstr "以上次的設定匯出"
 
 #: crates/greycard-ui/src/keys.rs
 msgid "The keys sheet"
@@ -7139,6 +7174,7 @@ msgid "{title}: overwrite?"
 msgstr "{title}：覆寫？"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "export canceled"
 msgstr "已取消匯出"
 
@@ -7164,6 +7200,7 @@ msgid "{folder} cannot be written to"
 msgstr "無法寫入 {folder}"
 
 #: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/export_menu.rs
 msgid "choosing the folder exports go to..."
 msgstr "正在選擇匯出資料夾..."
 
@@ -7199,17 +7236,17 @@ msgstr "已儲存匯出預設集 {name}"
 msgid "export preset {name} deleted"
 msgstr "已刪除匯出預設集 {name}"
 
+#: crates/greycard-ui/src/panel/deliver.rs
+#: crates/greycard-ui/src/panel/edit_in.rs
+msgid "not exported: {why}"
+msgstr "未匯出：{why}"
+
 #. The frame on screen with a panel that is not its own (its
 #. root offline, its sidecar not read): nothing to export, and
 #. the worker's open picture is another frame's.
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "nothing is exported"
 msgstr "沒有匯出任何內容"
-
-#: crates/greycard-ui/src/panel/deliver.rs
-#: crates/greycard-ui/src/panel/edit_in.rs
-msgid "not exported: {why}"
-msgstr "未匯出：{why}"
 
 #: crates/greycard-ui/src/panel/deliver.rs
 msgid "exporting to {folder}..."
@@ -7287,6 +7324,17 @@ msgstr ""
 #, fuzzy
 msgid "{file} back from {app}"
 msgstr "{} 來自 {}"
+
+#. Export menu: JPEG with 2048 px long edge
+#: crates/greycard-ui/src/panel/export_menu.rs
+#, fuzzy
+msgid "Small JPEG"
+msgstr "相機 JPEG"
+
+#. Export menu: JPEG at original size
+#: crates/greycard-ui/src/panel/export_menu.rs
+msgid "Full-size JPEG"
+msgstr ""
 
 #. A profile file the export cannot use
 #: crates/greycard-ui/src/panel/export_profiles.rs
@@ -10537,6 +10585,9 @@ msgstr "正在檢查..."
 msgid "the release page is open in the browser: {url}"
 msgstr "已在瀏覽器中開啟發佈頁面：{url}"
 
+#~ msgid "Stop export"
+#~ msgstr "停止匯出"
+
 #~ msgid "Camera JPEG pictures"
 #~ msgstr "相機 JPEG 影像"
 
@@ -10810,9 +10861,6 @@ msgstr "已在瀏覽器中開啟發佈頁面：{url}"
 
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "將 RAW 檔案旁的 JPEG 視為單獨的相片"
-
-#~ msgid "EXPORT"
-#~ msgstr "匯出"
 
 #~ msgid "MODELS"
 #~ msgstr "模型"
