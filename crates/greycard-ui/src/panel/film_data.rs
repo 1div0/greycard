@@ -1,10 +1,12 @@
-//! The film data in Settings' Models category: its line as a model's
+//! The film data in Settings' Models category and in the Film tab's
+//! FILM section while the data is not here: its line as a model's
 //! (what it is, its licenses, its source, its size, and where it
 //! stands), its Download, and its download's row on the jobs list,
-//! which its Stop ends (`greycard_engine::film_fetch`). Nothing fetches
-//! it but that button. Once it lands the pack is read again on the
-//! worker's side, and the FILM section is offered as at a start with
-//! it there (`panel::film::install`).
+//! which its Stop ends (`greycard_engine::film_fetch`). Both places
+//! show the one line and press the one Download ([`fetch`]); nothing
+//! else fetches it. Once it lands the pack is read again on the
+//! worker's side, and the FILM section's controls take the offer's
+//! place as at a start with the data there (`panel::film::install`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +29,22 @@ pub(crate) struct FilmFetch {
     /// What a test sent the worker, in place of the worker.
     #[cfg(test)]
     pub(crate) sent: usize,
+}
+
+/// Whether the data can be offered: every file's license known and a
+/// source to fetch it from. A test may say not.
+fn offerable() -> bool {
+    #[cfg(test)]
+    if NOT_OFFERED.with(std::cell::Cell::get) {
+        return false;
+    }
+    film_fetch::ENTRY.offerable()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The data taken as not offerable, for a test on this thread.
+    static NOT_OFFERED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The name the line and the jobs list give the data: its own, less
@@ -80,10 +98,14 @@ fn status(st: &State) -> String {
 }
 
 /// The film data's line and its Download as they stand: shown with the
-/// models' (`models::show`). No line for data that is not offered.
+/// models' (`models::show`), and in the FILM section while the data is
+/// not here, once the start's read of the store has answered
+/// (`film-offered`, set from `film::install`). No line and no offer for
+/// data that is not offered.
 pub(crate) fn show(st: &State, app: &App) {
-    if !film_fetch::ENTRY.offerable() {
+    if !offerable() {
         app.set_film_data_line(ModelLine::default());
+        app.set_film_offered(false);
         return;
     }
     let host = film_fetch::host().unwrap_or_default();
@@ -101,18 +123,22 @@ pub(crate) fn show(st: &State, app: &App) {
         size: size_words(film_fetch::bytes()).into(),
         status: status(st).into(),
     });
+    // Film section, while the film data is not here: what the data
+    // is, and the site it comes from
+    app.set_film_data_panel_purpose(tr!("Film and paper stocks, from {host}", host = host).into());
     app.set_film_data_fetch_label(tr!("Download").into());
     let had = st.sheets.film.landed || greycard_engine::film::pack_if_loaded().is_some();
     // Not before the start's read of the store has answered, which may
     // find the data there.
     let read = greycard_engine::film::pack_read();
     app.set_film_data_fetch_enabled(read && !had && st.sheets.film.coming.is_none());
+    app.set_film_offered(read);
 }
 
 /// The Download pressed: the data fetched on the worker's side, its
 /// row on the jobs list as soon as it is asked for.
 pub(crate) fn fetch(st: &mut State, app: &App) {
-    if st.sheets.film.coming.is_some() || !film_fetch::ENTRY.offerable() {
+    if st.sheets.film.coming.is_some() || !offerable() {
         return;
     }
     let stop = Arc::new(AtomicBool::new(false));
@@ -186,8 +212,9 @@ pub(crate) fn progress(st: &mut State, app: &App, done: u64, total: u64) {
         tr!(
             "downloading {name}: {done} of {total} MB",
             name = short(),
-            done = done / 1_000_000,
-            total = total / 1_000_000
+            // Rounded as the line's size is (`models::size_words`).
+            done = (done + 500_000) / 1_000_000,
+            total = (total + 500_000) / 1_000_000
         )
         .into(),
     );
@@ -446,8 +473,178 @@ mod tests {
         assert!(!app.get_film_data_fetch_enabled());
     }
 
-    /// The offer in Settings, its download under way, and the Develop
-    /// panel before and after the data lands, for the owner's eye,
+    /// An open raw on the Film tab, the data not here and the start's
+    /// read of the store answered, as `film::install` shows it.
+    fn on_the_film_tab() -> (App, std::rc::Rc<crate::Shared>) {
+        use slint::ComponentHandle as _;
+        greycard_engine::film::pack();
+        let app = crate::testing::window(1);
+        app.window()
+            .set_size(slint::LogicalSize::new(1500.0, 4000.0));
+        let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+        app.invoke_select(0);
+        app.set_raw_input(true);
+        app.set_collapsed_film(false);
+        show(&state.borrow(), &app);
+        app.set_panel_tab("Film".into());
+        crate::testing::settle(&app);
+        (app, state)
+    }
+
+    fn built(app: &App, id: &str) -> bool {
+        crate::testing::count_id(app, &format!("FilmSection::{id}")) > 0
+    }
+
+    fn in_place(app: &App) -> String {
+        crate::testing::label_of(app, "FilmSection::film-fetch-status")
+    }
+
+    /// Without the data the Film tab and its strip button are there,
+    /// and the FILM section offers the download in the controls'
+    /// place, with Settings' line (name, what it is, licenses, size,
+    /// where it stands). Its Download is Settings' own: one fetch, one
+    /// row on the jobs list, Settings' button resting with it. The
+    /// download's percent shows in place; landed and the pack offered,
+    /// as `install` offers it, the controls take the offer's place.
+    #[test]
+    fn the_film_tab_offers_the_download_and_becomes_the_controls() {
+        let (app, state) = on_the_film_tab();
+        assert!(app.get_film_offered());
+        assert!(
+            crate::testing::keyed(&app, "StripIcon::root", "film").is_some(),
+            "the tab's button without the data"
+        );
+        assert!(built(&app, "film-fetch-button"));
+        assert!(!built(&app, "film-exposure-slider"));
+        assert_eq!(
+            crate::testing::label_of(&app, "FilmSection::film-fetch-button"),
+            tr!("Download")
+        );
+        let line = app.get_film_data_line();
+        assert!(line.license.contains("CC BY-SA 4.0"), "{}", line.license);
+        assert_eq!(in_place(&app), format!("12 MB · {}", not_fetched()));
+        assert_eq!(
+            app.get_film_data_panel_purpose(),
+            tr!(
+                "Film and paper stocks, from {host}",
+                host = film_fetch::host().unwrap_or_default()
+            )
+        );
+        let button = i_slint_backend_testing::ElementHandle::find_by_element_id(
+            &app,
+            "FilmSection::film-fetch-button",
+        )
+        .next()
+        .expect("the button");
+        assert_eq!(
+            button.accessible_description().unwrap_or_default(),
+            line.name
+        );
+
+        crate::testing::click_id(&app, "FilmSection::film-fetch-button");
+        crate::testing::settle(&app);
+        assert_eq!(state.borrow().sheets.film.sent, 1);
+        let row = app.get_jobs().row_data(0).expect("a row");
+        assert_eq!(row.phase, "running");
+        assert!(row.can_stop);
+        assert!(!app.get_film_data_fetch_enabled(), "both Downloads rest");
+
+        let total = film_fetch::bytes();
+        deliver(
+            &app,
+            Outcome::FilmFetching {
+                done: total / 2,
+                total,
+            },
+        );
+        assert_eq!(
+            in_place(&app),
+            format!("12 MB · {}", tr!("downloading {pct}%", pct = 50))
+        );
+        // The status bar rounds as the line's size does.
+        let mb = |b: u64| (b + 500_000) / 1_000_000;
+        assert_eq!(line.size, format!("{} MB", mb(total)));
+        assert_eq!(
+            app.get_status(),
+            tr!(
+                "downloading {name}: {done} of {total} MB",
+                name = short(),
+                done = mb(total / 2),
+                total = mb(total)
+            )
+        );
+
+        deliver(&app, Outcome::FilmFetched);
+        crate::panel::film::offer(&app, greycard_engine::film::made_pack());
+        crate::testing::settle(&app);
+        assert!(
+            built(&app, "film-exposure-slider"),
+            "the controls, no restart"
+        );
+        assert!(!built(&app, "film-fetch-button"));
+        assert_eq!(app.get_panel_tab(), "Film");
+    }
+
+    /// A failed download says so in place, briefly, and Download can
+    /// be pressed again; the rest of why is the log's.
+    #[test]
+    fn a_failed_download_says_so_in_the_section() {
+        let (app, state) = on_the_film_tab();
+        crate::testing::click_id(&app, "FilmSection::film-fetch-button");
+        deliver(
+            &app,
+            Outcome::FilmFetchFailed {
+                message: "fetching x: no network".into(),
+                stopped: false,
+            },
+        );
+        crate::testing::settle(&app);
+        assert_eq!(
+            in_place(&app),
+            format!("12 MB · {}", tr!("failed: {why}", why = "no network"))
+        );
+        assert!(!in_place(&app).contains("fetching x"));
+        assert!(app.get_film_data_fetch_enabled());
+        crate::testing::click_id(&app, "FilmSection::film-fetch-button");
+        assert_eq!(state.borrow().sheets.film.sent, 2);
+    }
+
+    /// The start's read of the store answered with no data: the window
+    /// is told as `film::install`'s closure tells it, and the Film tab
+    /// offers the download.
+    #[test]
+    fn the_starts_read_offers_the_download() {
+        greycard_engine::film::pack();
+        let app = crate::testing::window(1);
+        let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+        app.invoke_select(0);
+        app.set_raw_input(true);
+        assert!(!app.get_film_offered());
+        assert!(crate::testing::keyed(&app, "StripIcon::root", "film").is_none());
+        crate::panel::film::answered(&app, None, false);
+        assert!(app.get_film_offered());
+        assert_eq!(app.get_film_data_line().size, "12 MB");
+        assert!(crate::testing::keyed(&app, "StripIcon::root", "film").is_some());
+    }
+
+    /// Data that cannot be offered (a license unstated, nowhere to
+    /// fetch it from) has neither offer nor tab, as before.
+    #[test]
+    fn data_not_offered_keeps_the_tab_away() {
+        NOT_OFFERED.with(|n| n.set(true));
+        let (app, state) = on_the_film_tab();
+        assert!(!app.get_film_offered());
+        assert_eq!(app.get_film_data_line().name, "");
+        assert!(crate::testing::keyed(&app, "StripIcon::root", "film").is_none());
+        assert!(!built(&app, "film-fetch-button"));
+        assert!(!built(&app, "film-exposure-slider"));
+        fetch(&mut state.borrow_mut(), &app);
+        assert_eq!(state.borrow().sheets.film.sent, 0);
+        NOT_OFFERED.with(|n| n.set(false));
+    }
+
+    /// The offer in Settings, its download under way, and the Film
+    /// tab before, during, and after the data lands, for the owner's eye,
     /// drawn by Slint's software renderer. Run with
     /// `GREYCARD_FILM_DATA_CAPTURES=DIR` and `--ignored`. No network:
     /// the landing is the worker's outcome, and the section's menus
@@ -464,8 +661,9 @@ mod tests {
         crate::testing::drawing_backend();
         greycard_engine::film::pack();
         let app = crate::testing::window(1);
-        let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+        let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
         app.invoke_select(0);
+        show(&state.borrow(), &app);
         let shot = |app: &App, name: &str, w: f32, h: f32| {
             app.window().set_size(slint::LogicalSize::new(w, h));
             for _ in 0..8 {
@@ -478,10 +676,10 @@ mod tests {
                 .save(dir.join(format!("{name}.png")))
                 .unwrap();
         };
-        app.set_panel_tab("Develop".into());
+        app.set_panel_tab("Film".into());
         app.set_raw_input(true);
         app.set_collapsed_film(false);
-        shot(&app, "3-develop-before", 1600.0, 1800.0);
+        shot(&app, "3-film-tab-before", 1600.0, 1800.0);
         app.set_settings_category("Models".into());
         app.invoke_settings_asked();
         shot(&app, "1-settings-offer", 1600.0, 2600.0);
@@ -499,6 +697,7 @@ mod tests {
         app.set_jobs_shown(true);
         shot(&app, "2-jobs-downloading", 1600.0, 1000.0);
         app.set_jobs_shown(false);
+        shot(&app, "3-film-tab-downloading", 1600.0, 1800.0);
         deliver(&app, Outcome::FilmFetched);
         app.invoke_settings_asked();
         shot(&app, "2-settings-landed", 1600.0, 2600.0);
@@ -520,6 +719,6 @@ mod tests {
         app.set_film_paper_name("Kodak Portra Endura".into());
         app.set_film_known(true);
         app.set_film_available(true);
-        shot(&app, "4-develop-after", 1600.0, 1800.0);
+        shot(&app, "4-film-tab-after", 1600.0, 1800.0);
     }
 }

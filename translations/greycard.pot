@@ -7394,6 +7394,10 @@ msgstr ""
 msgid "Film and paper stocks for the Film section, from {host}"
 msgstr ""
 
+#: crates/greycard-ui/src/panel/film_data.rs
+msgid "Film and paper stocks, from {host}"
+msgstr ""
+
 #. Jobs list: a model or runtime's download, by its name
 #: crates/greycard-ui/src/panel/film_data.rs
 #: crates/greycard-ui/src/panel/models.rs

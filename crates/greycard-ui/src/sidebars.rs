@@ -88,8 +88,8 @@ pub(crate) const DEVELOP_TOOLS: &[Entry] = &[
         action: "effects",
         icon: icon!("sparkles.svg"),
     },
-    // Drawn only where the film's data is and the frame is a raw
-    // (`film-shown`); its place here and in the dots stays.
+    // Drawn only where the frame is a raw and the film's data is here
+    // or offered (`film-shown`); its place here and in the dots stays.
     Entry {
         id: "film",
         // Tool strip: the film simulation, a negative printed on a paper

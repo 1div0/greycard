@@ -7905,6 +7905,10 @@ msgstr "falhou: {why}"
 msgid "Film and paper stocks for the Film section, from {host}"
 msgstr ""
 
+#: crates/greycard-ui/src/panel/film_data.rs
+msgid "Film and paper stocks, from {host}"
+msgstr ""
+
 #. Jobs list: a model or runtime's download, by its name
 #: crates/greycard-ui/src/panel/film_data.rs
 #: crates/greycard-ui/src/panel/models.rs
@@ -9823,8 +9827,13 @@ msgstr "{from}: não pode ser lido; nada mudou no caminho para a tela"
 
 #: crates/greycard-ui/src/panel/startup.rs
 #, fuzzy
-#| msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the keys"
-msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
+#| msgid ""
+#| "Library and Loupe, top left (or G), switch between the grid and one "
+#| "frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the "
+#| "keys"
+msgid ""
+"Library and Loupe, top left (or G), switch between the grid and one frame; "
+"Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
 msgstr ""
 "Biblioteca e Lupa, no alto à esquerda (ou G), alternam entre a grade e uma "
 "foto; Triagem e Revelação (C e D) são os dois modos da Lupa; ? lista os "

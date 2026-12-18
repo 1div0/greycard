@@ -7734,6 +7734,10 @@ msgstr "失敗：{why}"
 msgid "Film and paper stocks for the Film section, from {host}"
 msgstr ""
 
+#: crates/greycard-ui/src/panel/film_data.rs
+msgid "Film and paper stocks, from {host}"
+msgstr ""
+
 #. Jobs list: a model or runtime's download, by its name
 #: crates/greycard-ui/src/panel/film_data.rs
 #: crates/greycard-ui/src/panel/models.rs
@@ -9590,8 +9594,13 @@ msgstr "{from}：読み取れません。画面への出力では何も変換さ
 
 #: crates/greycard-ui/src/panel/startup.rs
 #, fuzzy
-#| msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the keys"
-msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
+#| msgid ""
+#| "Library and Loupe, top left (or G), switch between the grid and one "
+#| "frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the "
+#| "keys"
+msgid ""
+"Library and Loupe, top left (or G), switch between the grid and one frame; "
+"Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
 msgstr ""
 "左上の「ライブラリ」と「ルーペ」（またはG）でグリッドと1枚表示を切り替えま"
 "す。「選別」と「現像」（CとD）はルーペの2つのモードです。?でキー操作一覧を表"

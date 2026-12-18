@@ -2,8 +2,9 @@
 //! Exposure, and its two switches, between the panel and the edit
 //! (`greycard_edit::Film`, the engine's `film`).
 //!
-//! The section shows only where the film data is on this machine,
-//! read on a thread at start ([`install`]). An edit records its stocks
+//! The section's controls show only where the film data is on this
+//! machine, read on a thread at start ([`install`]); without it the
+//! section offers its download (`panel::film_data`). An edit records its stocks
 //! and the grey match of the pair at its first change ([`read`]), so a
 //! later change of the defaults never moves it. A stock the data lacks
 //! (a sidecar from elsewhere) is kept, named by its id, and the picture
@@ -41,7 +42,8 @@ thread_local! {
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(30);
 
 /// Read the film data on a thread nothing waits for, then offer the
-/// section and its menus ([`offer`]).
+/// section and its menus ([`offer`]), or, with no data, its download
+/// (`film_data::show`).
 pub(crate) fn install(app: &App) {
     let app = app.as_weak();
     std::thread::spawn(move || {
@@ -50,20 +52,34 @@ pub(crate) fn install(app: &App) {
         // neither film on nor off) are read again now it has answered.
         let salted = film::take_salted();
         let _ = slint::invoke_from_event_loop(move || {
-            let Some(app) = app.upgrade() else {
-                return;
-            };
-            if salted
-                && let Some(state) = STATE.with(|s| s.borrow().clone())
-                && let Ok(mut st) = state.try_borrow_mut()
-            {
-                crate::edited::film_moved(&mut st);
-            }
-            if let Some(pack) = pack {
-                offer(&app, pack);
+            if let Some(app) = app.upgrade() {
+                answered(&app, pack, salted);
             }
         });
     });
+}
+
+/// The start's read of the film data answered, on the window's thread:
+/// keys made while it was out read again, and the section offered from
+/// the pack, or its download offered without one.
+pub(crate) fn answered(app: &App, pack: Option<Arc<Pack>>, salted: bool) {
+    let state = STATE.with(|s| s.borrow().clone());
+    if salted
+        && let Some(state) = &state
+        && let Ok(mut st) = state.try_borrow_mut()
+    {
+        crate::edited::film_moved(&mut st);
+    }
+    if let Some(pack) = pack {
+        offer(app, pack);
+    }
+    match state.as_ref().map(|s| s.try_borrow()) {
+        Some(Ok(st)) => crate::panel::film_data::show(&st, app),
+        Some(Err(_)) => {
+            tracing::warn!("film: the state was busy as the data's read answered; no offer shown")
+        }
+        None => {}
+    }
 }
 
 /// The pack the window offers the section from, once [`offer`]ed.

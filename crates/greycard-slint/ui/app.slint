@@ -1815,19 +1815,22 @@ export component App inherits Window {
     in-out property <bool> halation-enabled: true;
     in-out property <bool> diffusion-enabled: true;
     in-out property <bool> lens-blur-enabled: false;
-    // The film simulation (`greycard_edit::Film`): its section shows only
-    // where the film data is on this machine; `film-acting` while it
-    // prints the picture, which takes the display curve's and the look's
-    // place, so those rest.
+    // The film simulation (`greycard_edit::Film`): its controls show
+    // only where the film data is on this machine, and its section
+    // offers the data's download in their place where the data can be
+    // offered (`film-offered`, the start's read of it answered);
+    // `film-acting` while it prints the picture, which takes the display
+    // curve's and the look's place, so those rest.
     in property <bool> film-available: false;
+    in property <bool> film-offered: false;
     in property <bool> film-known: true;
     in-out property <bool> film-enabled: false;
     // As the develop builds its stage: on a raw alone, with the data,
     // both stocks, and a base recorded or a match that did not fail.
     property <bool> film-acting: root.film-available && root.film-enabled && root.film-known && root.raw-input;
-    // The Film tab and its strip button are there only with the data
-    // and a raw.
-    out property <bool> film-shown: root.film-available && root.raw-input;
+    // The Film tab and its strip button are there only with a raw, and
+    // the data or its offer.
+    out property <bool> film-shown: (root.film-available || root.film-offered) && root.raw-input;
     in-out property <string> film-negative;
     in-out property <string> film-paper;
     in property <string> film-negative-name;
@@ -3270,6 +3273,8 @@ export component App inherits Window {
     in property <ModelLine> film-data-line;
     in property <string> film-data-fetch-label: "";
     in property <bool> film-data-fetch-enabled: false;
+    // What the data is, as the FILM section says it in its offer.
+    in property <string> film-data-panel-purpose: "";
     callback film-data-fetch();
     // Where the models are kept: the folder's line, whether it is one
     // chosen (Use default shows), whether it can be changed now (no
@@ -6394,7 +6399,7 @@ export component App inherits Window {
                             }
                         }
                         // The Film tab: the film simulation, a raw's,
-                        // where its data is here (`film-shown`); one
+                        // where its data is here or offered (`film-shown`); one
                         // section for now, laid out as a stack so more
                         // can join it.
                         if root.shown-tab == "Film" && root.film-shown: film-stack := SectionStack {
@@ -6421,7 +6426,7 @@ export component App inherits Window {
                                     reorder-moved(x, y) => { film-stack.move(x, y); }
                                     reorder-ended(commit) => { return film-stack.end(commit); }
                                     one-of-panel: !root.grid-open;
-                                    has-reset: true;
+                                    has-reset: root.film-available;
                                     reset-live: root.section-resets.film;
                                     reset-clicked => { root.section-reset(section); }
                                     film-enabled <=> root.film-enabled;
@@ -6436,6 +6441,12 @@ export component App inherits Window {
                                     film-halation <=> root.film-halation;
                                     film-grain <=> root.film-grain;
                                     develop-changed => { root.develop-changed(); }
+                                    available: root.film-available;
+                                    data-line: root.film-data-line;
+                                    data-purpose: root.film-data-panel-purpose;
+                                    fetch-label: root.film-data-fetch-label;
+                                    fetch-enabled: root.film-data-fetch-enabled;
+                                    fetch => { root.film-data-fetch(); }
                                 }
                             }
                         }

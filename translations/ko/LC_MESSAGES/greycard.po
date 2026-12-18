@@ -7728,6 +7728,10 @@ msgstr "실패: {why}"
 msgid "Film and paper stocks for the Film section, from {host}"
 msgstr ""
 
+#: crates/greycard-ui/src/panel/film_data.rs
+msgid "Film and paper stocks, from {host}"
+msgstr ""
+
 #. Jobs list: a model or runtime's download, by its name
 #: crates/greycard-ui/src/panel/film_data.rs
 #: crates/greycard-ui/src/panel/models.rs
@@ -9573,8 +9577,13 @@ msgstr "{from}: 읽을 수 없음, 화면 출력에서 변환 없음"
 
 #: crates/greycard-ui/src/panel/startup.rs
 #, fuzzy
-#| msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the keys"
-msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
+#| msgid ""
+#| "Library and Loupe, top left (or G), switch between the grid and one "
+#| "frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the "
+#| "keys"
+msgid ""
+"Library and Loupe, top left (or G), switch between the grid and one frame; "
+"Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
 msgstr ""
 "왼쪽 위의 라이브러리와 확대경(또는 G)으로 격자와 사진 한 장 보기를 전환합니"
 "다. 선별과 현상(C와 D)은 확대경의 두 모드입니다. ?를 누르면 단축키 목록이 나"

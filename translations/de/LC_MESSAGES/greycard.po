@@ -7874,6 +7874,12 @@ msgstr "fehlgeschlagen: {why}"
 msgid "Film and paper stocks for the Film section, from {host}"
 msgstr "Film- und Papiersorten für „Film“, von {host}"
 
+#: crates/greycard-ui/src/panel/film_data.rs
+#, fuzzy
+#| msgid "Film and paper stocks for the Film section, from {host}"
+msgid "Film and paper stocks, from {host}"
+msgstr "Film- und Papiersorten für „Film“, von {host}"
+
 #. Jobs list: a model or runtime's download, by its name
 #: crates/greycard-ui/src/panel/film_data.rs
 #: crates/greycard-ui/src/panel/models.rs
@@ -9759,8 +9765,13 @@ msgstr "{from}: nicht lesbar; auf dem Weg zum Bildschirm nichts geändert"
 
 #: crates/greycard-ui/src/panel/startup.rs
 #, fuzzy
-#| msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the keys"
-msgid "Library and Loupe, top left (or G), switch between the grid and one frame; Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
+#| msgid ""
+#| "Library and Loupe, top left (or G), switch between the grid and one "
+#| "frame; Cull and Develop (C and D) are the Loupe's two modes; ? lists the "
+#| "keys"
+msgid ""
+"Library and Loupe, top left (or G), switch between the grid and one frame; "
+"Cull and Develop (C and D) work on the frame in the Loupe; ? lists the keys"
 msgstr ""
 "Bibliothek und Lupe, oben links (oder G), wechseln zwischen Raster und einem "
 "Bild; Sichten und Entwickeln (C und D) sind die zwei Modi der Lupe; ? listet "

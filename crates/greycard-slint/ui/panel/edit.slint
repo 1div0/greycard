@@ -5,6 +5,7 @@
 import { Theme, LabelColumn } from "../theme.slint";
 import { Section, EditSlider, Steps, Toggle, Segmented, PanelButton } from "../controls.slint";
 import { MenuOption, DropdownButton } from "../kit/dropdown.slint";
+import { ModelLine } from "../structs.slint";
 
 export component LightSection inherits Section {
     in-out property <float> exposure;
@@ -1200,13 +1201,59 @@ export component FilmSection inherits Section {
     in-out property <bool> film-halation;
     in-out property <bool> film-grain;
     callback develop-changed();
+    // Whether the film data is here. Without it the section offers the
+    // download in its place, said as Settings' Models category says it
+    // (the data's name, what it is, its licenses, its size, and where
+    // it stands), with the same Download.
+    in property <bool> available: true;
+    in property <ModelLine> data-line;
+    // What the data is, in the section's own words.
+    in property <string> data-purpose;
+    in property <string> fetch-label;
+    in property <bool> fetch-enabled;
+    callback fetch();
 
     title: @tr("FILM");
     collapsed <=> root.collapsed-film;
-    switchable: true;
+    switchable: root.available;
     on <=> root.film-enabled;
     switched => { root.develop-changed(); }
-    HorizontalLayout {
+    if !root.available: VerticalLayout {
+        padding-bottom: Theme.space-1;
+        spacing: Theme.space-1;
+        Text {
+            text: root.data-line.name;
+            font-size: Theme.font-sm;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.data-purpose + " · " + root.data-line.license;
+            font-size: Theme.font-xs;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            padding-top: Theme.space-1;
+            spacing: Theme.space-2;
+            alignment: start;
+            film-fetch-button := PanelButton {
+                text: root.fetch-label;
+                accessible-description: root.data-line.name;
+                icon: @image-url("../icons/image-down.svg");
+                enabled: root.fetch-enabled;
+                clicked => { root.fetch(); }
+            }
+            film-fetch-status := Text {
+                text: root.data-line.size + " · " + root.data-line.status;
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if root.available: HorizontalLayout {
         padding-bottom: Theme.space-1;
         film-negative-words := Text {
             accessible-role: none;
@@ -1230,7 +1277,7 @@ export component FilmSection inherits Section {
             }
         }
     }
-    HorizontalLayout {
+    if root.available: HorizontalLayout {
         padding-bottom: Theme.space-1;
         film-paper-words := Text {
             accessible-role: none;
@@ -1254,7 +1301,7 @@ export component FilmSection inherits Section {
             }
         }
     }
-    film-exposure-slider := EditSlider {
+    if root.available: film-exposure-slider := EditSlider {
         label: @tr("Exposure");
         enabled: root.film-enabled;
         // greycard_edit::film::EXPOSURE.
@@ -1267,14 +1314,14 @@ export component FilmSection inherits Section {
         text: (root.film-exposure >= 0 ? "+" : "") + round(root.film-exposure * 100) / 100 + " EV";
         changed(v) => { root.develop-changed(); }
     }
-    film-halation-toggle := Toggle {
+    if root.available: film-halation-toggle := Toggle {
         label: @tr("Halation");
         column: LabelColumn.width;
         enabled: root.film-enabled;
         checked <=> root.film-halation;
         toggled => { root.develop-changed(); }
     }
-    film-grain-toggle := Toggle {
+    if root.available: film-grain-toggle := Toggle {
         label: @tr("Grain");
         column: LabelColumn.width;
         enabled: root.film-enabled;

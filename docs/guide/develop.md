@@ -4,8 +4,12 @@ The **Develop** tab holds the edits for the whole picture. This
 chapter goes through it top to bottom, then the **Effects** tab under
 it in the right tool strip, which holds the vignette, the grain, and
 the ways light spreads (see [The Effects tab](#the-effects-tab)). After
-Effects, a raw has a **Film** tab (**Shift+F**) once the film data is
-downloaded: a film negative printed on a paper. For
+Effects, a raw has a **Film** tab (**Shift+F**): a film negative
+printed on a paper. Its film and paper stocks are a 12 MB download;
+until it is here, the tab's **FILM** section names the data, its
+source, and its licenses, with a **Download** (the same one as in
+Settings, Models). The section's controls take its place when it
+lands. For
 edits to part of the picture, see [Masks](masks.md). For presets and undo, see
 [Presets, history and several frames](presets-and-history.md).
 
