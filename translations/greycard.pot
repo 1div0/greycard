@@ -126,9 +126,22 @@ msgstr ""
 msgid "{} to"
 msgstr ""
 
+#: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr ""
+
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Open folder..."
+msgstr ""
+
+#. The left panel's head: the button that shuts it
+#: crates/greycard-slint/ui/app.slint
+msgid "Hide panel"
 msgstr ""
 
 #. File menu
@@ -159,26 +172,6 @@ msgstr ""
 msgid "A Lightroom catalog..."
 msgstr ""
 
-#: crates/greycard-slint/ui/app.slint
-msgid "Left panel"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Hide panel"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "DEVELOP"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "LIBRARY"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Show panel"
-msgstr ""
-
 #. Escape and the panel's Stop export are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
@@ -190,6 +183,15 @@ msgstr ""
 
 #: crates/greycard-slint/ui/app.slint
 msgid "Cancel"
+msgstr ""
+
+#. View menu
+#: crates/greycard-slint/ui/app.slint
+msgid "Left panel"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "Show panel"
 msgstr ""
 
 #. Left module strip landmark for screen readers
@@ -273,10 +275,6 @@ msgstr ""
 msgid "Scroll"
 msgstr ""
 
-#: crates/greycard-slint/ui/kit/section.slint
-msgid "Reset"
-msgstr ""
-
 #. Spoken: a section header's menu of what it adds, imports or saves
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Add to {}"
@@ -285,6 +283,10 @@ msgstr ""
 #. A section header's + button, at the pointer
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Add, import or save"
+msgstr ""
+
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Reset"
 msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
@@ -412,6 +414,7 @@ msgstr ""
 msgid "No matching collections."
 msgstr ""
 
+#. Its + menu.
 #: crates/greycard-slint/ui/panel/collection-picker-sheet.slint
 msgid "New collection..."
 msgstr ""
@@ -2078,6 +2081,11 @@ msgstr[1] ""
 msgid "Tile size"
 msgstr ""
 
+#. Its + menu: the edit as it is, kept.
+#: crates/greycard-slint/ui/panel/history.slint
+msgid "Take snapshot"
+msgstr ""
+
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "SNAPSHOTS"
 msgstr ""
@@ -2106,11 +2114,6 @@ msgstr ""
 #. Snapshots: the list when there are none
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "None yet."
-msgstr ""
-
-#. Its + menu: the edit as it is, kept.
-#: crates/greycard-slint/ui/panel/history.slint
-msgid "Take snapshot"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
@@ -2845,6 +2848,19 @@ msgid "Group name"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/presets.slint
+msgid "Import preset..."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
+
+#. Presets + menu: open the sync sheet for the current selection
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Sync..."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr ""
 
@@ -2854,19 +2870,6 @@ msgstr ""
 
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "Remove {} from the list?"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Import preset..."
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save current settings as preset..."
-msgstr ""
-
-#. Presets section: the button that opens the sync sheet
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Sync..."
 msgstr ""
 
 #. RawTherapee import sheet: the heading over what a write would do, or did
@@ -2992,6 +2995,15 @@ msgid "Export queue"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/roots.slint
+msgid "Add this folder"
+msgstr ""
+
+#. Roots, empty: the + menu's first step
+#: crates/greycard-slint/ui/panel/roots.slint
+msgid "Add a root..."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/roots.slint
 msgid "ROOTS"
 msgstr ""
 
@@ -3005,15 +3017,6 @@ msgstr ""
 
 #: crates/greycard-slint/ui/panel/roots.slint
 msgid "All roots"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/roots.slint
-msgid "Add this folder"
-msgstr ""
-
-#. Roots, empty: the + menu's first step
-#: crates/greycard-slint/ui/panel/roots.slint
-msgid "Add a root..."
 msgstr ""
 
 #. the frame's details and the scopes away
@@ -9741,7 +9744,8 @@ msgstr ""
 msgid "nothing added"
 msgstr ""
 
-#: crates/greycard-ui/src/roots/pane.rs
+#. No roots, as the roots' pane says when there are none.
+#: crates/greycard-ui/src/roots/pane.rs crates/greycard-ui/src/sidebars.rs
 msgid "No folders in the library yet"
 msgstr ""
 

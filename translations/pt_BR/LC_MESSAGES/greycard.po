@@ -133,10 +133,23 @@ msgstr "Mostrar tira de filme"
 msgid "{} to"
 msgstr "{} para"
 
+#: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "BIBLIOTECA"
+
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Open folder..."
 msgstr "Abrir pasta..."
+
+#. The left panel's head: the button that shuts it
+#: crates/greycard-slint/ui/app.slint
+msgid "Hide panel"
+msgstr "Ocultar painel"
 
 #. File menu
 #: crates/greycard-slint/ui/app.slint
@@ -166,26 +179,6 @@ msgstr "De um cartão ou pasta..."
 msgid "A Lightroom catalog..."
 msgstr "Um catálogo do Lightroom..."
 
-#: crates/greycard-slint/ui/app.slint
-msgid "Left panel"
-msgstr "Painel esquerdo"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Hide panel"
-msgstr "Ocultar painel"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "DEVELOP"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "LIBRARY"
-msgstr "BIBLIOTECA"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Show panel"
-msgstr "Mostrar painel"
-
 #. Escape and the panel's Stop export are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
@@ -198,6 +191,15 @@ msgstr "Fechar"
 #: crates/greycard-slint/ui/app.slint
 msgid "Cancel"
 msgstr "Cancelar"
+
+#. View menu
+#: crates/greycard-slint/ui/app.slint
+msgid "Left panel"
+msgstr "Painel esquerdo"
+
+#: crates/greycard-slint/ui/app.slint
+msgid "Show panel"
+msgstr "Mostrar painel"
 
 #. Left module strip landmark for screen readers
 #: crates/greycard-slint/ui/app.slint
@@ -285,10 +287,6 @@ msgstr "Seleção"
 msgid "Scroll"
 msgstr "Rolar"
 
-#: crates/greycard-slint/ui/kit/section.slint
-msgid "Reset"
-msgstr "Redefinir"
-
 #. Spoken: a section header's menu of what it adds, imports or saves
 #: crates/greycard-slint/ui/kit/section.slint
 #, fuzzy
@@ -299,6 +297,10 @@ msgstr " para {}"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Add, import or save"
 msgstr ""
+
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Reset"
+msgstr "Redefinir"
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -426,6 +428,7 @@ msgstr "Buscar coleções"
 msgid "No matching collections."
 msgstr "Nenhuma coleção correspondente."
 
+#. Its + menu.
 #: crates/greycard-slint/ui/panel/collection-picker-sheet.slint
 msgid "New collection..."
 msgstr "Nova coleção..."
@@ -2132,6 +2135,11 @@ msgstr[1] "{n} fotos"
 msgid "Tile size"
 msgstr "Tamanho das miniaturas"
 
+#. Its + menu: the edit as it is, kept.
+#: crates/greycard-slint/ui/panel/history.slint
+msgid "Take snapshot"
+msgstr ""
+
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "SNAPSHOTS"
 msgstr "INSTANTÂNEOS"
@@ -2161,11 +2169,6 @@ msgstr "Remover"
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "None yet."
 msgstr "Nenhum ainda."
-
-#. Its + menu: the edit as it is, kept.
-#: crates/greycard-slint/ui/panel/history.slint
-msgid "Take snapshot"
-msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2924,6 +2927,20 @@ msgid "Group name"
 msgstr "Nome do grupo"
 
 #: crates/greycard-slint/ui/panel/presets.slint
+#, fuzzy
+msgid "Import preset..."
+msgstr "Importar predefinições"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
+
+#. Presets + menu: open the sync sheet for the current selection
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Sync..."
+msgstr "Sincronizar..."
+
+#: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "PREDEFINIÇÕES"
 
@@ -2934,20 +2951,6 @@ msgstr "Salve a edição ou importe uma predefinição do Lightroom."
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "Remove {} from the list?"
 msgstr "Remover {} da lista?"
-
-#: crates/greycard-slint/ui/panel/presets.slint
-#, fuzzy
-msgid "Import preset..."
-msgstr "Importar predefinições"
-
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save current settings as preset..."
-msgstr ""
-
-#. Presets section: the button that opens the sync sheet
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Sync..."
-msgstr "Sincronizar..."
 
 #. RawTherapee import sheet: the heading over what a write would do, or did
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
@@ -3077,6 +3080,17 @@ msgid "Export queue"
 msgstr "Fila de exportação"
 
 #: crates/greycard-slint/ui/panel/roots.slint
+#, fuzzy
+msgid "Add this folder"
+msgstr "+ Esta pasta"
+
+#. Roots, empty: the + menu's first step
+#: crates/greycard-slint/ui/panel/roots.slint
+#, fuzzy
+msgid "Add a root..."
+msgstr "+ Nova raiz..."
+
+#: crates/greycard-slint/ui/panel/roots.slint
 msgid "ROOTS"
 msgstr "RAÍZES"
 
@@ -3091,17 +3105,6 @@ msgstr "Remover da biblioteca"
 #: crates/greycard-slint/ui/panel/roots.slint
 msgid "All roots"
 msgstr "Todas as raízes"
-
-#: crates/greycard-slint/ui/panel/roots.slint
-#, fuzzy
-msgid "Add this folder"
-msgstr "+ Esta pasta"
-
-#. Roots, empty: the + menu's first step
-#: crates/greycard-slint/ui/panel/roots.slint
-#, fuzzy
-msgid "Add a root..."
-msgstr "+ Nova raiz..."
 
 #. the frame's details and the scopes away
 #: crates/greycard-slint/ui/panel/scopes.slint
@@ -10221,7 +10224,8 @@ msgstr "Adicionar uma pasta à biblioteca"
 msgid "nothing added"
 msgstr "nada adicionado"
 
-#: crates/greycard-ui/src/roots/pane.rs
+#. No roots, as the roots' pane says when there are none.
+#: crates/greycard-ui/src/roots/pane.rs crates/greycard-ui/src/sidebars.rs
 msgid "No folders in the library yet"
 msgstr "Nenhuma pasta na biblioteca ainda"
 
@@ -11270,9 +11274,6 @@ msgstr "a página da versão está aberta no navegador: {url}"
 #~ msgid "INTERFACE"
 #~ msgstr "INTERFACE"
 
-#~ msgid "LIBRARY"
-#~ msgstr "BIBLIOTECA"
-
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "Tratar um JPEG ao lado do raw como foto separada"
 
@@ -11330,9 +11331,6 @@ msgstr "a página da versão está aberta no navegador: {url}"
 
 #~ msgid "in {}"
 #~ msgstr "em {}"
-
-#~ msgid "Hide panel arrows until hovered"
-#~ msgstr ""
 
 #~ msgid "Recently opened"
 #~ msgstr "Abertas recentemente"

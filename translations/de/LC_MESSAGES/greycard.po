@@ -133,10 +133,23 @@ msgstr "Filmstreifen einblenden"
 msgid "{} to"
 msgstr "{} nach"
 
+#: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "BIBLIOTHEK"
+
 #. File menu
 #: crates/greycard-slint/ui/app.slint
 msgid "Open folder..."
 msgstr "Ordner öffnen..."
+
+#. The left panel's head: the button that shuts it
+#: crates/greycard-slint/ui/app.slint
+msgid "Hide panel"
+msgstr "Bedienfeld ausblenden"
 
 #. File menu
 #: crates/greycard-slint/ui/app.slint
@@ -166,26 +179,6 @@ msgstr "Von Karte oder Ordner..."
 msgid "A Lightroom catalog..."
 msgstr "Lightroom-Katalog..."
 
-#: crates/greycard-slint/ui/app.slint
-msgid "Left panel"
-msgstr "Linkes Bedienfeld"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Hide panel"
-msgstr "Bedienfeld ausblenden"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "DEVELOP"
-msgstr ""
-
-#: crates/greycard-slint/ui/app.slint
-msgid "LIBRARY"
-msgstr "BIBLIOTHEK"
-
-#: crates/greycard-slint/ui/app.slint
-msgid "Show panel"
-msgstr "Bedienfeld einblenden"
-
 #. Escape and the panel's Stop export are the same stop.
 #: crates/greycard-slint/ui/app.slint
 msgid "Stop"
@@ -198,6 +191,15 @@ msgstr "Schließen"
 #: crates/greycard-slint/ui/app.slint
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#. View menu
+#: crates/greycard-slint/ui/app.slint
+msgid "Left panel"
+msgstr "Linkes Bedienfeld"
+
+#: crates/greycard-slint/ui/app.slint
+msgid "Show panel"
+msgstr "Bedienfeld einblenden"
 
 #. Left module strip landmark for screen readers
 #: crates/greycard-slint/ui/app.slint
@@ -283,10 +285,6 @@ msgstr "Alle auswählen"
 msgid "Scroll"
 msgstr "Bildlauf"
 
-#: crates/greycard-slint/ui/kit/section.slint
-msgid "Reset"
-msgstr "Reset"
-
 #. Spoken: a section header's menu of what it adds, imports or saves
 #: crates/greycard-slint/ui/kit/section.slint
 #, fuzzy
@@ -297,6 +295,10 @@ msgstr " nach {}"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Add, import or save"
 msgstr ""
+
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Reset"
+msgstr "Reset"
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -424,6 +426,7 @@ msgstr "Sammlungen suchen"
 msgid "No matching collections."
 msgstr "Keine passenden Sammlungen."
 
+#. Its + menu.
 #: crates/greycard-slint/ui/panel/collection-picker-sheet.slint
 msgid "New collection..."
 msgstr "Neue Sammlung..."
@@ -2121,6 +2124,11 @@ msgstr[1] "{n} Bilder"
 msgid "Tile size"
 msgstr "Kachelgröße"
 
+#. Its + menu: the edit as it is, kept.
+#: crates/greycard-slint/ui/panel/history.slint
+msgid "Take snapshot"
+msgstr ""
+
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "SNAPSHOTS"
 msgstr "SCHNAPPSCHÜSSE"
@@ -2150,11 +2158,6 @@ msgstr "Entfernen"
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "None yet."
 msgstr "Noch keine."
-
-#. Its + menu: the edit as it is, kept.
-#: crates/greycard-slint/ui/panel/history.slint
-msgid "Take snapshot"
-msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2904,6 +2907,20 @@ msgid "Group name"
 msgstr "Gruppenname"
 
 #: crates/greycard-slint/ui/panel/presets.slint
+#, fuzzy
+msgid "Import preset..."
+msgstr "Presets importieren"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
+
+#. Presets + menu: open the sync sheet for the current selection
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Sync..."
+msgstr "Synchronisieren..."
+
+#: crates/greycard-slint/ui/panel/presets.slint
 msgid "PRESETS"
 msgstr "PRESETS"
 
@@ -2914,20 +2931,6 @@ msgstr "Bearbeitung speichern oder ein Lightroom-Preset importieren."
 #: crates/greycard-slint/ui/panel/presets.slint
 msgid "Remove {} from the list?"
 msgstr "{} aus der Liste entfernen?"
-
-#: crates/greycard-slint/ui/panel/presets.slint
-#, fuzzy
-msgid "Import preset..."
-msgstr "Presets importieren"
-
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save current settings as preset..."
-msgstr ""
-
-#. Presets section: the button that opens the sync sheet
-#: crates/greycard-slint/ui/panel/presets.slint
-msgid "Sync..."
-msgstr "Synchronisieren..."
 
 #. RawTherapee import sheet: the heading over what a write would do, or did
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
@@ -3054,6 +3057,17 @@ msgid "Export queue"
 msgstr "Exportwarteschlange"
 
 #: crates/greycard-slint/ui/panel/roots.slint
+#, fuzzy
+msgid "Add this folder"
+msgstr "+ Dieser Ordner"
+
+#. Roots, empty: the + menu's first step
+#: crates/greycard-slint/ui/panel/roots.slint
+#, fuzzy
+msgid "Add a root..."
+msgstr "+ Stammordner..."
+
+#: crates/greycard-slint/ui/panel/roots.slint
 msgid "ROOTS"
 msgstr "STAMMORDNER"
 
@@ -3068,17 +3082,6 @@ msgstr "Aus der Bibliothek entfernen"
 #: crates/greycard-slint/ui/panel/roots.slint
 msgid "All roots"
 msgstr "Alle Stammordner"
-
-#: crates/greycard-slint/ui/panel/roots.slint
-#, fuzzy
-msgid "Add this folder"
-msgstr "+ Dieser Ordner"
-
-#. Roots, empty: the + menu's first step
-#: crates/greycard-slint/ui/panel/roots.slint
-#, fuzzy
-msgid "Add a root..."
-msgstr "+ Stammordner..."
 
 #. the frame's details and the scopes away
 #: crates/greycard-slint/ui/panel/scopes.slint
@@ -10243,7 +10246,8 @@ msgstr "Einen Ordner zur Bibliothek hinzufügen"
 msgid "nothing added"
 msgstr "nichts hinzugefügt"
 
-#: crates/greycard-ui/src/roots/pane.rs
+#. No roots, as the roots' pane says when there are none.
+#: crates/greycard-ui/src/roots/pane.rs crates/greycard-ui/src/sidebars.rs
 msgid "No folders in the library yet"
 msgstr "Noch keine Ordner in der Bibliothek"
 
@@ -11309,9 +11313,6 @@ msgstr "die Release-Seite ist im Browser geöffnet: {url}"
 #~ msgid "INTERFACE"
 #~ msgstr "OBERFLÄCHE"
 
-#~ msgid "LIBRARY"
-#~ msgstr "BIBLIOTHEK"
-
 #~ msgid "Treat a JPEG beside its raw as a separate frame"
 #~ msgstr "Ein JPEG neben seinem Raw als eigenes Bild behandeln"
 
@@ -11369,9 +11370,6 @@ msgstr "die Release-Seite ist im Browser geöffnet: {url}"
 
 #~ msgid "in {}"
 #~ msgstr "in {}"
-
-#~ msgid "Hide panel arrows until hovered"
-#~ msgstr ""
 
 #~ msgid "Recently opened"
 #~ msgstr "Zuletzt geöffnet"
