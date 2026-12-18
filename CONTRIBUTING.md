@@ -42,9 +42,11 @@ for and not yet decided, and an item there is not a yes.
   at a stated byte count, with the preview and the serial numbers
   zeroed. A sample for a new body goes to raw.pixls.us, with the link
   in the issue.
-- The UI's wording is uneven and we want it consistent, so a rename
-  or new text starts as an issue rather than a pull request. Help
-  tidying it is welcome. Log lines are free.
+- The window's words follow `docs/ui-words.md`: run
+  `python3 scripts/ui-words-check.py` before the pull request, and CI
+  runs it too. A new term is raised in the pull request, not invented
+  quietly. A change to the words leaves `translations/` alone; I
+  refresh the catalogs at the merge. Diagnostics go to the log, and log lines are free.
 - American spelling ("grey" excepted), and the Oxford comma.
 
 ## A pull request

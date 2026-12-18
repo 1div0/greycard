@@ -64,7 +64,8 @@ for each of the editor's terms, where it came from, and the
 alternatives, with the conventions the catalog keeps (how a button
 speaks, capitals, keys, and plurals). A reviewer can see there why a
 word was chosen, and correct it there and in the catalog together. A
-new translator is welcome to add one too.
+new translator is welcome to add one too. The English's own terms
+and rules are in [ui-words.md](ui-words.md).
 
 ## Where a string shows
 

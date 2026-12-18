@@ -27,6 +27,8 @@
   the whole suite to CI, unless the change reaches most of the workspace.
 - Every pipeline op gets a CPU reference with a test. GPU implementations are
   checked against those.
+- New or changed UI text follows `docs/ui-words.md` and passes
+  `python3 scripts/ui-words-check.py`. Diagnostics go to the log, not the UI.
 
 ## Docs
 - The maintainer is Jess Olmstead; `git config user.name` says who you are

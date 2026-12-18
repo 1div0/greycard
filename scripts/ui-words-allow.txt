@@ -1,0 +1,10 @@
+# Strings excused from one check of scripts/ui-words-check.py, one a
+# line: check | the string, exactly (\n for a line break) | why.
+# Only for a false hit or a rare, agreed exception; keep it short.
+oxford | Brush size, smaller and bigger | a name and its two keys, not a list
+oxford | Brush feather, less and more | a name and its two keys, not a list
+oxford | Brush opacity, less and more | a name and its two keys, not a list
+oxford | click a tone to add a point, drag up or down to move it; Esc to finish | two steps, not a list
+sentence-case | click the person, or All people | names the All people button
+sentence-case | no one there: click a person, or All people | names the All people button
+colon-case | A slash puts it in sets: Clients/2026/Cover | an example of a typed name
