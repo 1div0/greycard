@@ -954,3 +954,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§940. The learned denoiser not loaded for an answer on disk](notes/940-the-denoiser-not-loaded-for-an-answer-on-disk.md) (2026-12-17)
 - [§941. A Lightroom preset's color treatment, carried](notes/941-a-lightroom-presets-color-treatment-carried.md) (2026-12-17)
 - [§942. Choosing the CI's tests from the diff](notes/942-choosing-the-tests-from-the-diff.md) (2026-12-17)
+- [§943. A deep hole over a smooth surface](notes/943-a-deep-hole-over-a-smooth-surface.md) (2026-12-17)

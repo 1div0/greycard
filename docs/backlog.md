@@ -1309,6 +1309,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       `on_webgpu` asks only whether the runtime offers WebGPU, so a
       processor without AVX2 or a runtime not yet loaded blames the
       card; a reason of its own wants new words (Facebook, 2026-12-17)
+- [ ] The surface fill (§943) under a vignette with a sharp knee inside
+      the hole: a little worse with the pass than the model alone
+- [ ] The surface fill (§943) refuses a band of known picture thinner
+      than about a tenth of the hole's depth, and the model's ghost
+      stands
+- [ ] The surface fill (§943) gains nothing over a rippled backdrop,
+      where the band does not decide the surface
 
 ### Develop tools and film
 

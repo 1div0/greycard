@@ -85,11 +85,13 @@ mod mottle;
 mod scale;
 mod seam;
 mod start;
+mod surface;
 
 pub use middle::{Middle, evened};
 pub use scale::{FACTOR, factor_for, scaled, scaled_size, takes};
 pub use seam::{Gains, matched};
 pub use start::prefilled;
+pub use surface::{Surface, surfaced};
 
 /// The longest side of a window, the larger VAE export's.
 pub const MAX: usize = 1024;
@@ -1331,9 +1333,11 @@ fn cut(planes: &[f32], size: usize, width: usize, height: usize) -> Result<Rgbf>
 /// the rest the picture clamped to 0 to 1 as [`implausible`] reads it.
 /// The decoder's answer is first brought to the picture's level round
 /// the hole ([`level`]), so the fill does not sit darker than its
-/// surround where the blend feathers it in, and then its hole to the
-/// picture's level across the hole's edge, so a level the UNet set
-/// for the whole hole does not show either ([`Gains`]), and its middle
+/// surround where the blend feathers it in; a deep hole whose surround
+/// is one smooth surface is then made that surface ([`surfaced`]); and
+/// then its hole to the picture's level across the hole's edge, so a
+/// level the UNet set for the whole hole does not show either
+/// ([`Gains`]), and its middle
 /// to the smooth surface round it where it has one ([`evened`]); last,
 /// its chroma is smoothed where it is mottled past the picture's round
 /// it ([`mottle`]).
@@ -1364,7 +1368,17 @@ fn leveled(image: &Rgbf, hole: &[f32], decoded: &Rgbf) -> Result<(Rgbf, Level, O
         )));
     }
     let matched = level(image, hole, decoded);
-    let (decoded, under) = seam::matched(image, hole, &matched.apply(decoded));
+    let (decoded, surface) = surface::surfaced(image, hole, &matched.apply(decoded));
+    if let Some(s) = surface {
+        log::info!(
+            "remove: the fill made from the smooth surface round it ({:.0}% of it), fitted to {:.4} in blocks of {}, {:.0}% of the surround",
+            100.0 * s.strength,
+            s.spread,
+            s.block,
+            100.0 * s.share
+        );
+    }
+    let (decoded, under) = seam::matched(image, hole, &decoded);
     let (decoded, evened) = middle::evened(image, hole, &decoded);
     if let Some(m) = evened {
         log::info!(

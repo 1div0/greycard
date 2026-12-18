@@ -1311,10 +1311,13 @@ impl Ai {
                     }
                 };
                 let fill = self.fill.as_ref().expect("LaMa, loaded above");
+                // A deep hole in one smooth surface is that surface,
+                // whatever LaMa drew there, as the remove's is.
+                let (image, surface) = greycard_ai::remove::surfaced(&input, &hole, &made.image);
                 // LaMa's answer sits a little off the picture's level
                 // too, across a wide hole; matched across the edge as
                 // the remove's is.
-                let (image, under) = greycard_ai::remove::matched(&input, &hole, &made.image);
+                let (image, under) = greycard_ai::remove::matched(&input, &hole, &image);
                 let (image, evened) = greycard_ai::remove::evened(&input, &hole, &image);
                 let made = greycard_ai::fill::Filled { image, ..made };
                 tracing::info!(
@@ -1328,6 +1331,16 @@ impl Ai {
                     fill.provider().name(),
                     started.elapsed().as_secs_f64()
                 );
+                if let Some(s) = surface {
+                    tracing::info!(
+                        "fill {}: made from the smooth surface round it ({:.0}% of it), fitted to {:.4} in blocks of {}, {:.0}% of the surround",
+                        patch.name(),
+                        100.0 * s.strength,
+                        s.spread,
+                        s.block,
+                        100.0 * s.share
+                    );
+                }
                 if let Some(g) = under {
                     tracing::info!(
                         "fill {}: level under the hole matched to the picture's across its edge, gain {:.3}, {:.3}, and {:.3} in R, G, and B",

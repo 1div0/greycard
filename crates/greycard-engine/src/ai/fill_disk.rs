@@ -173,8 +173,11 @@ impl Ai {
 /// and a fill made on the smoother base would sit smooth in a grainier
 /// surround; 7, the remove's sampler started from the window with the
 /// hole filled from round it, so a large colored object is no longer
-/// painted back ([`greycard_ai::remove::prefilled`]).
-pub(super) const FILL_VERSION: u8 = 7;
+/// painted back ([`greycard_ai::remove::prefilled`]); 8, a deep hole
+/// in one smooth surface made that surface, whatever the model drew
+/// there ([`greycard_ai::remove::surfaced`]); 9, that surface made only
+/// where the surround decides it and the model departs from it.
+pub(super) const FILL_VERSION: u8 = 9;
 
 /// The version before the print was kept in the file, whose file holds
 /// none: what [`read_fill`] and [`write_fill`] tell the two layouts
