@@ -1,4 +1,4 @@
-# Choosing the CI's tests from the diff
+# §942. Choosing the CI's tests from the diff
 
 Issue 359, after the CI's tests went under nextest.
 

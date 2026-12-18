@@ -953,3 +953,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§939. The side panels](notes/939-the-side-panels.md) (2026-12-17)
 - [§940. The learned denoiser not loaded for an answer on disk](notes/940-the-denoiser-not-loaded-for-an-answer-on-disk.md) (2026-12-17)
 - [§941. A Lightroom preset's color treatment, carried](notes/941-a-lightroom-presets-color-treatment-carried.md) (2026-12-17)
+- [§942. Choosing the CI's tests from the diff](notes/942-choosing-the-tests-from-the-diff.md) (2026-12-17)
