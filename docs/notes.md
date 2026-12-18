@@ -955,3 +955,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§941. A Lightroom preset's color treatment, carried](notes/941-a-lightroom-presets-color-treatment-carried.md) (2026-12-17)
 - [§942. Choosing the CI's tests from the diff](notes/942-choosing-the-tests-from-the-diff.md) (2026-12-17)
 - [§943. A deep hole over a smooth surface](notes/943-a-deep-hole-over-a-smooth-surface.md) (2026-12-17)
+- [§944. A guide of four lines](notes/944-a-guide-of-four-lines.md) (2026-12-17)
+- [§945. The Export menu in the top bar](notes/945-the-export-menu-in-the-top-bar.md) (2026-12-17)
+- [§946. The develop's log line times every stage and says where it ran](notes/946-the-develop-line-times-every-stage.md) (2026-12-17)

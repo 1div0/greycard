@@ -1,4 +1,4 @@
-# The develop's log line times every stage and says where it ran
+# §946. The develop's log line times every stage and says where it ran
 
 The "developed" line in the log is what a tester sends when a picture is
 slow. It left out much of the answer:

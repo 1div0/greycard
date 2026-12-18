@@ -1,4 +1,4 @@
-# The Export menu in the top bar (2026-12-15)
+# §945. The Export menu in the top bar
 
 Exporting was previously accessible from the **Export...** button at the bottom
 of the Develop panel, the frame context menu, and keyboard shortcuts. Moving

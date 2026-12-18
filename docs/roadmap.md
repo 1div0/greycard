@@ -90,6 +90,12 @@ and Diffusion, and a Lens blur by the picture's depth.
       "Add, import or save", "Add this folder", "Add a root...", "Take
       snapshot", "Import preset...", "Save current settings as
       preset...", and "Add to {}" (read aloud only)
+- [ ] The top bar's Export menu words signed off (§945): "Choose format,
+      size and more" (wants its Oxford comma), "QUICK EXPORT", "More
+      presets", "Small JPEG", "Full-size JPEG", "Full size", "{format},
+      quality {quality}", "{n} px", and "{}, next to each original"
+- [ ] The four-line guide's words signed off (§944): "Four lines" and
+      the status line for lines that need more turn or shear
 - [ ] The LOOK section's line under a running fit signed off (PR 708):
       "Fitting look..."
 - [ ] Shortcuts under the Korean input: a table from the 2-set letters

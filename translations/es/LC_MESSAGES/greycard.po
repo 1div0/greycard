@@ -6959,9 +6959,6 @@ msgstr ""
 "una colección inteligente se guarda desde la vista de una raíz, no de una "
 "colección"
 
-#. Two lines that say nothing: the same line twice, or a
-#. pair crossing at the center. Keep the tool in hand
-#. rather than setting a wrong angle silently.
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "la guía necesita dos líneas distintas"

@@ -1,4 +1,4 @@
-# A guide of four lines
+# §944. A guide of four lines
 
 Issue 630. Verticals and Horizontals each trace two lines, and each
 sets the turn. A facade shot from below and from one side needs both,

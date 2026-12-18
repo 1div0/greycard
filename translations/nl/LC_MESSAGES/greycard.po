@@ -6994,9 +6994,6 @@ msgstr ""
 "een slimme verzameling sla je op vanuit de weergave van een bronmap, niet "
 "van een verzameling"
 
-#. Two lines that say nothing: the same line twice, or a
-#. pair crossing at the center. Keep the tool in hand
-#. rather than setting a wrong angle silently.
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "de hulplijn heeft twee verschillende lijnen nodig"

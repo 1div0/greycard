@@ -4191,8 +4191,8 @@ msgid ""
 "no file chooser: no desktop portal answered; install xdg-desktop-portal-gtk "
 "or zenity"
 msgstr ""
-"keine Dateiauswahl: kein Desktop-Portal antwortete; installieren Sie "
-"xdg-desktop-portal-gtk oder zenity"
+"keine Dateiauswahl: kein Desktop-Portal antwortete; installieren Sie xdg-"
+"desktop-portal-gtk oder zenity"
 
 #: crates/greycard-ui/src/chooser.rs
 msgid "the file chooser failed: {e}"
@@ -6068,8 +6068,9 @@ msgid ""
 "License: {license} ({url}).\n"
 "Kept in {kept_in}."
 msgstr ""
-"Die lensfun-Datenbank: etwa {size} KB von {host}.\nLizenz: {license} "
-"({url}).\nAbgelegt in {kept_in}."
+"Die lensfun-Datenbank: etwa {size} KB von {host}.\n"
+"Lizenz: {license} ({url}).\n"
+"Abgelegt in {kept_in}."
 
 #: crates/greycard-ui/src/panel/assets.rs
 msgid "its site"
@@ -6112,7 +6113,9 @@ msgid ""
 "License: {license} ({url}).\n"
 "Kept in {kept_in}."
 msgstr ""
-"{size} MB von {host}.\nLizenz: {license} ({url}).\nAbgelegt in {kept_in}."
+"{size} MB von {host}.\n"
+"Lizenz: {license} ({url}).\n"
+"Abgelegt in {kept_in}."
 
 #: crates/greycard-ui/src/panel/assets.rs
 #: crates/greycard-ui/src/panel/models.rs
@@ -6132,17 +6135,20 @@ msgid ""
 "License: {license} ({url}).\n"
 "Kept in {kept_in}."
 msgstr ""
-"{reason}, daher sind die KI-Funktionen aus.\n\n{name} führt sie nur auf der "
-"CPU aus, langsamer: {download} MB von {host}, {kept} MB abgelegt.\nLizenz: "
-"{license} ({url}).\nAbgelegt in {kept_in}."
+"{reason}, daher sind die KI-Funktionen aus.\n"
+"\n"
+"{name} führt sie nur auf der CPU aus, langsamer: {download} MB von {host}, "
+"{kept} MB abgelegt.\n"
+"Lizenz: {license} ({url}).\n"
+"Abgelegt in {kept_in}."
 
 #: crates/greycard-ui/src/panel/assets.rs
 msgid ""
 "Microsoft's own build, as published. Not now keeps the AI features off this "
 "session."
 msgstr ""
-"Microsofts eigener Build, wie veröffentlicht. Nicht jetzt lässt die "
-"KI-Funktionen in dieser Sitzung aus."
+"Microsofts eigener Build, wie veröffentlicht. Nicht jetzt lässt die KI-"
+"Funktionen in dieser Sitzung aus."
 
 #: crates/greycard-ui/src/panel/assets.rs
 msgid "Whole person keeps its coarser edge without the Subject model"
@@ -6850,9 +6856,6 @@ msgid "a smart collection is saved from a root's view, not a collection's"
 msgstr ""
 "Smart-Sammlung nur aus Stammordneransicht, nicht aus einer Sammlung speichern"
 
-#. Two lines that say nothing: the same line twice, or a
-#. pair crossing at the center. Keep the tool in hand
-#. rather than setting a wrong angle silently.
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "die Hilfslinie braucht zwei verschiedene Linien"
@@ -8898,7 +8901,9 @@ msgid ""
 "\n"
 "{n} skipped here: {why}."
 msgstr ""
-"\n\n{n} hier übersprungen: {why}."
+"\n"
+"\n"
+"{n} hier übersprungen: {why}."
 
 #: crates/greycard-ui/src/panel/models.rs
 msgid ""

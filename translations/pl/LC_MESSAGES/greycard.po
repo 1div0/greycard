@@ -7095,9 +7095,6 @@ msgid "a smart collection is saved from a root's view, not a collection's"
 msgstr ""
 "inteligentną kolekcję zapisuje się z widoku folderu głównego, nie kolekcji"
 
-#. Two lines that say nothing: the same line twice, or a
-#. pair crossing at the center. Keep the tool in hand
-#. rather than setting a wrong angle silently.
 #: crates/greycard-ui/src/panel/crop.rs
 msgid "the guide needs two different lines"
 msgstr "prowadnica wymaga dwóch różnych linii"
