@@ -222,6 +222,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       Object is the chosen shape: the Object button turns to Pick and
       adds clicks to it, so a mask of one Object can never take a second
       (Facebook, 2026-12-17)
+- [ ] A mask that covers the whole frame from the start, with a key for
+      it, in place of brushing the frame in (pixls, 2026-12-18)
+- [ ] A mask's Opacity set from the masks list, without opening the mask
+      (pixls, 2026-12-18)
 
 ### Develop tools and film
 
