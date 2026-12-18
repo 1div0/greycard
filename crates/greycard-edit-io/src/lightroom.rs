@@ -11,7 +11,8 @@
 //! `ConvertToGrayscale` (or a Black & White treatment) turns the
 //! black and white section on, and only then are
 //! `GrayMixerRed..GrayMixerMagenta` read as its eight weights, band
-//! for band; the color mixer keeps its own HSL bands.
+//! for band; the color mixer keeps its own HSL bands. A color
+//! treatment said outright carries the section off.
 //!
 //! A Lightroom catalog keeps the same keys for each image as a Lua
 //! table rather than XMP ([`read_table`]), and its smart collections'
@@ -1165,8 +1166,28 @@ fn map(
     const LR_BANDS: [&str; BANDS] = [
         "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta",
     ];
-    let grey = get("ConvertToGrayscale").is_some_and(|v| v.eq_ignore_ascii_case("true"))
-        || get("Treatment").is_some_and(|v| v.eq_ignore_ascii_case("Black & White"));
+    // The treatment, where the settings say one: black and white when
+    // either key asks for it, color when one says so and neither asks.
+    let said = |k: &str, yes: &str, no: &str| {
+        get(k).map(str::trim).and_then(|v| {
+            if v.eq_ignore_ascii_case(yes) {
+                Some(true)
+            } else if v.eq_ignore_ascii_case(no) {
+                Some(false)
+            } else {
+                None
+            }
+        })
+    };
+    let treatment = match (
+        said("ConvertToGrayscale", "true", "false"),
+        said("Treatment", "Black & White", "Color"),
+    ) {
+        (Some(true), _) | (_, Some(true)) => Some(true),
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (None, None) => None,
+    };
+    let grey = treatment == Some(true);
     let mut mixer_touched = false;
     for (i, band) in LR_BANDS.iter().enumerate() {
         if let Some(h) = num(&format!("HueAdjustment{band}")) {
@@ -1183,10 +1204,8 @@ fn map(
         }
         // GrayMixerRed..GrayMixerMagenta are the black and white
         // section's eight weights, band for band, ±100 to ±1. Only
-        // when the conversion is asked for: Lightroom leaves the grey
-        // mix in a color preset's file, and a preset that carried
-        // the section with its switch off would turn a mono picture
-        // back to color when laid over it.
+        // when the conversion is asked for: Lightroom leaves its auto
+        // grey mix in a color preset's file, which does nothing there.
         if grey && let Some(g) = num(&format!("GrayMixer{band}")) {
             edit.bw.weights[i] = (g / 100.0).clamp(-1.0, 1.0);
         }
@@ -1194,9 +1213,14 @@ fn map(
     if mixer_touched {
         sections.push(Section::Mixer);
     }
-    if grey {
+    // A treatment said either way is carried, as Lightroom lays it: a
+    // color preset over a mono picture turns it back to color. Off, it
+    // is the section at rest, as our shipped color looks carry it; the
+    // section is laid whole, so a mix the picture kept under its switch
+    // goes too. Settings silent on the treatment carry nothing of it.
+    if let Some(on) = treatment {
         sections.push(Section::BlackWhite);
-        edit.bw.enabled = true;
+        edit.bw.enabled = on;
     }
 
     // Vibrance and Saturation land on the global color, not the
@@ -1698,6 +1722,88 @@ mod tests {
         let Imported { preset, .. } = read(&color, "Color").unwrap();
         assert_eq!(preset.sections, vec![Section::Light]);
         assert_eq!(preset.edit.bw, greycard_edit::BlackWhite::OFF);
+    }
+
+    /// A black and white preset, then a color one: the picture is in
+    /// color again, as in Lightroom. A preset silent on the treatment
+    /// leaves the switch as it is.
+    #[test]
+    fn a_color_preset_turns_a_mono_picture_back_to_color() {
+        let xmp = |attrs: &str, body: &str| {
+            format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                  <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+                    crs:Exposure2012="+0.30" {attrs}>{body}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+            )
+        };
+        let mono = read(
+            &xmp(
+                r#"crs:ConvertToGrayscale="True" crs:GrayMixerRed="+40""#,
+                "",
+            ),
+            "Mono",
+        )
+        .unwrap()
+        .preset;
+        let picture = mono.applied(&Edit::default());
+        assert!(picture.bw.enabled);
+        assert!((picture.bw.weights[0] - 0.4).abs() < 1e-6);
+
+        // Every form a color treatment is said in: Lightroom's switch as
+        // an attribute and as an element, a catalog's `false`, and the
+        // treatment's word, with the auto grey mix Lightroom leaves in a
+        // color preset's file.
+        let colors = [
+            xmp(
+                r#"crs:ConvertToGrayscale="False" crs:GrayMixerRed="-8" crs:GrayMixerBlue="+5""#,
+                "",
+            ),
+            xmp("", "<crs:ConvertToGrayscale>False</crs:ConvertToGrayscale>"),
+            xmp(r#"crs:Treatment="Color""#, ""),
+            xmp("", "<crs:Treatment>Color</crs:Treatment>"),
+        ];
+        for xml in &colors {
+            let color = read(xml, "Color").unwrap().preset;
+            assert!(color.sections.contains(&Section::BlackWhite), "{xml}");
+            assert_eq!(color.edit.bw, greycard_edit::BlackWhite::OFF, "{xml}");
+            assert!(!color.applied(&picture).bw.enabled, "{xml}");
+            assert!(color.is_applied(&color.applied(&picture)));
+        }
+        let table = read_table("s = { Exposure2012 = 0.3, ConvertToGrayscale = false }", "")
+            .unwrap()
+            .preset;
+        assert!(!table.applied(&picture).bw.enabled);
+
+        // The switch said on in one key wins over the other's color.
+        let both = read(
+            &xmp(
+                r#"crs:ConvertToGrayscale="False" crs:Treatment="Black &amp; White""#,
+                "",
+            ),
+            "x",
+        )
+        .unwrap()
+        .preset;
+        assert!(both.edit.bw.enabled);
+        // The treatment's word, on, in either form.
+        for xml in [
+            xmp(r#"crs:Treatment="Black &amp; White""#, ""),
+            xmp("", "<crs:Treatment>Black &amp; White</crs:Treatment>"),
+        ] {
+            let on = read(&xml, "x").unwrap().preset;
+            assert!(on.applied(&Edit::default()).bw.enabled, "{xml}");
+        }
+
+        // Silent on the treatment: nothing of it carried, the mono
+        // picture stays mono with its mix.
+        let silent = read(&xmp("", ""), "Silent").unwrap().preset;
+        assert!(!silent.sections.contains(&Section::BlackWhite));
+        assert_eq!(silent.applied(&picture).bw, picture.bw);
+        // A word that is neither is no treatment said.
+        let odd = read(&xmp(r#"crs:Treatment="Sepia""#, ""), "x")
+            .unwrap()
+            .preset;
+        assert!(!odd.sections.contains(&Section::BlackWhite));
     }
 
     #[test]
