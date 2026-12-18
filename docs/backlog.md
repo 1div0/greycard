@@ -1039,6 +1039,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       2026-12-18)
 - [ ] A key that turns the Look section's switch on and off, as S does
       the soft proof (pixls 61420, 2026-12-18)
+- [ ] A translation file loaded at startup in place of the built-in
+      catalog, so a translator can see their work in the program without
+      a build (an email, 2026-12-16)
 
 ## Leftovers
 
