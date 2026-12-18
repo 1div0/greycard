@@ -599,12 +599,8 @@ pub(crate) mod tests {
  </rdf:RDF>
 </x:xmpmeta>"#;
 
-    fn folder(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("greycard-beside-{name}-{}", std::process::id()));
-        greycard_core::testing::remove_dir_retry(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn folder(name: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("beside-{name}"))
     }
 
     /// A raw that will not probe, as the catalog's tests have: the
@@ -671,7 +667,6 @@ pub(crate) mod tests {
         assert!(read.line.history.is_empty());
         assert_eq!(read.meta.rating, 3, "the meta adopted as before");
         assert!(Sidecar::find(&other).is_none());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A Lightroom edit beside a phone's DNG was made over Adobe's render
@@ -689,7 +684,6 @@ pub(crate) mod tests {
         let edit = sidecar.line.current();
         assert!((edit.light.exposure - 1.0).abs() < 1e-6);
         assert!(edit.wants_own_render());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A Lightroom edit beside a DNG carrying its maker's
@@ -716,7 +710,6 @@ pub(crate) mod tests {
         assert!((edit.light.exposure - 1.0).abs() < 1e-6);
         assert_eq!(edit.lift, crate::on_disk::frame_start(&raw).lift);
         assert!(edit.lift.is_some_and(|l| l > 0.0));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A take over a frame with no `.gcd` whose sidecar holds stars (the
@@ -747,7 +740,6 @@ pub(crate) mod tests {
                 "{name}: the label as before"
             );
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -801,7 +793,6 @@ pub(crate) mod tests {
         // And a later open does not lay the XMP's over it.
         let (again, _) = load_sidecar_said(&rated, BESIDE);
         assert_eq!(again.meta, sidecar.meta);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A newer greycard's `.gcd` (§724), with no state of ours a take
@@ -821,7 +812,6 @@ pub(crate) mod tests {
             std::fs::read_to_string(Sidecar::path_for(&raw)).unwrap(),
             newer
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A meta-only `.gcd` from a catalog import of a frame never
@@ -851,7 +841,6 @@ pub(crate) mod tests {
             Sidecar::load_as_file(&raw).unwrap().unwrap().lightroom,
             *laid
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A `.gcd` with a rating of ours that never took this XMP's word:
@@ -873,7 +862,6 @@ pub(crate) mod tests {
         let saved = Sidecar::load_as_file(&raw).unwrap().unwrap();
         assert_eq!(saved.meta.rating, 3);
         assert!(saved.xmp.is_some(), "marked as taken");
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -919,7 +907,6 @@ pub(crate) mod tests {
             assert!(s.line.history.is_empty(), "{}", f.display());
             assert!(Sidecar::find(f).is_none(), "{}", f.display());
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -1011,7 +998,6 @@ pub(crate) mod tests {
         drop(file);
         assert!(!waits(&long));
         assert_eq!(path_for(&long), None);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -1034,7 +1020,6 @@ pub(crate) mod tests {
         // Its long name is always its own.
         std::fs::write(xmp::long_path(&twin), PACKET).unwrap();
         assert_eq!(path_for(&twin), Some(xmp::long_path(&twin)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A High Res Shot's `P1.xmp` is the merge's (`.ORF`): the ORF
@@ -1085,9 +1070,6 @@ pub(crate) mod tests {
         let dng = raw_in(&pair, "D1.DNG");
         std::fs::write(xmp::short_path(&raf), PACKET).unwrap();
         assert_eq!((path_for(&raf), path_for(&dng)), (None, None));
-        for d in [dir, alone, pair] {
-            greycard_core::testing::remove_dir_retry(&d);
-        }
     }
 
     #[test]
@@ -1113,6 +1095,5 @@ pub(crate) mod tests {
             .set_modified(old)
             .unwrap();
         assert_eq!(path_for(&raw), Some(xmp::long_path(&raw)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 }

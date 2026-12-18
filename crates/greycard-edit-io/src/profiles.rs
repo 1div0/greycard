@@ -647,11 +647,8 @@ mod tests {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     /// A directory of this test's own, gone when it returns.
-    fn scratch(what: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("greycard-dcp-{what}-{}", std::process::id()));
-        greycard_core::testing::remove_dir_retry(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(what: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("dcp-{what}"))
     }
 
     #[test]
@@ -677,7 +674,6 @@ mod tests {
         // And forgetting makes the next read a fresh one too.
         forget();
         assert!(!Arc::ptr_eq(&again, &load(&path).unwrap()));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -690,7 +686,6 @@ mod tests {
         // Twice: the second answer comes from the cache, and is the
         // same nothing.
         assert!(load(&path).is_none());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A profile the edit names and the directory has not got is
@@ -711,7 +706,6 @@ mod tests {
         // Put it there and it is read, missing marker and all.
         a_profile_file(&path, 4);
         assert!(load(&path).is_some());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The listing reads headers, not tables: a profile in the
@@ -730,7 +724,6 @@ mod tests {
             !CACHE.lock().unwrap().contains_key(&path),
             "a header read keeps nothing"
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     fn labels<'a>(entries: &'a [Entry], chosen: &str) -> Vec<&'a str> {
@@ -765,7 +758,6 @@ mod tests {
         let aliases = ["EOS Rebel T8i".to_string()];
         let body = Body::new("Canon", "EOS 850D", &aliases);
         assert!(warning(&entries, body, first).is_empty());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Two profiles of one name for one camera, with different tables,
@@ -795,7 +787,6 @@ mod tests {
             .collect();
         assert_eq!(shown, ["new", "old", "other"]);
         assert!(entries.iter().all(|e| e.same_as.is_none()));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// One name for two cameras: two profiles, listed plainly.
@@ -809,7 +800,6 @@ mod tests {
             labels(&entries, EMBEDDED),
             ["Adobe Standard", "Adobe Standard"]
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Adobe's shape: a profile for each camera in a folder of its
@@ -874,7 +864,6 @@ mod tests {
             fit.iter()
                 .all(|n| n.starts_with("Camera/Canon EOS Rebel T8i/"))
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// One file name in two folders is two profiles, each found by its
@@ -903,7 +892,7 @@ mod tests {
             .collect();
         assert_eq!(shown.len(), 4, "{shown:?}");
         let stores = crate::stores::Stores {
-            profiles: Some(dir.clone()),
+            profiles: Some(dir.to_path_buf()),
             looks: None,
         };
         use greycard_edit::Loader;
@@ -919,7 +908,6 @@ mod tests {
         // And the edit holds the path as it is, through a sidecar.
         let choice = ProfileChoice::Named("Camera/Nikon Z 8/Adobe Standard".into());
         assert_eq!(ProfileChoice::from_name(choice.name()), choice);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A link back up the tree is a loop the walk does not go round; a
@@ -937,8 +925,6 @@ mod tests {
         assert_eq!(entries.len(), 8, "the tree, once, and the linked folder");
         assert!(entries.iter().any(|e| e.name == "adobe/Linked"));
         assert!(entries.iter().all(|e| !e.name.contains("up/")));
-        greycard_core::testing::remove_dir_retry(&dir);
-        greycard_core::testing::remove_dir_retry(&outside);
     }
 
     /// A folder that will not read is passed over, and the rest listed.
@@ -958,7 +944,6 @@ mod tests {
             assert_eq!(entries.len(), 5);
             assert!(entries.iter().all(|e| !e.name.contains("Nikon")));
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The walk keeps to its depth, its count of what it looks at, and
@@ -966,7 +951,7 @@ mod tests {
     #[test]
     fn the_walk_keeps_to_its_bounds() {
         let dir = scratch("bounds");
-        let mut at = dir.clone();
+        let mut at = dir.to_path_buf();
         for depth in 0..5 {
             a_profile(&at.join(format!("p{depth}.dcp")), "P", "Cam", 4);
             at = at.join(format!("d{depth}"));
@@ -999,7 +984,6 @@ mod tests {
             }),
             ["d0/p1", "p0"]
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// An empty directory and a missing one list nothing; files that
@@ -1038,12 +1022,11 @@ mod tests {
         }
         use greycard_edit::Loader;
         let stores = crate::stores::Stores {
-            profiles: Some(dir.clone()),
+            profiles: Some(dir.to_path_buf()),
             looks: None,
         };
         let real = stores.profile("folder.dcp/Real").expect("Real.DCP loads");
         assert_eq!(real.name.as_deref(), Some("Real"));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A name whose file's extension is in another case resolves to
@@ -1056,7 +1039,6 @@ mod tests {
         if folds_case(&dir) {
             // Windows and macOS hold one spelling of a name, so there
             // is no second case to tell apart.
-            greycard_core::testing::remove_dir_retry(&dir);
             return;
         }
         // One title, so the listing's order among them is the walk's.
@@ -1079,7 +1061,6 @@ mod tests {
         // name resolves to no file.
         assert!(first("D").is_none());
         assert!(!path_in(Some(&dir), "D").unwrap().is_file());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A header read once is not read again while its file stands; a
@@ -1096,7 +1077,6 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert!(list_in(&dir).is_empty());
         assert!(!HEADERS.lock().unwrap().contains_key(&path));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The timing of a listing of 3,000 profiles in 300 folders: the
@@ -1210,7 +1190,6 @@ mod tests {
         assert_eq!(walks_here(), walks + 4);
         assert_ne!(removed.generation, added.generation);
         assert_eq!(removed.entries.len(), 7);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A profile rewritten in place, its length the same, moves no
@@ -1238,19 +1217,18 @@ mod tests {
         // Named again, unchanged: no walk.
         refresh_in(&dir, false, std::slice::from_ref(&path));
         assert_eq!(walks_here(), walks + 1);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A directory not there yet is noticed when it comes.
     #[test]
     fn a_directory_made_later_is_noticed() {
-        let dir = scratch("later").join("profiles");
+        let root = scratch("later");
+        let dir = root.join("profiles");
         assert!(refresh_in(&dir, false, &[]).entries.is_empty());
         std::fs::create_dir_all(&dir).unwrap();
         a_profile(&dir.join("New.dcp"), "New", "Cam", 4);
         let listed = refresh_in(&dir, false, &[]);
         assert_eq!(listed.entries.len(), 1);
-        greycard_core::testing::remove_dir_retry(dir.parent().unwrap());
     }
 
     /// A walk lets go of a profile read whose file was replaced, which
@@ -1279,7 +1257,6 @@ mod tests {
         let read = load(&replaced).unwrap();
         assert!(!Arc::ptr_eq(&r, &read));
         assert_eq!(read.maps.as_ref().unwrap().primary.hue_divisions, 8);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// What an open costs: before, a walk of the directory and the

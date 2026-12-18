@@ -229,6 +229,22 @@ pub mod edited {
         pub slope: std::cell::Cell<(f64, f64)>,
     }
 
+    /// The worker, its thumbnails' pool, and the keeping of the edit's
+    /// pictures stopped before `dir` drops, or a picture kept after the
+    /// removal makes the folder again. A failed test keeps its folder,
+    /// so it is not waited on.
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                return;
+            }
+            assert!(
+                self.worker.stop_all(std::time::Duration::from_secs(20)),
+                "the worker stops"
+            );
+        }
+    }
+
     /// A worker with a cache of its own and a PNG of a dim gradient,
     /// 600 by 400, opened and developed on the CPU.
     pub fn rig(name: &str) -> Rig {

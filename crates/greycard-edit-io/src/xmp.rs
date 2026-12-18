@@ -2501,8 +2501,7 @@ mod tests {
     #[test]
     fn an_xmp_turn_writes_no_state_and_is_made_by_the_frame_s_shape() {
         use greycard_edit::mask::{Component, Mask, Shape, Turned};
-        let dir = std::env::temp_dir().join(format!("greycard-xmp-placed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("xmp-placed");
         let frame = dir.join("IMG_7001.CR3");
         std::fs::write(&frame, b"raw").unwrap();
         std::fs::write(
@@ -2563,7 +2562,6 @@ mod tests {
         let mut turned = placed.clone();
         turned.turn(1, Some(Turned::new(1, 1.5)));
         assert_eq!(*sidecar.current(), turned);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// An XMP turn nothing can measure is owed apart from the packet's
@@ -2574,8 +2572,7 @@ mod tests {
     #[test]
     fn an_unmeasured_xmp_turn_is_owed_and_the_meta_is_taken_once() {
         use greycard_edit::mask::{Component, Mask, Shape};
-        let dir = std::env::temp_dir().join(format!("greycard-xmp-owed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("xmp-owed");
         let frame = dir.join("IMG_7002.CR3");
         std::fs::write(&frame, b"raw").unwrap();
         let said = Meta {
@@ -2639,13 +2636,11 @@ mod tests {
         let took = adopt(&frame, &mut by_hand, || Some(Orientation::Normal));
         assert_eq!(took.turned, None);
         assert_eq!((by_hand.turn, by_hand.turn_owed), (3, None));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
     fn an_xmp_turn_is_adopted_against_the_frames_own_tag() {
-        let dir = std::env::temp_dir().join(format!("greycard-xmp-turn-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("xmp-turn");
         let frame = dir.join("IMG_7000.CR3");
         std::fs::write(&frame, b"raw").unwrap();
         // Somebody else's packet: the frame shows at 8 where the
@@ -2675,7 +2670,6 @@ mod tests {
         .unwrap();
         adopt(&frame, &mut mirrored, || Some(Orientation::Rotate90));
         assert_eq!(mirrored.turn, 1);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// An XMP past the most read is not read by the open's adoption:
@@ -2702,7 +2696,6 @@ mod tests {
 
         sized(BESIDE_MOST);
         assert_eq!(bytes_of(&short_path(&frame)).unwrap().len(), BESIDE_MOST);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3031,7 +3024,6 @@ mod tests {
         std::fs::write(short_path(&dng), fresh(&culled, None)).unwrap();
         assert_eq!(paths_of(&dng), [short_path(&dng)]);
         assert!(paths_of(&its_ori).is_empty());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// [`beside`] over every raw of a folder of 2,500 CR3s, each with
@@ -3057,7 +3049,6 @@ mod tests {
             started.elapsed().as_secs_f64()
         );
         assert_eq!(owned, raws.len());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The ORI rated 5 in its own XMP, the ORF's `P.xmp` rated 1 with
@@ -3097,7 +3088,6 @@ mod tests {
         assert_eq!(write_path(&ori, true), Some(long_path(&ori)));
         save(&ori, &sidecar.meta, None).unwrap();
         assert_eq!(std::fs::read(short_path(&orf)).unwrap(), stem_xmp);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3156,7 +3146,6 @@ mod tests {
         touch(&long_path(&frame), 2_000_000_000);
         assert_eq!(path_of(&frame), Some(long_path(&frame)));
         assert_eq!(write_path(&frame, true), Some(long_path(&frame)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// macOS's `._` files beside a raw are not its XMP, and do not
@@ -3172,7 +3161,6 @@ mod tests {
         assert_eq!(paths_of(&frame), Vec::<PathBuf>::new());
         assert_eq!(path_of(&frame), None);
         assert_eq!(write_path(&frame, true), Some(short_path(&frame)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Another program's sidecar of a raw, by the short name: a rating,
@@ -3192,7 +3180,7 @@ mod tests {
 
     /// A raw and `others` beside it in a fresh folder, with [`THEIRS`]
     /// by the short name.
-    fn raw_beside(name: &str, others: &[&str]) -> (PathBuf, PathBuf) {
+    fn raw_beside(name: &str, others: &[&str]) -> (greycard_core::testing::Scratch, PathBuf) {
         let dir = tempdir(name);
         let raw = dir.join("IMG_0001.CR3");
         std::fs::write(&raw, b"raw").unwrap();
@@ -3217,7 +3205,7 @@ mod tests {
             "img_0001",
         ];
         for (i, other) in others.into_iter().enumerate() {
-            let (dir, raw) = raw_beside(&format!("no-picture-{i}"), &[other]);
+            let (_dir, raw) = raw_beside(&format!("no-picture-{i}"), &[other]);
             assert_eq!(path_of(&raw), Some(short_path(&raw)), "{other}");
             assert_eq!(paths_of(&raw), [short_path(&raw)], "{other}");
             let mut sidecar = greycard_edit::Sidecar::default();
@@ -3234,7 +3222,6 @@ mod tests {
             // A frame with no XMP yet makes the short one.
             std::fs::remove_file(short_path(&raw)).unwrap();
             assert_eq!(write_path(&raw, true), Some(short_path(&raw)), "{other}");
-            greycard_core::testing::remove_dir_retry(&dir);
         }
     }
 
@@ -3257,14 +3244,13 @@ mod tests {
             "IMG_0001.TIF",
         ];
         for (i, other) in others.into_iter().enumerate() {
-            let (dir, raw) = raw_beside(&format!("picture-{i}"), &[other]);
+            let (_dir, raw) = raw_beside(&format!("picture-{i}"), &[other]);
             assert_eq!(path_of(&raw), None, "{other}");
             assert_eq!(write_path(&raw, true), Some(long_path(&raw)), "{other}");
             let mut sidecar = greycard_edit::Sidecar::default();
             assert!(!adopt(&raw, &mut sidecar, || None).moved(), "{other}");
             save(&raw, &full(), None).unwrap();
             assert_eq!(std::fs::read_to_string(short_path(&raw)).unwrap(), THEIRS);
-            greycard_core::testing::remove_dir_retry(&dir);
         }
     }
 
@@ -3282,10 +3268,9 @@ mod tests {
         for (i, kind) in frames.chain(OTHER_PICTURES.iter().copied()).enumerate() {
             let other = format!("IMG_0001.{kind}");
             assert!(shares_short_xmp(Path::new(&other)), "{kind}");
-            let (dir, raw) = raw_beside(&format!("both-lists-{i}"), &[&other]);
+            let (_dir, raw) = raw_beside(&format!("both-lists-{i}"), &[&other]);
             assert_eq!(path_of(&raw), None, "{kind}");
             assert_eq!(write_path(&raw, true), Some(long_path(&raw)), "{kind}");
-            greycard_core::testing::remove_dir_retry(&dir);
         }
     }
 
@@ -3296,7 +3281,7 @@ mod tests {
     /// rating replaces the one given in 0.13.0, and its keyword arrives.
     #[test]
     fn a_short_xmp_0_13_0_skipped_is_laid_over_a_rating_given_there() {
-        let (dir, raw) = raw_beside("skipped-off", &["IMG_0001.on1"]);
+        let (_dir, raw) = raw_beside("skipped-off", &["IMG_0001.on1"]);
         let mut sidecar = greycard_edit::Sidecar {
             meta: Meta {
                 rating: 2,
@@ -3314,7 +3299,6 @@ mod tests {
         // Rated again here, it stays: the XMP is marked now.
         sidecar.meta.rating = 2;
         assert!(!adopt(&raw, &mut sidecar, || None).moved());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The reporter's second case, Write XMP sidecars on: 0.13.0 wrote a
@@ -3326,7 +3310,7 @@ mod tests {
     /// newer, is taken, and is written from then on.
     #[test]
     fn a_long_xmp_0_13_0_wrote_beside_the_stale_short_one_is_the_newer_and_alone_read() {
-        let (dir, raw) = raw_beside("both-on", &["IMG_0001.on1"]);
+        let (_dir, raw) = raw_beside("both-on", &["IMG_0001.on1"]);
         let (short, long) = (short_path(&raw), long_path(&raw));
         touch(&short, 1_000_000_000);
         let three = Meta {
@@ -3366,7 +3350,6 @@ mod tests {
         assert_eq!(sidecar.meta.rating, 1);
         assert_eq!(sidecar.meta.keywords, ["harbor"]);
         assert_eq!(write_path(&raw, true), Some(short.clone()));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The second case brought together by hand: the long `IMG.CR3.xmp`
@@ -3377,7 +3360,7 @@ mod tests {
     /// the other program's develop. Nothing makes the long one again.
     #[test]
     fn removing_the_long_xmp_by_hand_hands_the_frame_to_the_short_one() {
-        let (dir, raw) = raw_beside("long-removed", &["IMG_0001.on1"]);
+        let (_dir, raw) = raw_beside("long-removed", &["IMG_0001.on1"]);
         let (short, long) = (short_path(&raw), long_path(&raw));
         touch(&short, 1_000_000_000);
         let three = Meta {
@@ -3401,7 +3384,6 @@ mod tests {
         assert!(now.contains("crs:Exposure2012"));
         assert!(!long.exists());
         assert!(!adopt(&raw, &mut sidecar, || None).moved());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A culling tool's packet: a rating, a label, and its bookkeeping.
@@ -3429,7 +3411,7 @@ mod tests {
     }
 
     /// A raw and its camera's JPEG, and a culling tool's `IMG.xmp`.
-    fn culled_pair(name: &str, extra: &str) -> (PathBuf, PathBuf, PathBuf) {
+    fn culled_pair(name: &str, extra: &str) -> (greycard_core::testing::Scratch, PathBuf, PathBuf) {
         let dir = tempdir(name);
         let raw = dir.join("IMG_0001.CR3");
         std::fs::write(&raw, b"raw").unwrap();
@@ -3509,7 +3491,6 @@ mod tests {
         std::fs::rename(&jpeg, dir.join("img_0001.JPG")).unwrap();
         assert_eq!(shared_of(&raw), Some(bare.clone()));
         assert_eq!(write_path(&raw, true), Some(long_path(&raw)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The shared file's clock is never weighed against ours: a tie, a
@@ -3517,7 +3498,7 @@ mod tests {
     /// tool's own, and a rating given here stands.
     #[test]
     fn a_rating_given_here_stands_until_the_culling_tool_changes_its_own() {
-        let (dir, raw, bare) = culled_pair("stands", "");
+        let (_dir, raw, bare) = culled_pair("stands", "");
         let mut sidecar = greycard_edit::Sidecar::default();
         adopt(&raw, &mut sidecar, || None);
         sidecar.meta.rating = 1;
@@ -3554,7 +3535,6 @@ mod tests {
             .expect("a sidecar");
         assert_eq!(back.xmp_shared, sidecar.xmp_shared);
         assert!(!adopt(&raw, &mut back, || None).moved());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A frame meeting the shared file with no mark (a `.gcd` from
@@ -3563,7 +3543,7 @@ mod tests {
     /// with our own XMP and no `.gcd`, on every read.
     #[test]
     fn a_shared_xmp_met_first_fills_only_what_the_frame_has_not_got() {
-        let (dir, raw, _bare) = culled_pair("first", "");
+        let (_dir, raw, _bare) = culled_pair("first", "");
         let mut sidecar = greycard_edit::Sidecar::default();
         sidecar.meta.rating = 2;
         assert!(adopt(&raw, &mut sidecar, || None).meta);
@@ -3591,7 +3571,6 @@ mod tests {
             adopt(&raw, &mut fresh, || None);
             assert_eq!((fresh.meta.rating, fresh.meta.label), (2, Label::Red));
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Anything past a rating and a label keeps the older rule: a
@@ -3653,7 +3632,6 @@ mod tests {
         assert_eq!(shared_of(&raw), Some(bare.clone()));
         std::fs::write(dir.join("IMG_0001.TIF"), b"tiff").unwrap();
         assert_eq!(shared_of(&raw), None);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3704,7 +3682,6 @@ mod tests {
         assert!(!adopt(&frame, &mut reopened, || None).moved());
         assert_eq!(reopened.meta.rating, 5);
         assert!(reopened.xmp.is_none());
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3727,7 +3704,6 @@ mod tests {
             std::fs::read_to_string(short_path(&frame)).unwrap(),
             "<x:xmpmeta><half of a"
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3749,14 +3725,10 @@ mod tests {
         moved.set_rating(1);
         assert_ne!(save(&frame, &moved, None).unwrap().unwrap(), first);
         assert_ne!(modified(&path), Some(stamp(1_000_000_000)));
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
-    fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("greycard-xmp-{name}-{}", std::process::id()));
-        greycard_core::testing::remove_dir_retry(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn tempdir(name: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("xmp-{name}"))
     }
 
     fn stamp(secs: u64) -> std::time::SystemTime {
@@ -3882,7 +3854,6 @@ mod tests {
         save(&frame, &sidecar.meta, None).unwrap();
         let back = read(&std::fs::read_to_string(short_path(&frame)).unwrap()).unwrap();
         assert_eq!(back.meta.city, "Bergen");
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Another tool's XMP names a city and a title; taken on open, then
@@ -3924,7 +3895,6 @@ mod tests {
             assert_eq!((s.meta.city.as_str(), s.meta.title.as_str()), ("", ""));
             s.save(&frame).unwrap();
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The location's names only as whole local names: a packet that
@@ -4045,7 +4015,6 @@ mod tests {
         let bare = dir.join("IMG_0002.CR3");
         std::fs::write(&bare, b"raw").unwrap();
         assert_eq!(position_beside(&bare), None);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A raw and its JPEG sharing one `IMG.xmp`: the raw takes the
@@ -4073,6 +4042,5 @@ mod tests {
         std::fs::write(dir.join("IMG_0002.ORF"), b"raw").unwrap();
         std::fs::write(short_path(&other), GEOTAGGED).unwrap();
         assert_eq!(position_beside(&other), None);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 }

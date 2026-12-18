@@ -279,16 +279,13 @@ mod tests {
     use super::*;
     use greycard_edit::{Section, VERSION};
 
-    fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("greycard-preset-{tag}-{}", std::process::id()));
-        greycard_core::testing::remove_dir_retry(&d);
-        d
+    fn dir(tag: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("preset-{tag}"))
     }
 
     #[test]
     fn import_reads_either_kind() {
         let d = dir("import");
-        std::fs::create_dir_all(&d).unwrap();
         let xmp = d.join("Faded.XMP");
         std::fs::write(&xmp, r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
           <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.0" crs:Dehaze="+20"/></rdf:RDF></x:xmpmeta>"#).unwrap();
@@ -309,7 +306,6 @@ mod tests {
         assert_eq!(got.preset.edit.grain.amount, 0.2);
         assert!(got.unmapped.is_empty());
         assert!(import(&d.join("none.gcp")).is_err());
-        greycard_core::testing::remove_dir_retry(&d);
     }
 
     /// The store's import: a preset in, under its slug, with what did
@@ -320,7 +316,6 @@ mod tests {
     #[test]
     fn the_store_imports_and_refuses_a_name_it_has() {
         let d = dir("store-import");
-        std::fs::create_dir_all(&d).unwrap();
         let store = Store::at(d.join("store"));
         let xmp = d.join("faded.xmp");
         std::fs::write(&xmp, r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -430,7 +425,6 @@ mod tests {
             before
         );
         assert_eq!(store.list().len(), 2);
-        greycard_core::testing::remove_dir_retry(&d);
     }
 
     /// A Lightroom file with the exposure at `ev`, and a `crs:Group`
@@ -522,7 +516,6 @@ mod tests {
             Err(ImportError::NotAPreset(why)) => assert_eq!(why, "larger than 2 MB"),
             other => panic!("{other:?}"),
         }
-        greycard_core::testing::remove_dir_retry(&d);
     }
 
     /// A preset file is read no further than a byte past its kind's
@@ -533,7 +526,6 @@ mod tests {
     #[test]
     fn a_preset_file_is_read_no_further_than_its_most() {
         let d = dir("bounded");
-        std::fs::create_dir_all(&d).unwrap();
         let refused = |path: &Path, most: usize| match import(path) {
             Err(Error::Preset(why)) => assert_eq!(why, format!("larger than {} MB", most >> 20)),
             other => panic!("{}: {other:?}", path.display()),
@@ -593,7 +585,6 @@ mod tests {
             refused(&fifo, most);
             assert!(writer.join().unwrap() < 4 * most, "stopped by the reader");
         }
-        greycard_core::testing::remove_dir_retry(&d);
     }
 
     /// A Lightroom preset folder imported is a group of its name, and
@@ -666,6 +657,5 @@ mod tests {
         std::fs::write(other.join("soft.xmp"), lightroom("+0.2", Some("mono"))).unwrap();
         let (written, _) = import_into_group(&store, &other.join("soft.xmp"), false, None).unwrap();
         assert_eq!(written, store.dir().join("Mono").join("soft.gcp"));
-        greycard_core::testing::remove_dir_retry(&d);
     }
 }

@@ -1078,7 +1078,6 @@ pub fn has_history(sidecar: &Sidecar) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     /// A profile as RawTherapee 5.10 writes one, cut to what the tests
     /// read, with most tools present and switched off as they are in a
@@ -1660,17 +1659,8 @@ Method=amaze
     }
 
     /// A fresh folder a test can write into, its own by name and pid.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-edit-pp3-{name}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("edit-pp3-{name}"))
     }
 
     #[test]
@@ -1703,7 +1693,6 @@ Method=amaze
         let mut again = back.clone();
         assert_eq!(import_into(&mut again, &i), Landed::default());
         assert_eq!(again.history.len(), 1);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]

@@ -221,17 +221,8 @@ mod tests {
     use super::*;
     use greycard_edit::look::{LookLut, LutChoice};
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-key-{name}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> greycard_core::testing::Scratch {
+        greycard_core::testing::Scratch::new(&format!("key-{name}"))
     }
 
     #[test]
@@ -312,7 +303,6 @@ mod tests {
             with,
             "the file changing is another picture"
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// What a store of keys was made under moves with a refit of any
@@ -383,6 +373,5 @@ mod tests {
             keys_made_under_in(Some(&looks), None, None),
             "a directory that is there with a file in it is not none"
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 }

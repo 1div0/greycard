@@ -10641,6 +10641,39 @@ fn a_save_waits_for_its_develop_past_another_job() {
     rig.quiet();
 }
 
+/// A rig let go of right after the keeper says it kept the edit's
+/// pictures, while it is still busy writing the rest, leaves no folder
+/// behind: the rig stops the worker, its pool, and the keeping before
+/// the folder's removal, so nothing writes the folder again after it.
+#[test]
+fn a_rig_let_go_of_mid_keep_leaves_no_folder() {
+    let Some(ctx) = greycard_gpu::Context::own().ok() else {
+        skipped("a rig let go of mid keep");
+        return;
+    };
+    let rig = crate::testing::edited::rig("let-go");
+    rig.worker.set_context(ctx);
+    let dir = rig.dir.to_path_buf();
+    // Clarity: a develop of its own, whose pictures the keeper makes
+    // after the develop lands on the device.
+    let mut clearer = Edit::for_picture();
+    clearer.detail.clarity = 0.4;
+    rig.save(&clearer, 0);
+    rig.worker.send(crate::worker::Job::Develop {
+        edit: clearer,
+        generation: 2,
+        turn: 0,
+        of: None,
+    });
+    rig.kept();
+    drop(rig);
+    let asked = std::time::Instant::now();
+    while asked.elapsed() < std::time::Duration::from_secs(3) {
+        assert!(!dir.exists(), "the folder came back: {}", dir.display());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// Two sets on the worker back to back, the same file for each, under
 /// Skip and under Increment: the second sees the first's file on the
 /// disk, as it did a frame at a time, though that file was written on

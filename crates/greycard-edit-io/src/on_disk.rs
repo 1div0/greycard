@@ -932,8 +932,7 @@ mod tests {
     /// and no state (§724), starts as it says.
     #[test]
     fn an_existing_sidecar_keeps_its_lens_section() {
-        let dir = std::env::temp_dir().join(format!("greycard-fresh-lens-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("fresh-lens");
         let raw = dir.join("IMG_0002.CR3");
         let off = Fresh { lens: false };
         let (missing, trouble) =
@@ -961,7 +960,6 @@ mod tests {
         assert!(read.line.current().lens.enabled, "the file's own");
         let (read, _) = read_sidecar_fresh(&raw, off, frame_shape, Lift::Read);
         assert!(read.line.current().lens.enabled);
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// Every line a reader brings into memory with no state carries its
@@ -977,9 +975,8 @@ mod tests {
     fn every_line_with_no_state_carries_its_frames_lift_from_its_read() {
         use greycard_core::testing::raf::raf_head;
         use greycard_edit::{Preset, Section};
-        let dir = std::env::temp_dir().join(format!("greycard-fresh-lift-{}", std::process::id()));
+        let dir = greycard_core::testing::Scratch::new("fresh-lift");
         let heads = || greycard_core::decode::lift_heads_read_under(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
         let dr400 = dir.join("DSCF0400.RAF");
         std::fs::write(&dr400, raf_head(Some(1), Some(400), None)).unwrap();
         let dr100 = dir.join("DSCF0100.RAF");
@@ -1102,7 +1099,6 @@ mod tests {
         assert_eq!(back.line.current(), &Edit::default());
         assert_eq!(lift_of(&back), None);
         assert_eq!(heads(), before, "no head read for a recorded line");
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A version another writer made with no state (one from the
@@ -1112,8 +1108,7 @@ mod tests {
     #[test]
     fn a_version_with_no_state_met_by_a_save_carries_the_lift() {
         use greycard_core::testing::raf::raf_head;
-        let dir = std::env::temp_dir().join(format!("greycard-met-lift-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("met-lift");
         let dr400 = dir.join("DSCF0400.RAF");
         std::fs::write(&dr400, raf_head(Some(1), Some(400), None)).unwrap();
         let mut rated = Sidecar::default();
@@ -1155,7 +1150,6 @@ mod tests {
             assert!(!v.line.recorded());
             assert_eq!(v.line.current().lift, Some(2.0), "meta {meta_too}");
         }
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A star is not a develop: the sidecar a rating makes still has
@@ -1179,15 +1173,7 @@ mod tests {
     /// not say it.
     #[test]
     fn a_peek_is_quiet_where_a_read_says_what_it_found() {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-peek-quiet-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("peek-quiet");
         let raw = dir.join("IMG_0001.CR3");
         std::fs::write(&raw, b"not a raw").unwrap();
         std::fs::write(Sidecar::path_in(&raw, Placement::Beside), b"{ not json").unwrap();
@@ -1233,7 +1219,6 @@ mod tests {
                 && l.ends_with("; the sidecar's meta stands")),
             "{lines:?}"
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// An uncompressed grey TIFF `w` by `h`, its pixels black: a frame
@@ -1278,8 +1263,7 @@ mod tests {
     /// with nothing waiting reads no header at all.
     #[test]
     fn a_state_waiting_on_the_shape_is_shown_by_its_frame_s_header() {
-        let dir = std::env::temp_dir().join(format!("greycard-header-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("header");
         let raw = dir.join("IMG_0001.tif");
         std::fs::write(&raw, tiny_tiff(6, 4)).unwrap();
         let mut s = Sidecar::default();
@@ -1318,7 +1302,6 @@ mod tests {
         let (read, _) = read_sidecar_said(&raw, Lift::Read);
         assert_eq!(read.turn, 1);
         assert_eq!(headers(), was + 1, "no header read");
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// The packet Lightroom saves into a picture: a title, a caption,
@@ -1357,15 +1340,7 @@ mod tests {
     /// nothing.
     #[test]
     fn a_picture_s_own_words_are_laid_where_nothing_beside_says_any() {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-words-inside-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = greycard_core::testing::Scratch::new("words-inside");
         let load = |f: &Path| {
             let beside = Some(Placement::Beside);
             load_sidecar_said(f, beside, Fresh::default(), |_, _| None, Lift::Left).0
@@ -1437,6 +1412,5 @@ mod tests {
                 .meta
                 .is_empty()
         );
-        greycard_core::testing::remove_dir_retry(&dir);
     }
 }

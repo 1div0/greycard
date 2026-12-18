@@ -23,6 +23,11 @@ const ALLOW: &str = "remove_dir_all allowed:";
 /// renames through `greycard_core::testing::rename_retry`, or says
 /// why on the line above with this.
 const RENAME_ALLOW: &str = "rename allowed:";
+/// A folder of its own made under `temp_dir()` in the sidecar crate's
+/// test code outlives its test unless the test removes it by hand; a
+/// `greycard_core::testing::Scratch` removes it as it drops. A folder
+/// that must stay hand-made says why on its line or the line above.
+const TEMP_ALLOW: &str = "temp_dir allowed:";
 
 /// The `file:line` of every `needle` in test code under `crates`,
 /// among the files `take` admits, not allowed by `allow` on its line
@@ -96,6 +101,27 @@ fn no_window_test_renames_bare() {
         "a bare fs::rename in the window's test code, which Windows refuses while the pool \
          or the worker holds a file under it; use greycard_core::testing::rename_retry, or say why on \
          line above with `// {RENAME_ALLOW} <why>`:\n{}",
+        bare.join("\n")
+    );
+}
+
+#[test]
+fn no_edit_io_test_makes_its_folder_by_hand() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let crates = crates.canonicalize().unwrap();
+    let code = test_code(&crates);
+    let bare = bare_in_tests(&crates, &code, "temp_dir()", TEMP_ALLOW, |f| {
+        f.strip_prefix(&crates)
+            .unwrap()
+            .components()
+            .next()
+            .is_some_and(|c| c.as_os_str() == "greycard-edit-io")
+    });
+    assert!(
+        bare.is_empty(),
+        "a folder made under temp_dir() in edit-io's test code, which its test must remove \
+         by hand; use greycard_core::testing::Scratch, or say why on the line above with \
+         `// {TEMP_ALLOW} <why>`:\n{}",
         bare.join("\n")
     );
 }
