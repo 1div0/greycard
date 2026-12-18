@@ -1227,9 +1227,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       is refused, its staggered layout not handled; tungsten frames
       on the bodies with new matrices unmeasured
 - [ ] DNG previews, what is left: JPEG XL, tiled, and 9 to 16 bit
-      previews are passed over for the next one; a preview is read
-      with the whole file in memory (65 MB at 60 MP), where the IFD
-      and its strip would do; upstream, rawler's `preview_image`
+      previews are passed over for the next one (§952); upstream,
+      rawler's `preview_image`
       takes the first preview listed, and a public
       `apply_linearization` would spare consumers the table
 - [ ] The lens match (§723), what is left: a lens name with no line

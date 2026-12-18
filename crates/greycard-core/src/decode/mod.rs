@@ -977,6 +977,28 @@ pub fn dng_shape_from(
     rawler_backend::dng_shape_from(file)
 }
 
+/// A DNG's preview found in its pieces from `file`, `len` bytes long,
+/// and the bytes read; `None` for a file read whole instead. A panic
+/// not caught (the fuzz target's); see
+/// `rawler_backend::dng_preview_in_pieces_from`.
+pub fn dng_preview_in_pieces_from(
+    file: impl std::io::Read + std::io::Seek,
+    len: u64,
+    want: rawler_backend::PreviewSize,
+) -> std::io::Result<(Option<rawler_backend::Preview>, u64)> {
+    rawler_backend::dng_preview_in_pieces_from(file, len, want)
+}
+
+/// The preview a raw's whole bytes give, as the preview read takes it
+/// from a file read whole: the one the pieces must match. A panic not
+/// caught (the fuzz target's).
+pub fn preview_whole_from(
+    bytes: &[u8],
+    want: rawler_backend::PreviewSize,
+) -> Result<Option<(image::RgbImage, Orientation)>> {
+    rawler_backend::preview_whole_from(bytes, want)
+}
+
 /// [`stance_path_unmapped`] without ever reading a raw whole: from its
 /// pieces and its ends alone, an error where those do not say. See
 /// `rawler_backend::stance_without_whole_read`.

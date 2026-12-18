@@ -654,6 +654,43 @@ impl Taken {
         out
     }
 
+    /// `f` given the buffer shared, as a decoder takes it, and the
+    /// buffer back to write into after: for a reader that looks between
+    /// writes. A share `f` keeps past its return is copied back, so the
+    /// buffer is never lost.
+    pub(crate) fn shared<T>(&mut self, f: impl FnOnce(Arc<Vec<u8>>) -> T) -> T {
+        /// The buffer put back however `f` ends, a panic too.
+        struct Back<'a> {
+            to: &'a mut Vec<u8>,
+            shared: Option<Arc<Vec<u8>>>,
+        }
+        impl Drop for Back<'_> {
+            fn drop(&mut self) {
+                if let Some(shared) = self.shared.take() {
+                    *self.to = Arc::try_unwrap(shared).unwrap_or_else(|kept| {
+                        // Never seen: rawler keeps no source past its
+                        // decoder. A copy of the file's length, which the
+                        // gate does not count.
+                        log::warn!(
+                            "a reader kept a shared buffer of {} bytes: copied",
+                            kept.len()
+                        );
+                        debug_assert!(false, "a reader kept a shared buffer");
+                        kept.to_vec()
+                    });
+                }
+            }
+        }
+        let shared = Arc::new(std::mem::take(&mut self.vec));
+        let back = Back {
+            shared: Some(Arc::clone(&shared)),
+            to: &mut self.vec,
+        };
+        let out = f(shared);
+        drop(back);
+        out
+    }
+
     /// Done writing: the buffer to share with the decoder.
     pub(crate) fn into_filled(mut self) -> Filled {
         Filled {

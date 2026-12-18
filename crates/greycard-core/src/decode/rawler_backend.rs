@@ -565,8 +565,10 @@ impl RawlerDecoder {
 /// whose volume goes away faults as a SIGBUS no Rust code catches. A
 /// CR3's preview is read as its probe is, from its ends, with the
 /// preview's own bytes, which its `moov` box locates; a RAF's is the
-/// head through its embedded JPEG, which its header locates; every
-/// other format is read whole into memory. See [`preview_counted`].
+/// head through its embedded JPEG, which its header locates; a DNG's
+/// its directories and the strips or tiles of the previews it tries
+/// ([`dng_preview_in_pieces`]); every other format is read whole into
+/// memory. See [`preview_counted`].
 pub fn preview_path(path: &Path) -> Result<Option<(image::RgbImage, Orientation)>> {
     preview_counted(path, PreviewSize::Largest).map(|(preview, _)| preview)
 }
@@ -584,7 +586,7 @@ pub fn preview_path_at_least(
 }
 
 /// What [`preview_path`] answers.
-type Preview = Option<(image::RgbImage, Orientation)>;
+pub type Preview = Option<(image::RgbImage, Orientation)>;
 
 /// [`preview_path`] and how many bytes of the file it read.
 ///
@@ -595,6 +597,25 @@ type Preview = Option<(image::RgbImage, Orientation)>;
 /// whole file, which gives `preview_path`'s answer as it always did.
 fn preview_counted(path: &Path, want: PreviewSize) -> Result<(Preview, u64)> {
     let mut tried = 0;
+    // A DNG's is found in its pieces and decoded there whole, the
+    // thumbnail too ([`dng_preview_in_pieces`]).
+    if is_dng(path) {
+        let pieces = std::fs::File::open(path).and_then(|file| {
+            let len = file.metadata()?.len();
+            dng_preview_in_pieces(file, len, path, want)
+        });
+        match pieces {
+            Ok((Some(found), read)) => return Ok((found, read)),
+            Ok((None, read)) => {
+                log::debug!(
+                    "{}: its preview not told by its pieces; read whole",
+                    path.display()
+                );
+                tried = read;
+            }
+            Err(e) => log::debug!("{}: its preview's pieces: {e}; read whole", path.display()),
+        }
+    }
     match read_preview_ends(path) {
         Ok(Some((buf, read))) => {
             let source = buf.source().with_path(path);
@@ -655,13 +676,20 @@ fn preview_source(source: &RawSource, thumbnail: bool, want: PreviewSize) -> Res
     let Some(image) = image else {
         return Ok(None);
     };
-    let orientation = decoder
-        .raw_metadata(source, &params)
+    Ok(Some((image, preview_orientation(decoder.as_ref(), source))))
+}
+
+/// The orientation a preview is shown in, as the file's metadata says.
+fn preview_orientation(
+    decoder: &dyn ::rawler::decoders::Decoder,
+    source: &RawSource,
+) -> Orientation {
+    decoder
+        .raw_metadata(source, &RawDecodeParams::default())
         .ok()
         .and_then(|m| m.exif.orientation)
         .and_then(Orientation::from_exif)
-        .unwrap_or_default();
-    Ok(Some((image, orientation)))
+        .unwrap_or_default()
 }
 
 /// Which of a file's previews a caller wants, where the file has
@@ -786,28 +814,52 @@ fn dng_preview(
     want: PreviewSize,
 ) -> Option<image::RgbImage> {
     let root = dng_ifd(decoder, source, ::rawler::decoders::WellKnownIFD::Root)?;
-    let mut previews = dng_previews_of(&root);
-    let order = preview_order(previews.iter().map(|p| (p.width, p.height)).collect(), want);
-    for size in order {
-        let at = previews.iter().position(|p| (p.width, p.height) == size)?;
-        let preview = previews.swap_remove(at);
-        match dng_preview_of(&preview, source) {
-            Ok(rgb) => {
-                log::debug!(
-                    "DNG preview {}x{} for {want:?}",
-                    preview.width,
-                    preview.height
-                );
-                return Some(rgb);
-            }
-            Err(why) => log::debug!(
+    let previews = dng_previews_of(&root);
+    dng_attempts(&previews, want)
+        .into_iter()
+        .find_map(|i| dng_preview_tried(&previews[i], source, want))
+}
+
+/// One of a DNG's previews decoded, or `None`, said in the log.
+fn dng_preview_tried(
+    preview: &DngPreview,
+    source: &RawSource,
+    want: PreviewSize,
+) -> Option<image::RgbImage> {
+    match dng_preview_of(preview, source) {
+        Ok(rgb) => {
+            log::debug!(
+                "DNG preview {}x{} for {want:?}",
+                preview.width,
+                preview.height
+            );
+            Some(rgb)
+        }
+        Err(why) => {
+            log::debug!(
                 "DNG preview {}x{} passed over: {why}",
                 preview.width,
                 preview.height
-            ),
+            );
+            None
         }
     }
-    None
+}
+
+/// Which of `previews` [`dng_preview`] tries for `want`, by their
+/// place in it, in the order it tries them ([`preview_order`]): of two
+/// the same size, the one met first.
+fn dng_attempts(previews: &[DngPreview], want: PreviewSize) -> Vec<usize> {
+    let sizes: Vec<(u32, u32)> = previews.iter().map(|p| (p.width, p.height)).collect();
+    let mut left: Vec<usize> = (0..previews.len()).collect();
+    let mut tried = Vec::new();
+    for size in preview_order(sizes.clone(), want) {
+        let Some(at) = left.iter().position(|&i| sizes[i] == size) else {
+            break;
+        };
+        tried.push(left.swap_remove(at));
+    }
+    tried
 }
 
 /// The previews a DNG's root lists in its `SubIFDs`, by their tags:
@@ -861,16 +913,73 @@ fn dng_preview_of(
     preview: &DngPreview,
     source: &RawSource,
 ) -> std::result::Result<image::RgbImage, String> {
-    use ::rawler::tags::TiffCommonTag;
-    let ifd = preview.ifd;
-    let entry = |tag| ifd.get_entry(tag).map(|e| &e.value);
-    let values = |tag| -> Vec<u64> {
-        entry(tag).map_or(Vec::new(), |v| {
-            (0..v.count())
-                .map_while(|i| v.get_u32(i).ok().flatten().map(u64::from))
-                .collect()
-        })
+    let DngStrips {
+        spp,
+        compression,
+        offsets,
+        counts,
+    } = dng_strips(preview, source.buf().len() as u64)?;
+    let (w, h) = (preview.width, preview.height);
+    if matches!(compression, 6 | 7) {
+        let bytes = &source.buf()[offsets[0] as usize..(offsets[0] + counts[0]) as usize];
+        // Decoded with the `image` crate rawler's own JPEG strip
+        // decoder calls (one version of it in the build), so the
+        // pixels are those its `preview_image` gives, without its
+        // copy into 16-bit samples and back: a 60 MP preview peaks
+        // near a third of the memory. RGB for three samples, grey
+        // for one, as rawler takes them.
+        let decoded = jpeg_of_size(bytes, (w, h))?;
+        return match (decoded, spp) {
+            (image::DynamicImage::ImageRgb8(rgb), 3) => Ok(rgb),
+            (grey @ image::DynamicImage::ImageLuma8(_), 1) => Ok(grey.to_rgb8()),
+            (other, _) => Err(format!("a JPEG of {:?} for {spp} samples", other.color())),
+        };
+    }
+    let samples = match guarded(
+        || None,
+        || ::rawler::decoders::plain_image_from_ifd(preview.ifd, source).map_err(decoder_error),
+    ) {
+        Ok(RawImageData::Integer(v)) => v,
+        Ok(RawImageData::Float(_)) => return Err("float samples".into()),
+        Err(e) => return Err(e.to_string()),
     };
+    let pixels = w as usize * h as usize;
+    if samples.len() != pixels * spp as usize {
+        return Err(format!("{} samples for {w}x{h}", samples.len()));
+    }
+    let rgb: Vec<u8> = if spp == 3 {
+        samples.iter().map(|&s| s as u8).collect()
+    } else {
+        samples.iter().flat_map(|&s| [s as u8; 3]).collect()
+    };
+    image::RgbImage::from_raw(w, h, rgb).ok_or_else(|| "no picture".into())
+}
+
+/// A DNG preview's strips by its tags, checked as [`dng_preview_of`]
+/// takes them; the checks need none of its bytes.
+struct DngStrips {
+    spp: u64,
+    /// 1, or a JPEG's 6 or 7 with one strip.
+    compression: u64,
+    offsets: Vec<u64>,
+    counts: Vec<u64>,
+}
+
+/// A TIFF tag's values as numbers, those up to the first that is none.
+fn tag_values(ifd: &::rawler::formats::tiff::IFD, tag: ::rawler::tags::TiffCommonTag) -> Vec<u64> {
+    ifd.get_entry(tag).map_or(Vec::new(), |e| {
+        let v = &e.value;
+        (0..v.count())
+            .map_while(|i| v.get_u32(i).ok().flatten().map(u64::from))
+            .collect()
+    })
+}
+
+/// [`DngStrips`] of `preview` in a file `len` bytes long, or why it is
+/// passed over.
+fn dng_strips(preview: &DngPreview, len: u64) -> std::result::Result<DngStrips, String> {
+    use ::rawler::tags::TiffCommonTag;
+    let values = |tag| tag_values(preview.ifd, tag);
     let spp = values(TiffCommonTag::SamplesPerPixel)
         .first()
         .copied()
@@ -894,7 +1003,6 @@ fn dng_preview_of(
             counts.len()
         ));
     }
-    let len = source.buf().len() as u64;
     for (&at, &n) in offsets.iter().zip(&counts) {
         if n == 0 || at.checked_add(n).is_none_or(|end| end > len) {
             return Err(format!("a strip of {n} bytes at {at} in a file of {len}"));
@@ -904,45 +1012,291 @@ fn dng_preview_of(
     match compression {
         // Uncompressed: the strips hold the pixels and no more.
         1 if counts.iter().sum::<u64>() < u64::from(w) * u64::from(h) * spp => {
-            return Err("strips shorter than the pixels".into());
+            Err("strips shorter than the pixels".into())
         }
-        1 => {}
         // JPEG, the old form's code too: one strip, its header the size.
-        6 | 7 if offsets.len() == 1 => {
-            let bytes = &source.buf()[offsets[0] as usize..(offsets[0] + counts[0]) as usize];
-            // Decoded with the `image` crate rawler's own JPEG strip
-            // decoder calls (one version of it in the build), so the
-            // pixels are those its `preview_image` gives, without its
-            // copy into 16-bit samples and back: a 60 MP preview peaks
-            // near a third of the memory. RGB for three samples, grey
-            // for one, as rawler takes them.
-            let decoded = jpeg_of_size(bytes, (w, h))?;
-            return match (decoded, spp) {
-                (image::DynamicImage::ImageRgb8(rgb), 3) => Ok(rgb),
-                (grey @ image::DynamicImage::ImageLuma8(_), 1) => Ok(grey.to_rgb8()),
-                (other, _) => Err(format!("a JPEG of {:?} for {spp} samples", other.color())),
-            };
-        }
-        c => return Err(format!("compression {c} in {} strips", offsets.len())),
+        1 | 6 | 7 if compression == 1 || offsets.len() == 1 => Ok(DngStrips {
+            spp,
+            compression,
+            offsets,
+            counts,
+        }),
+        c => Err(format!("compression {c} in {} strips", offsets.len())),
     }
-    let samples = match guarded(
-        || None,
-        || ::rawler::decoders::plain_image_from_ifd(ifd, source).map_err(decoder_error),
-    ) {
-        Ok(RawImageData::Integer(v)) => v,
-        Ok(RawImageData::Float(_)) => return Err("float samples".into()),
-        Err(e) => return Err(e.to_string()),
-    };
-    let pixels = w as usize * h as usize;
-    if samples.len() != pixels * spp as usize {
-        return Err(format!("{} samples for {w}x{h}", samples.len()));
+}
+
+/// The file's bytes a decode of `preview`'s `strips` reads, as
+/// `(offset, length)`: a JPEG's one strip, or each strip of samples.
+fn dng_strip_pieces(preview: &DngPreview, strips: &DngStrips) -> Vec<(u64, u64)> {
+    use ::rawler::tags::TiffCommonTag;
+    let base = u64::from(preview.ifd.base);
+    if strips.compression != 1 {
+        return vec![(base + strips.offsets[0], strips.counts[0])];
     }
-    let rgb: Vec<u8> = if spp == 3 {
-        samples.iter().map(|&s| s as u8).collect()
+    sample_strip_pieces(
+        base,
+        &strips.offsets,
+        &strips.counts,
+        (u64::from(preview.width), u64::from(preview.height)),
+        strips.spp * 8,
+        tag_values(preview.ifd, TiffCommonTag::RowsPerStrip)
+            .first()
+            .copied(),
+    )
+}
+
+/// Strips of uncompressed samples as rawler's `strip_data_with_size`
+/// reads them: each from its offset, its count long, or its rows' bytes
+/// where its count says fewer.
+fn sample_strip_pieces(
+    base: u64,
+    offsets: &[u64],
+    counts: &[u64],
+    (width, height): (u64, u64),
+    bits_a_pixel: u64,
+    rows_per_strip: Option<u64>,
+) -> Vec<(u64, u64)> {
+    let row = width.saturating_mul(bits_a_pixel).div_ceil(8);
+    let per = rows_per_strip.unwrap_or(height).min(height).max(1);
+    offsets
+        .iter()
+        .zip(counts)
+        .enumerate()
+        .map(|(i, (&at, &n))| {
+            let rows = per.min(height.saturating_sub((i as u64).saturating_mul(per)));
+            (base.saturating_add(at), n.max(rows.saturating_mul(row)))
+        })
+        .collect()
+}
+
+/// The most strips or tiles of a DNG thumbnail read in pieces: past it,
+/// the file is read whole.
+const MAX_THUMBNAIL_PIECES: usize = 4096;
+
+/// The file's bytes rawler's `thumbnail_image` reads of a DNG whose
+/// root is `root`: the root's strips or tiles when the root is a
+/// thumbnail, else none. `None` for more than [`MAX_THUMBNAIL_PIECES`].
+fn dng_thumbnail_pieces(root: &::rawler::formats::tiff::IFD) -> Option<Vec<(u64, u64)>> {
+    use ::rawler::tags::TiffCommonTag;
+    let thumbnail = root
+        .get_entry(TiffCommonTag::NewSubFileType)
+        .map(|e| e.force_u16(0))
+        == Some(1);
+    if !thumbnail {
+        return Some(Vec::new());
+    }
+    let values = |tag| tag_values(root, tag);
+    let first = |tag| values(tag).first().copied();
+    let strips = root.get_entry(TiffCommonTag::StripOffsets).is_some();
+    let (offsets, counts) = if strips {
+        (
+            values(TiffCommonTag::StripOffsets),
+            values(TiffCommonTag::StripByteCounts),
+        )
     } else {
-        samples.iter().flat_map(|&s| [s as u8; 3]).collect()
+        (
+            values(TiffCommonTag::TileOffsets),
+            values(TiffCommonTag::TileByteCounts),
+        )
     };
-    image::RgbImage::from_raw(w, h, rgb).ok_or_else(|| "no picture".into())
+    if offsets.len() > MAX_THUMBNAIL_PIECES {
+        return None;
+    }
+    let base = u64::from(root.base);
+    if strips && first(TiffCommonTag::Compression).unwrap_or(1) == 1 {
+        let (w, h) = (
+            first(TiffCommonTag::ImageWidth).unwrap_or(0),
+            first(TiffCommonTag::ImageLength).unwrap_or(0),
+        );
+        // Rawler sizes a strip by the tag's bits, but no decompressor
+        // of its takes samples past 32 bits: such a thumbnail fails
+        // whatever its bytes, so 32 bits a sample read is enough.
+        let bits = first(TiffCommonTag::BitsPerSample).unwrap_or(32).min(32);
+        let spp = first(TiffCommonTag::SamplesPerPixel).unwrap_or(1);
+        return Some(sample_strip_pieces(
+            base,
+            &offsets,
+            &counts,
+            (w, h),
+            spp.saturating_mul(bits),
+            first(TiffCommonTag::RowsPerStrip),
+        ));
+    }
+    Some(
+        offsets
+            .iter()
+            .zip(&counts)
+            .map(|(&at, &n)| (base.saturating_add(at), n))
+            .collect(),
+    )
+}
+
+/// What a DNG's directories say is to be read for its preview.
+struct DngPlan {
+    /// The previews' sizes as [`dng_previews_of`] lists them. The file
+    /// is read once, but a preview's strips may fill blocks the
+    /// directories were parsed from as zeros (a value the walk left
+    /// out); a later parse that lists other previews is not the plan's,
+    /// and the file is read whole.
+    sizes: Vec<(u32, u32)>,
+    /// Of those, the ones [`dng_preview`] tries, by their place in the
+    /// list and in its order, each with the pieces its decode reads:
+    /// none for one passed over on its tags alone ([`dng_strips`]).
+    tries: Vec<(usize, Vec<(u64, u64)>)>,
+    /// The pieces of the root's thumbnail ([`dng_thumbnail_pieces`]).
+    thumbnail: Vec<(u64, u64)>,
+}
+
+/// [`DngPlan`] from the directories `source` holds; `None` for a file
+/// rawler takes for no DNG, or a thumbnail of too many pieces.
+fn dng_plan(source: &RawSource, want: PreviewSize) -> Option<DngPlan> {
+    let decoder = ::rawler::get_decoder(source).ok()?;
+    let root = dng_ifd(
+        decoder.as_ref(),
+        source,
+        ::rawler::decoders::WellKnownIFD::Root,
+    )?;
+    let previews = dng_previews_of(&root);
+    let len = source.buf().len() as u64;
+    let tries = dng_attempts(&previews, want)
+        .into_iter()
+        .map(|i| {
+            let preview = &previews[i];
+            let pieces = dng_strips(preview, len)
+                .map_or_else(|_| Vec::new(), |s| dng_strip_pieces(preview, &s));
+            (i, pieces)
+        })
+        .collect();
+    Some(DngPlan {
+        sizes: previews.iter().map(|p| (p.width, p.height)).collect(),
+        tries,
+        thumbnail: dng_thumbnail_pieces(&root)?,
+    })
+}
+
+/// [`dng_preview_in_pieces`] of a reader with no path, for the fuzz
+/// target.
+pub fn dng_preview_in_pieces_from(
+    file: impl std::io::Read + std::io::Seek,
+    len: u64,
+    want: PreviewSize,
+) -> std::io::Result<(Option<Preview>, u64)> {
+    dng_preview_in_pieces(file, len, Path::new("fuzz.dng"), want)
+}
+
+/// [`preview_source`] of whole bytes, as a file read whole gives it:
+/// what [`dng_preview_in_pieces_from`] must match.
+pub fn preview_whole_from(bytes: &[u8], want: PreviewSize) -> Result<Preview> {
+    preview_source(&RawSource::new_from_slice(bytes), true, want)
+}
+
+/// What one look at a DNG's pieces found.
+enum DngStep {
+    /// The picture, and the orientation to show it in.
+    Found(image::RgbImage, Orientation),
+    /// Not this one: the next.
+    Passed,
+    /// The directories parse otherwise than they did for the plan, the
+    /// strips read since having filled some of them: read whole.
+    Changed,
+}
+
+/// The preview of `plan`'s at `at` in its list, or the thumbnail for
+/// `None`, decoded from `source` as [`preview_source`] decodes it.
+fn dng_step(source: &RawSource, want: PreviewSize, plan: &DngPlan, at: Option<usize>) -> DngStep {
+    let Ok(decoder) = ::rawler::get_decoder(source) else {
+        return DngStep::Changed;
+    };
+    let Some(root) = dng_ifd(
+        decoder.as_ref(),
+        source,
+        ::rawler::decoders::WellKnownIFD::Root,
+    ) else {
+        return DngStep::Changed;
+    };
+    let previews = dng_previews_of(&root);
+    if !previews
+        .iter()
+        .map(|p| (p.width, p.height))
+        .eq(plan.sizes.iter().copied())
+    {
+        return DngStep::Changed;
+    }
+    let image = match at {
+        Some(i) => dng_preview_tried(&previews[i], source, want),
+        None => decoder
+            .thumbnail_image(source, &RawDecodeParams::default())
+            .ok()
+            .flatten()
+            .map(|i| i.to_rgb8()),
+    };
+    match image {
+        Some(rgb) => DngStep::Found(rgb, preview_orientation(decoder.as_ref(), source)),
+        None => DngStep::Passed,
+    }
+}
+
+/// A DNG's preview, [`preview_source`]'s answer from the whole file,
+/// read in pieces: its directories as the index reads them
+/// ([`super::sparse::fetch_tiff`]), then each preview [`dng_preview`]
+/// would try, in its order, its strips alone read before it is
+/// decoded, until one decodes; else the root's thumbnail, its strips or
+/// tiles alone read. A scanner's DNG of 375 MB with a 256-pixel
+/// thumbnail costs some hundred KB so.
+///
+/// `None` with the bytes read where the pieces cannot tell: a head no
+/// TIFF's, a walk that left out something rawler reads
+/// ([`super::sparse::Walked::complete`]), a file rawler takes for no
+/// DNG, a panic, or directories that parse otherwise once strips are
+/// read ([`DngPlan::sizes`]); the file is read whole then.
+fn dng_preview_in_pieces<R: std::io::Read + std::io::Seek>(
+    file: R,
+    len: u64,
+    path: &Path,
+    want: PreviewSize,
+) -> std::io::Result<(Option<Preview>, u64)> {
+    let Some(mut sparse) = super::sparse::Sparse::new(file, len) else {
+        return Ok((None, 0));
+    };
+    let complete = super::sparse::fetch_tiff(&mut sparse)?;
+    if let Some(e) = sparse.take_failed() {
+        return Err(e);
+    }
+    if !complete {
+        return Ok((None, sparse.read_so_far()));
+    }
+    let plan = sparse.with_source(path, |source| {
+        guarded(|| None, || Ok(dng_plan(source, want)))
+            .ok()
+            .flatten()
+    });
+    let Some(plan) = plan else {
+        return Ok((None, sparse.read_so_far()));
+    };
+    let steps = plan
+        .tries
+        .iter()
+        .map(|(i, pieces)| (Some(*i), pieces))
+        .chain(std::iter::once((None, &plan.thumbnail)));
+    for (at, pieces) in steps {
+        // Passed over on its tags, which the whole file's read says too.
+        if at.is_some() && pieces.is_empty() {
+            continue;
+        }
+        sparse.fetch_all(pieces)?;
+        let step = sparse.with_source(path, |source| {
+            guarded(|| None, || Ok(dng_step(source, want, &plan, at)))
+        });
+        match step {
+            Ok(DngStep::Found(rgb, orientation)) => {
+                return Ok((Some(Some((rgb, orientation))), sparse.read_so_far()));
+            }
+            Ok(DngStep::Passed) => {}
+            Ok(DngStep::Changed) | Err(_) => return Ok((None, sparse.read_so_far())),
+        }
+    }
+    // Neither a preview nor a thumbnail, as the whole file would say.
+    Ok((Some(None), sparse.read_so_far()))
 }
 
 /// The bytes of the file at `path` its preview is read from, in a
@@ -6176,6 +6530,882 @@ mod tests {
         assert_eq!(probe.iso, Some(800));
         assert_eq!(mosaic, MosaicRead::Mosaic(crate::raw::Mosaic::Bayer));
         assert!(read < bytes.len() as u64 / 2, "{read} of {}", bytes.len());
+    }
+
+    /// A little-endian TIFF built piece by piece, each blob at the end
+    /// of what is written, so its offset is known as it goes.
+    struct HandTiff(Vec<u8>);
+
+    /// A directory entry: its tag, its type (BYTE 1, ASCII 2, SHORT 3,
+    /// LONG 4), and its values.
+    type HandEntry = (u16, u16, Vec<u32>);
+
+    impl HandTiff {
+        fn new() -> Self {
+            HandTiff(b"II\x2a\x00\0\0\0\0".to_vec())
+        }
+
+        fn blob(&mut self, bytes: &[u8]) -> u32 {
+            if self.0.len() % 2 == 1 {
+                self.0.push(0);
+            }
+            let at = self.0.len() as u32;
+            self.0.extend_from_slice(bytes);
+            at
+        }
+
+        /// A directory of `entries`, its values outside it written first,
+        /// pointing at `next`.
+        fn ifd(&mut self, entries: &[HandEntry], next: u32) -> u32 {
+            let mut entries = entries.to_vec();
+            entries.sort_by_key(|e| e.0);
+            let mut fields = Vec::new();
+            for (tag, kind, values) in &entries {
+                let bytes: Vec<u8> = values
+                    .iter()
+                    .flat_map(|&v| match kind {
+                        1 | 2 => vec![v as u8],
+                        3 => (v as u16).to_le_bytes().to_vec(),
+                        _ => v.to_le_bytes().to_vec(),
+                    })
+                    .collect();
+                // UNDEFINED as `[count, offset]`: bytes written elsewhere.
+                if *kind == 7 {
+                    fields.push((*tag, 7, values[0], values[1].to_le_bytes().to_vec()));
+                    continue;
+                }
+                let field = if bytes.len() <= 4 {
+                    let mut b = bytes;
+                    b.resize(4, 0);
+                    b
+                } else {
+                    self.blob(&bytes).to_le_bytes().to_vec()
+                };
+                fields.push((*tag, *kind, values.len() as u32, field));
+            }
+            let mut dir = (fields.len() as u16).to_le_bytes().to_vec();
+            for (tag, kind, n, field) in fields {
+                dir.extend(tag.to_le_bytes());
+                dir.extend(kind.to_le_bytes());
+                dir.extend(n.to_le_bytes());
+                dir.extend(field);
+            }
+            dir.extend(next.to_le_bytes());
+            self.blob(&dir)
+        }
+    }
+
+    /// How a hand-built DNG's preview is stored.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Stored {
+        /// A JPEG in one strip.
+        Jpeg,
+        /// 8-bit RGB samples in strips of this many rows.
+        Strips(u32),
+        /// 8-bit RGB samples in 16-pixel tiles.
+        Tiles,
+    }
+
+    /// A DNG laid out as the shapes the preview's pieces must read
+    /// alike: a root thumbnail of `thumb` (none for `None`), a raw of
+    /// `raw_len` bytes of three-channel linear samples (a scanner's)
+    /// first in its `SubIFDs`, then a preview of each of `previews`;
+    /// the thumbnail and previews' bytes and every directory past the
+    /// raw at the file's end when `at_end`, else ahead of it; IFD0 turned
+    /// as `orientation`, its next directory one with a garbage tag when
+    /// `bad_next`.
+    ///
+    /// Crafted: the raw's pointer listed `raw_repeats` times before the
+    /// previews'; each preview's directory padded with `padding` entries
+    /// of no meaning past its own; `undefined_subs` makes the root's
+    /// `SubIFDs` one UNDEFINED value at the first preview's directory;
+    /// `gap` bytes of filler each side of every preview's directory.
+    #[derive(Clone)]
+    struct HandDng {
+        thumb: Option<(u32, u32, Stored)>,
+        raw_len: usize,
+        previews: Vec<(u32, u32, Stored)>,
+        at_end: bool,
+        orientation: u16,
+        bad_next: bool,
+        raw_repeats: usize,
+        padding: u16,
+        undefined_subs: bool,
+        gap: usize,
+    }
+
+    impl HandDng {
+        fn scanner(raw_len: usize) -> Self {
+            HandDng {
+                thumb: Some((256, 171, Stored::Strips(171))),
+                raw_len,
+                previews: Vec::new(),
+                at_end: false,
+                orientation: 1,
+                bad_next: false,
+                raw_repeats: 1,
+                padding: 0,
+                undefined_subs: false,
+                gap: 0,
+            }
+        }
+
+        fn bytes(&self) -> Vec<u8> {
+            let rgb = |w: u32, h: u32, seed: u32| {
+                image::RgbImage::from_fn(w, h, |x, y| {
+                    image::Rgb([(x * 3 + seed) as u8, (y * 5) as u8, (x ^ y) as u8])
+                })
+            };
+            // A picture's entries and its bytes' pieces.
+            let stored = |t: &mut HandTiff, w: u32, h: u32, how: Stored, seed: u32| {
+                let mut e: Vec<HandEntry> = vec![
+                    (0x0100, 4, vec![w]),
+                    (0x0101, 4, vec![h]),
+                    (0x0102, 3, vec![8, 8, 8]),
+                    (0x0115, 3, vec![3]),
+                ];
+                let pixels = rgb(w, h, seed);
+                match how {
+                    Stored::Jpeg => {
+                        let mut out = std::io::Cursor::new(Vec::new());
+                        image::DynamicImage::ImageRgb8(pixels)
+                            .write_to(&mut out, image::ImageFormat::Jpeg)
+                            .unwrap();
+                        let jpeg = out.into_inner();
+                        let at = t.blob(&jpeg);
+                        e.extend([
+                            (0x0103, 3, vec![7]),
+                            (0x0106, 3, vec![6]),
+                            (0x0111, 4, vec![at]),
+                            (0x0116, 4, vec![h]),
+                            (0x0117, 4, vec![jpeg.len() as u32]),
+                        ]);
+                    }
+                    Stored::Strips(rows) => {
+                        let row = (w * 3) as usize;
+                        let (mut offsets, mut counts) = (Vec::new(), Vec::new());
+                        for chunk in pixels.as_raw().chunks(row * rows as usize) {
+                            offsets.push(t.blob(chunk));
+                            counts.push(chunk.len() as u32);
+                        }
+                        e.extend([
+                            (0x0103, 3, vec![1]),
+                            (0x0106, 3, vec![2]),
+                            (0x0111, 4, offsets),
+                            (0x0116, 4, vec![rows]),
+                            (0x0117, 4, counts),
+                        ]);
+                    }
+                    Stored::Tiles => {
+                        const T: u32 = 16;
+                        let (mut offsets, mut counts) = (Vec::new(), Vec::new());
+                        for ty in 0..h.div_ceil(T) {
+                            for tx in 0..w.div_ceil(T) {
+                                let mut tile = Vec::new();
+                                for y in ty * T..ty * T + T {
+                                    for x in tx * T..tx * T + T {
+                                        let p = if x < w && y < h {
+                                            pixels.get_pixel(x, y).0
+                                        } else {
+                                            [0; 3]
+                                        };
+                                        tile.extend(p);
+                                    }
+                                }
+                                offsets.push(t.blob(&tile));
+                                counts.push(tile.len() as u32);
+                            }
+                        }
+                        e.extend([
+                            (0x0103, 3, vec![1]),
+                            (0x0106, 3, vec![2]),
+                            (0x0142, 4, vec![T]),
+                            (0x0143, 4, vec![T]),
+                            (0x0144, 4, offsets),
+                            (0x0145, 4, counts),
+                        ]);
+                    }
+                }
+                e
+            };
+            let mut t = HandTiff::new();
+            let raw: Vec<u8> = (0..self.raw_len).map(|i| (i % 251) as u8).collect();
+            let raw_at = if self.at_end { t.blob(&raw) } else { 0 };
+            let thumb = self.thumb.map(|(w, h, how)| stored(&mut t, w, h, how, 0));
+            let previews: Vec<_> = self
+                .previews
+                .iter()
+                .enumerate()
+                .map(|(i, &(w, h, how))| stored(&mut t, w, h, how, 40 * (i as u32 + 1)))
+                .collect();
+            // Ahead of the raw: the raw a MB in, past all of these.
+            let raw_at = if self.at_end { raw_at } else { 1 << 20 };
+            let (rw, rh) = (1000, (self.raw_len / 6000).max(1) as u32);
+            let mut subs = vec![t.ifd(
+                &[
+                    (0x00fe, 4, vec![0]),
+                    (0x0100, 4, vec![rw]),
+                    (0x0101, 4, vec![rh]),
+                    (0x0102, 3, vec![16, 16, 16]),
+                    (0x0103, 3, vec![1]),
+                    (0x0106, 3, vec![34892]),
+                    (0x0111, 4, vec![raw_at]),
+                    (0x0115, 3, vec![3]),
+                    (0x0116, 4, vec![rh]),
+                    (0x0117, 4, vec![self.raw_len as u32]),
+                ],
+                0,
+            )];
+            subs.extend(std::iter::repeat_n(subs[0], self.raw_repeats - 1));
+            let mut preview_ifds = Vec::new();
+            for mut e in previews {
+                e.push((0x00fe, 4, vec![1]));
+                e.extend((0..self.padding).map(|i| (0xd000 + i, 3, vec![u32::from(i)])));
+                t.blob(&vec![0; self.gap]);
+                let at = t.ifd(&e, 0);
+                preview_ifds.push((at, 2 + 12 * e.len() as u32 + 4));
+                subs.push(at);
+            }
+            t.blob(&vec![0; self.gap]);
+            let subs_entry: HandEntry = match (self.undefined_subs, preview_ifds.first()) {
+                (true, Some(&(at, len))) => (0x014a, 7, vec![len, at]),
+                _ => (0x014a, 4, subs),
+            };
+            let mut root: Vec<HandEntry> = vec![
+                (0x010f, 2, b"Scan\0".iter().map(|&b| u32::from(b)).collect()),
+                (0x0110, 2, b"Hand\0".iter().map(|&b| u32::from(b)).collect()),
+                (0x0112, 3, vec![u32::from(self.orientation)]),
+                subs_entry,
+                (0xc612, 1, vec![1, 4, 0, 0]),
+                (
+                    0xc614,
+                    2,
+                    b"Hand Scan\0".iter().map(|&b| u32::from(b)).collect(),
+                ),
+            ];
+            match thumb {
+                Some(e) => {
+                    root.extend(e);
+                    root.push((0x00fe, 4, vec![1]));
+                }
+                None => root.push((0x00fe, 4, vec![0])),
+            }
+            // A directory of a garbage tag (of no type) and one more.
+            let next = if self.bad_next {
+                let mut garbage = 2u16.to_le_bytes().to_vec();
+                for (tag, kind, value) in [(0x1234u16, 99u16, 5u32), (0x9999, 4, 7)] {
+                    garbage.extend(tag.to_le_bytes());
+                    garbage.extend(kind.to_le_bytes());
+                    garbage.extend(1u32.to_le_bytes());
+                    garbage.extend(value.to_le_bytes());
+                }
+                garbage.extend(0u32.to_le_bytes());
+                t.blob(&garbage)
+            } else {
+                0
+            };
+            let ifd0 = t.ifd(&root, next);
+            t.0[4..8].copy_from_slice(&ifd0.to_le_bytes());
+            if !self.at_end {
+                assert!(t.0.len() <= raw_at as usize, "{} past the raw", t.0.len());
+                t.0.resize(raw_at as usize, 0);
+                t.0.extend_from_slice(&raw);
+            }
+            t.0
+        }
+    }
+
+    /// A reader that counts the bytes read through it.
+    struct Counted<R> {
+        inner: R,
+        read: std::rc::Rc<std::cell::Cell<u64>>,
+    }
+
+    impl<R: std::io::Read> std::io::Read for Counted<R> {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.inner.read(out)?;
+            self.read.set(self.read.get() + n as u64);
+            Ok(n)
+        }
+    }
+
+    impl<R: std::io::Seek> std::io::Seek for Counted<R> {
+        fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
+
+    /// `bytes`' preview for `want` from the whole file, as it always
+    /// was read, and from its pieces, with the bytes the pieces read
+    /// as the reader under them counted them.
+    fn previews_whole_and_pieces(
+        bytes: &[u8],
+        want: PreviewSize,
+    ) -> (Preview, Option<Preview>, u64) {
+        let whole = preview_source(&RawSource::new_from_slice(bytes), true, want)
+            .unwrap_or_else(|e| panic!("{want:?} from the whole file: {e}"));
+        let read = std::rc::Rc::new(std::cell::Cell::new(0));
+        let file = Counted {
+            inner: std::io::Cursor::new(bytes.to_vec()),
+            read: read.clone(),
+        };
+        let (pieces, said) =
+            dng_preview_in_pieces(file, bytes.len() as u64, Path::new("hand.dng"), want).unwrap();
+        assert_eq!(said, read.get(), "the bytes said read are those read");
+        (whole, pieces, read.get())
+    }
+
+    /// Every shape of DNG gives from its pieces the preview its whole
+    /// file gives, pixel for pixel and turned alike: a camera's medium
+    /// JPEG in a `SubIFDs` entry; a converter's several, picked by size;
+    /// a scanner's lone uncompressed thumbnail; previews and thumbnails
+    /// in strips and in tiles (a tiled preview passed over, a tiled
+    /// thumbnail read); everything at the file's end; and a next
+    /// directory with a garbage tag, which rawler passes over. Each reads
+    /// a small part of the file.
+    #[test]
+    fn a_dngs_preview_from_its_pieces_is_the_whole_files() {
+        use PreviewSize::{AtLeast, Largest};
+        let raw_len = 8 << 20;
+        let camera = HandDng {
+            thumb: Some((160, 120, Stored::Strips(120))),
+            previews: vec![(1024, 768, Stored::Jpeg)],
+            ..HandDng::scanner(raw_len)
+        };
+        let converter = HandDng {
+            thumb: Some((256, 171, Stored::Strips(16))),
+            previews: vec![
+                (1024, 683, Stored::Jpeg),
+                (400, 267, Stored::Jpeg),
+                (2048, 1365, Stored::Jpeg),
+            ],
+            orientation: 6,
+            ..HandDng::scanner(raw_len)
+        };
+        let tiled = HandDng {
+            thumb: Some((100, 70, Stored::Tiles)),
+            previews: vec![(600, 400, Stored::Tiles)],
+            ..HandDng::scanner(raw_len)
+        };
+        let striped = HandDng {
+            previews: vec![(300, 200, Stored::Strips(7)), (64, 48, Stored::Jpeg)],
+            thumb: None,
+            ..HandDng::scanner(raw_len)
+        };
+        let shapes = [
+            ("camera", camera),
+            ("converter", converter),
+            ("scanner", HandDng::scanner(raw_len)),
+            ("tiled", tiled),
+            ("striped", striped),
+        ];
+        let mut seen = 0;
+        for (name, shape) in shapes {
+            for (at_end, bad_next) in [(false, false), (true, false), (false, true)] {
+                let dng = HandDng {
+                    at_end,
+                    bad_next,
+                    ..shape.clone()
+                };
+                let bytes = dng.bytes();
+                for want in [
+                    Largest,
+                    AtLeast(1),
+                    AtLeast(300),
+                    AtLeast(500),
+                    AtLeast(5000),
+                ] {
+                    let case = format!("{name} at_end {at_end} bad_next {bad_next} {want:?}");
+                    let (whole, pieces, read) = previews_whole_and_pieces(&bytes, want);
+                    let whole = whole.unwrap_or_else(|| panic!("{case}: no preview"));
+                    let pieces = pieces.unwrap_or_else(|| panic!("{case}: read whole"));
+                    let pieces = pieces.unwrap_or_else(|| panic!("{case}: none"));
+                    assert_eq!(pieces.1, whole.1, "{case}");
+                    assert!(pieces.0 == whole.0, "{case}: other pixels");
+                    assert!(read < bytes.len() as u64 / 4, "{case}: {read}");
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 5 * 3 * 5);
+        // What was picked, so the shapes test what they say.
+        let size = |d: &HandDng, want| {
+            previews_whole_and_pieces(&d.bytes(), want)
+                .0
+                .map(|(rgb, o)| (rgb.dimensions(), o))
+        };
+        let scanner = HandDng::scanner(raw_len);
+        assert_eq!(
+            size(&scanner, Largest),
+            Some(((256, 171), Orientation::Normal))
+        );
+        let converter = HandDng {
+            previews: vec![
+                (1024, 683, Stored::Jpeg),
+                (400, 267, Stored::Jpeg),
+                (2048, 1365, Stored::Jpeg),
+            ],
+            orientation: 6,
+            ..HandDng::scanner(raw_len)
+        };
+        assert_eq!(
+            size(&converter, Largest),
+            Some(((2048, 1365), Orientation::Rotate90))
+        );
+        assert_eq!(size(&converter, AtLeast(500)).unwrap().0, (1024, 683));
+        let tiled = HandDng {
+            thumb: Some((100, 70, Stored::Tiles)),
+            previews: vec![(600, 400, Stored::Tiles)],
+            ..HandDng::scanner(raw_len)
+        };
+        assert_eq!(size(&tiled, Largest).unwrap().0, (100, 70));
+    }
+
+    /// A DNG as rawler's writer makes one (a converter's thumbnail on its
+    /// root, JPEG previews after the raw), its previews spoiled each way:
+    /// the pieces give what the whole file gives, the thumbnail when no
+    /// preview holds up.
+    #[test]
+    fn a_written_dngs_preview_from_its_pieces_is_the_whole_files() {
+        use PreviewSize::{AtLeast, Largest};
+        let mut files = vec![
+            dng_with_previews(&[]),
+            dng_with_previews(&[(400, 300, Spoil::None)]),
+        ];
+        for spoil in [
+            Spoil::Outside,
+            Spoil::Empty,
+            Spoil::Absurd,
+            Spoil::NotJpeg,
+            Spoil::Lying,
+        ] {
+            files.push(dng_with_previews(&[
+                (40, 30, Spoil::None),
+                (400, 300, spoil),
+                (200, 150, Spoil::None),
+            ]));
+            files.push(dng_with_previews(&[(400, 300, spoil)]));
+        }
+        for (i, bytes) in files.iter().enumerate() {
+            for want in [Largest, AtLeast(10), AtLeast(300)] {
+                let (whole, pieces, _) = previews_whole_and_pieces(bytes, want);
+                let pieces = pieces.unwrap_or_else(|| panic!("{i} {want:?}: read whole"));
+                assert!(whole.is_some(), "{i}");
+                assert!(pieces == whole, "{i} {want:?}");
+            }
+        }
+    }
+
+    /// A scanner's DNG of 64 MB with only its 256-pixel thumbnail: its
+    /// preview through the file reads under 1% of it and the thumbnail's
+    /// 131 KB, where it read all of it before.
+    #[test]
+    fn a_scanners_dng_preview_reads_a_sliver_of_it() {
+        let dir = Scratch::new("dng-pieces");
+        let bytes = HandDng::scanner(64 << 20).bytes();
+        let len = bytes.len() as u64;
+        let path = dir.0.join("scan.dng");
+        std::fs::write(&path, &bytes).unwrap();
+        let (preview, read) = preview_counted(&path, PreviewSize::AtLeast(512)).unwrap();
+        let (rgb, _) = preview.unwrap();
+        assert_eq!(rgb.dimensions(), (256, 171));
+        let thumbnail = 256 * 171 * 3;
+        assert!(read < len / 100 + thumbnail, "{read} of {len}");
+        let whole = preview_source(
+            &read_whole(&path).unwrap().0,
+            true,
+            PreviewSize::AtLeast(512),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(whole.0 == rgb);
+    }
+
+    /// A DNG of a 64x48 root thumbnail and a 128x96 uncompressed
+    /// preview past 80 KB of padding, `preview_extra` in the preview's
+    /// directory and `root_extra(t)` in the root's.
+    fn bulk_dng(
+        preview_extra: Vec<HandEntry>,
+        root_extra: impl FnOnce(&mut HandTiff) -> Vec<HandEntry>,
+    ) -> Vec<u8> {
+        let mut t = HandTiff::new();
+        let thumb: Vec<u8> = (0..64 * 48 * 3).map(|i| (i % 200) as u8).collect();
+        let thumb_at = t.blob(&thumb);
+        let prev: Vec<u8> = (0..128 * 96 * 3).map(|i| (i % 97) as u8 + 50).collect();
+        let prev_at = t.blob(&prev);
+        t.blob(&vec![7u8; 80 * 1024]);
+        let raw: Vec<u8> = (0..6000u32).map(|i| (i % 251) as u8).collect();
+        let raw_at = t.blob(&raw);
+        let raw_ifd = t.ifd(
+            &[
+                (0x00fe, 4, vec![0]),
+                (0x0100, 4, vec![1000]),
+                (0x0101, 4, vec![1]),
+                (0x0102, 3, vec![16, 16, 16]),
+                (0x0103, 3, vec![1]),
+                (0x0106, 3, vec![34892]),
+                (0x0111, 4, vec![raw_at]),
+                (0x0115, 3, vec![3]),
+                (0x0116, 4, vec![1]),
+                (0x0117, 4, vec![6000]),
+            ],
+            0,
+        );
+        t.blob(&vec![7u8; 16384]);
+        let mut pe: Vec<HandEntry> = vec![
+            (0x00fe, 4, vec![1]),
+            (0x0100, 4, vec![128]),
+            (0x0101, 4, vec![96]),
+            (0x0102, 3, vec![8]),
+            (0x0103, 3, vec![1]),
+            (0x0106, 3, vec![2]),
+            (0x0111, 4, vec![prev_at]),
+            (0x0115, 3, vec![3]),
+            (0x0116, 4, vec![96]),
+            (0x0117, 4, vec![prev.len() as u32]),
+        ];
+        pe.extend(preview_extra);
+        let preview_ifd = t.ifd(&pe, 0);
+        t.blob(&vec![7u8; 16384]);
+        let mut root: Vec<HandEntry> = vec![
+            (0x00fe, 4, vec![1]),
+            (0x0100, 4, vec![64]),
+            (0x0101, 4, vec![48]),
+            (0x0102, 3, vec![8]),
+            (0x0103, 3, vec![1]),
+            (0x0106, 3, vec![2]),
+            (0x0111, 4, vec![thumb_at]),
+            (0x0112, 3, vec![1]),
+            (0x0115, 3, vec![3]),
+            (0x0116, 4, vec![48]),
+            (0x0117, 4, vec![thumb.len() as u32]),
+            (0x014a, 4, vec![raw_ifd, preview_ifd]),
+            (0xc612, 1, vec![1, 4, 0, 0]),
+        ];
+        root.extend(root_extra(&mut t));
+        let ifd0 = t.ifd(&root, 0);
+        t.0[4..8].copy_from_slice(&ifd0.to_le_bytes());
+        t.0.extend(vec![9u8; 64 * 1024]);
+        t.0
+    }
+
+    /// A bulk value the walk leaves out makes the file read whole, but
+    /// for a tag no preview depends on: a long `RowInterleaveFactor`
+    /// in the preview's directory and an `ExifIFD` pointer listed past
+    /// 256 KB are read whole, a long XMP packet in pieces.
+    #[test]
+    fn a_dngs_bulk_value_the_walk_leaves_out_reads_it_whole() {
+        let exif_pointer = |t: &mut HandTiff| {
+            let exif = t.ifd(&[(0x0112, 3, vec![6])], 0);
+            t.blob(&vec![7u8; 16384]);
+            vec![(0x8769, 4, vec![exif; 70_000])]
+        };
+        let cases = [
+            ("plain", bulk_dng(vec![], |_| vec![]), true),
+            (
+                "row interleave",
+                bulk_dng(vec![(0xc71f, 4, vec![1; 70_000])], |_| vec![]),
+                false,
+            ),
+            ("exif pointer", bulk_dng(vec![], exif_pointer), false),
+            (
+                "xmp",
+                bulk_dng(vec![], |_| vec![(0x02bc, 1, vec![32; 300_000])]),
+                true,
+            ),
+        ];
+        for (name, bytes, in_pieces) in cases {
+            let (whole, pieces, _) = previews_whole_and_pieces(&bytes, PreviewSize::Largest);
+            let size = whole.as_ref().map(|(rgb, _)| rgb.dimensions());
+            assert_eq!(size, Some((128, 96)), "{name}");
+            assert_eq!(pieces.is_some(), in_pieces, "{name}");
+            if let Some(pieces) = pieces {
+                assert!(pieces == whole, "{name}");
+            }
+        }
+    }
+
+    /// With `GREYCARD_DNG_CENSUS` a folder: every DNG under it read in
+    /// pieces against its whole file, required to agree, and those read
+    /// whole counted with what the walk left out. Ignored, since it
+    /// wants the samples.
+    #[test]
+    #[ignore]
+    fn dng_pieces_census() {
+        let root = std::env::var_os("GREYCARD_DNG_CENSUS").expect("GREYCARD_DNG_CENSUS");
+        let mut todo = vec![std::path::PathBuf::from(root)];
+        let mut paths = Vec::new();
+        while let Some(dir) = todo.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if entry.file_type().unwrap().is_dir() {
+                    todo.push(path);
+                } else if is_dng(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+        paths.sort();
+        let (mut pieces_n, mut whole_n, mut failed, mut read_all, mut len_all) = (0, 0, 0, 0, 0);
+        let mut causes = std::collections::BTreeMap::new();
+        for path in &paths {
+            let len = std::fs::metadata(path).unwrap().len();
+            let file = std::fs::File::open(path).unwrap();
+            let pieces = dng_preview_in_pieces(file, len, path, PreviewSize::Largest);
+            let whole = std::fs::read(path)
+                .map_err(Error::from)
+                .and_then(|bytes| preview_whole_from(&bytes, PreviewSize::Largest));
+            match (pieces, whole) {
+                (Ok((Some(p), read)), Ok(w)) => {
+                    assert!(p == w, "{}", path.display());
+                    pieces_n += 1;
+                    read_all += read;
+                    len_all += len;
+                    eprintln!("pieces {read:>10} of {len:>10} {}", path.display());
+                }
+                (Ok((None, _)), w) => {
+                    whole_n += 1;
+                    let w = match w {
+                        Ok(Some((rgb, _))) => format!("{:?}", rgb.dimensions()),
+                        Ok(None) => "none".to_string(),
+                        Err(e) => e.to_string(),
+                    };
+                    let file = std::fs::File::open(path).unwrap();
+                    let mut sparse = super::super::sparse::Sparse::new(file, len).unwrap();
+                    sparse.fetch(0, super::super::sparse::HEAD).ok();
+                    let cause = match super::super::sparse::tiff(&mut sparse, 0, &[]) {
+                        Ok(Some(w)) => match w.left_out {
+                            Some((why, tag)) => format!("{why} {tag:#06x}"),
+                            None => "the plan".to_string(),
+                        },
+                        _ => "no TIFF".to_string(),
+                    };
+                    eprintln!("whole ({cause}, whole {w}) {}", path.display());
+                    *causes.entry(cause).or_insert(0) += 1;
+                }
+                (p, w) => {
+                    failed += 1;
+                    eprintln!(
+                        "failed pieces {:?} whole {:?} {}",
+                        p.map(|(p, _)| p.is_some()),
+                        w.map(|w| w.is_some()),
+                        path.display()
+                    );
+                }
+            }
+        }
+        eprintln!(
+            "{} DNGs: {pieces_n} in pieces ({read_all} of {len_all} bytes read), {whole_n} whole, \
+             {failed} failed; whole for {causes:?}",
+            paths.len()
+        );
+    }
+
+    /// Writes the `dng_preview_pieces` fuzz target's seeds into the
+    /// folder `GREYCARD_PREVIEW_SEEDS` names (fuzz/README.md): small
+    /// hand DNGs as `seed-*`, the larger bulk ones as `probe-*`. Each
+    /// starts with the target's byte for the size wanted.
+    #[test]
+    #[ignore]
+    fn write_dng_preview_seeds() {
+        let dir = std::path::PathBuf::from(
+            std::env::var_os("GREYCARD_PREVIEW_SEEDS")
+                .expect("GREYCARD_PREVIEW_SEEDS names a folder"),
+        );
+        std::fs::create_dir_all(&dir).unwrap();
+        let small = HandDng {
+            thumb: Some((32, 24, Stored::Strips(8))),
+            previews: vec![(64, 48, Stored::Strips(16))],
+            at_end: true,
+            ..HandDng::scanner(6000)
+        };
+        let seeds = [
+            ("seed-strips", 0, small.clone()),
+            (
+                "seed-jpeg-and-tiles",
+                3,
+                HandDng {
+                    previews: vec![(64, 48, Stored::Jpeg), (48, 32, Stored::Tiles)],
+                    ..small.clone()
+                },
+            ),
+            (
+                "seed-thumbnail-turned",
+                0,
+                HandDng {
+                    previews: Vec::new(),
+                    orientation: 6,
+                    bad_next: true,
+                    ..small.clone()
+                },
+            ),
+            (
+                "seed-repeats",
+                0,
+                HandDng {
+                    raw_repeats: 3,
+                    ..small.clone()
+                },
+            ),
+            (
+                "seed-undefined-subs",
+                0,
+                HandDng {
+                    undefined_subs: true,
+                    ..small.clone()
+                },
+            ),
+        ];
+        // Each as the target takes it, its pieces the whole file's.
+        let write = |name: &str, want: u8, bytes: Vec<u8>| {
+            let size = match want {
+                0 => PreviewSize::Largest,
+                n => PreviewSize::AtLeast(u32::from(n) * 16),
+            };
+            let (whole, pieces, _) = previews_whole_and_pieces(&bytes, size);
+            assert!(pieces.is_none_or(|p| p == whole), "{name}");
+            std::fs::write(dir.join(name), [vec![want], bytes].concat()).unwrap();
+        };
+        for (name, want, dng) in seeds {
+            write(name, want, dng.bytes());
+        }
+        write("probe-plain", 0, bulk_dng(vec![], |_| vec![]));
+        write(
+            "probe-row-interleave",
+            0,
+            bulk_dng(vec![(0xc71f, 4, vec![1; 70_000])], |_| vec![]),
+        );
+        write(
+            "probe-xmp",
+            0,
+            bulk_dng(vec![], |_| vec![(0x02bc, 1, vec![32; 300_000])]),
+        );
+    }
+
+    /// Files crafted so the directory walk could cover less than
+    /// rawler parses: the pieces give the whole file's preview, or read
+    /// the file whole. The raw listed 64 times before the preview, its
+    /// directory blocks away from any other (rawler drops the repeats
+    /// before its cap of 64, and so does the walk) is read in pieces; a preview directory of 4100 entries
+    /// (rawler reads the first 4096, the walk none), `SubIFDs` of type
+    /// UNDEFINED (rawler follows it, the walk does not), and strip
+    /// offsets past 256 KB (a value the walk leaves out) are read whole.
+    #[test]
+    fn a_dng_crafted_past_the_walk_reads_as_its_whole_file() {
+        let dir = Scratch::new("dng-pieces-crafted");
+        let base = HandDng {
+            thumb: Some((64, 48, Stored::Strips(48))),
+            previews: vec![(512, 384, Stored::Jpeg)],
+            at_end: true,
+            ..HandDng::scanner(1 << 20)
+        };
+        let cases = [
+            (
+                "repeats",
+                HandDng {
+                    raw_repeats: 64,
+                    gap: 8192,
+                    ..base.clone()
+                },
+                true,
+            ),
+            (
+                "entries",
+                HandDng {
+                    padding: 4100,
+                    ..base.clone()
+                },
+                false,
+            ),
+            (
+                "undefined",
+                HandDng {
+                    undefined_subs: true,
+                    ..base.clone()
+                },
+                false,
+            ),
+            (
+                "offsets",
+                HandDng {
+                    previews: vec![(1, 70_000, Stored::Strips(1))],
+                    ..base.clone()
+                },
+                false,
+            ),
+        ];
+        for (name, dng, in_pieces) in cases {
+            let bytes = dng.bytes();
+            let want = PreviewSize::Largest;
+            let (whole, pieces, _) = previews_whole_and_pieces(&bytes, want);
+            let size = whole.as_ref().map(|(rgb, _)| rgb.dimensions());
+            assert!(size.is_some_and(|s| s != (64, 48)), "{name}: {size:?}");
+            assert_eq!(pieces.is_some(), in_pieces, "{name}");
+            if let Some(pieces) = pieces {
+                assert!(pieces == whole, "{name}");
+            }
+            let path = dir.0.join(format!("{name}.dng"));
+            std::fs::write(&path, &bytes).unwrap();
+            let (preview, _) = preview_counted(&path, want).unwrap();
+            assert!(preview == whole, "{name}");
+        }
+    }
+
+    /// What its pieces cannot tell is read whole, with the same answer:
+    /// a `.dng` that is a TIFF and no DNG, a thumbnail of more strips
+    /// than are read so, and a next directory past the file's end.
+    #[test]
+    fn a_dng_its_pieces_cannot_tell_is_read_whole() {
+        let dir = Scratch::new("dng-pieces-whole");
+        // No DNGVersion: a TIFF rawler takes for no DNG.
+        let mut plain = HandDng::scanner(1 << 20).bytes();
+        let ifd0 = u32::from_le_bytes(plain[4..8].try_into().unwrap()) as usize;
+        let count = u16::from_le_bytes([plain[ifd0], plain[ifd0 + 1]]) as usize;
+        for e in 0..count {
+            let at = ifd0 + 2 + 12 * e;
+            if plain[at..at + 2] == 0xc612u16.to_le_bytes() {
+                plain[at..at + 2].copy_from_slice(&0xc7ffu16.to_le_bytes());
+            }
+        }
+        // A thumbnail of a strip a row, past the most read in pieces.
+        let many = HandDng {
+            thumb: Some((8, MAX_THUMBNAIL_PIECES as u32 + 1, Stored::Strips(1))),
+            ..HandDng::scanner(1 << 20)
+        }
+        .bytes();
+        // A next directory past the file's end, which rawler's TIFF
+        // reader refuses, the whole file's read too.
+        let mut past = HandDng::scanner(1 << 20).bytes();
+        let ifd0 = u32::from_le_bytes(past[4..8].try_into().unwrap()) as usize;
+        let count = u16::from_le_bytes([past[ifd0], past[ifd0 + 1]]) as usize;
+        let next = ifd0 + 2 + 12 * count;
+        past[next..next + 4].copy_from_slice(&0xffff_fff0u32.to_le_bytes());
+        for (name, bytes) in [("plain", plain), ("many", many), ("past", past)] {
+            let want = PreviewSize::Largest;
+            let (pieces, read) = dng_preview_in_pieces(
+                std::io::Cursor::new(bytes.clone()),
+                bytes.len() as u64,
+                Path::new("hand.dng"),
+                want,
+            )
+            .unwrap();
+            assert!(pieces.is_none(), "{name}: told by its pieces");
+            assert!(read < bytes.len() as u64 / 4, "{name}: {read}");
+            let whole = preview_source(&RawSource::new_from_slice(&bytes), true, want)
+                .map_err(|e| e.to_string());
+            let path = dir.0.join(format!("{name}.dng"));
+            std::fs::write(&path, &bytes).unwrap();
+            let read_whole = std::cell::Cell::new(0);
+            let preview = preview_counted(&path, want).map(|(p, read)| {
+                read_whole.set(read);
+                p
+            });
+            assert!(preview.map_err(|e| e.to_string()) == whole, "{name}");
+            if name == "many" {
+                assert!(whole.unwrap().is_some());
+                assert!(read_whole.get() >= bytes.len() as u64, "{name}");
+            }
+        }
     }
 
     /// A synthetic 128x96 mosaic written as a GPR by GoPro's own

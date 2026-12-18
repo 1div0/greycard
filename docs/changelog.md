@@ -122,6 +122,8 @@ design note behind it.
 
 ### Library
 
+- A DNG's thumbnail and preview read only the preview's part of the file, about a twentieth of it, which is quicker over a network share
+  ([§952](https://github.com/jessolmstead/greycard/blob/master/docs/notes/952-a-dngs-preview-read-by-its-pieces.md)).
 - A folder added to the library is indexed right away, ahead of the launch's re-check of large folders already known (issue 389)
   ([§950](https://github.com/jessolmstead/greycard/blob/master/docs/notes/950-roots-never-walked-go-first.md)).
 - Thumbnails and previews made in the background wait their turn for memory, so a folder of very large scans no longer gets the editor killed (issue 328)

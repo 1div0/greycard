@@ -963,3 +963,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§949. A faster move into the working space](notes/949-a-faster-move-into-the-working-space.md) (2026-12-17)
 - [§950. Roots never walked go first](notes/950-roots-never-walked-go-first.md) (2026-12-18)
 - [§951. The profile always embedded outside sRGB](notes/951-the-profile-always-embedded-outside-srgb.md) (2026-12-18)
+- [§952. A DNG's preview read by its pieces](notes/952-a-dngs-preview-read-by-its-pieces.md) (2026-12-18)

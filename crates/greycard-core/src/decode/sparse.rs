@@ -61,6 +61,12 @@ pub(crate) struct Sparse<R> {
     pos: u64,
     /// Bytes read from the file.
     read: u64,
+    /// How many of `have` are true: all of them, and a fetch is done
+    /// before it looks.
+    held: usize,
+    /// Blocks looked at by fetches, for a test that a list of pieces
+    /// costs its blocks and not its length.
+    checks: u64,
     /// The first read the file failed (a share gone, no permission)
     /// since [`Sparse::take_failed`], as against a piece asked for past
     /// its end: for a walk that tells its caller nothing of an error.
@@ -88,6 +94,8 @@ impl<R: Read + Seek> Sparse<R> {
             have: vec![false; blocks],
             pos: 0,
             read: 0,
+            held: 0,
+            checks: 0,
             failed: None,
         })
     }
@@ -96,12 +104,13 @@ impl<R: Read + Seek> Sparse<R> {
     /// whole blocks, each run of blocks not yet read in one read.
     pub(crate) fn fetch(&mut self, at: u64, n: u64) -> std::io::Result<()> {
         let end = at.saturating_add(n).min(self.len);
-        if at >= end {
+        if at >= end || self.held == self.have.len() {
             return Ok(());
         }
         let (first, last) = (at / BLOCK, (end - 1) / BLOCK);
         let mut block = first;
         while block <= last {
+            self.checks += 1;
             if self.have[block as usize] {
                 block += 1;
                 continue;
@@ -123,8 +132,38 @@ impl<R: Read + Seek> Sparse<R> {
             }
             self.read += to - from;
             self.have[run as usize..block as usize].fill(true);
+            self.held += (block - run) as usize;
         }
         Ok(())
+    }
+
+    /// [`Sparse::fetch`] of each of `pieces`, `(offset, length)`, those
+    /// that overlap or touch read as one: a list of many pieces over the
+    /// same bytes costs the blocks they cover, once.
+    pub(crate) fn fetch_all(&mut self, pieces: &[(u64, u64)]) -> std::io::Result<()> {
+        let mut spans: Vec<(u64, u64)> = pieces
+            .iter()
+            .map(|&(at, n)| (at.min(self.len), at.saturating_add(n).min(self.len)))
+            .filter(|(at, end)| at < end)
+            .collect();
+        spans.sort_unstable();
+        let mut merged: Vec<(u64, u64)> = Vec::new();
+        for (at, end) in spans {
+            match merged.last_mut() {
+                Some(last) if at <= last.1 => last.1 = last.1.max(end),
+                _ => merged.push((at, end)),
+            }
+        }
+        for (at, end) in merged {
+            self.fetch(at, end - at)?;
+        }
+        Ok(())
+    }
+
+    /// Blocks looked at by fetches so far.
+    #[cfg(test)]
+    pub(crate) fn block_checks(&self) -> u64 {
+        self.checks
     }
 
     /// `n` bytes at `at`, read first if they are not in place; an error
@@ -146,6 +185,23 @@ impl<R: Read + Seek> Sparse<R> {
     /// The file's length.
     pub(crate) fn file_len(&self) -> u64 {
         self.len
+    }
+
+    /// The bytes read from the file so far.
+    pub(crate) fn read_so_far(&self) -> u64 {
+        self.read
+    }
+
+    /// `f` given what is read so far as rawler's source, of `path`; the
+    /// buffer is this one's again after, to read more into.
+    pub(crate) fn with_source<T>(
+        &mut self,
+        path: &std::path::Path,
+        f: impl FnOnce(&::rawler::rawsource::RawSource) -> T,
+    ) -> T {
+        self.buf.shared(|shared| {
+            f(&::rawler::rawsource::RawSource::new_from_shared_vec(shared).with_path(path))
+        })
     }
 
     /// The buffer and the bytes read from the file into it.
@@ -222,6 +278,22 @@ pub(crate) fn fetch_metadata<R: Read + Seek>(sparse: &mut Sparse<R>) -> std::io:
     Ok(false)
 }
 
+/// Read into `sparse` a TIFF's every directory and its values as
+/// [`fetch_metadata`] reads a TIFF's: false for a head that is no
+/// TIFF's, or a walk that left out something rawler's TIFF reader
+/// reads and a preview depends on ([`Walked::left_out`]), which that
+/// reader would find zeros in.
+pub(crate) fn fetch_tiff<R: Read + Seek>(sparse: &mut Sparse<R>) -> std::io::Result<bool> {
+    sparse.fetch(0, HEAD)?;
+    let Some(walked) = tiff(sparse, 0, &[])? else {
+        return Ok(false);
+    };
+    if let Some((why, tag)) = walked.left_out {
+        log::debug!("The TIFF walk left out {why} (tag {tag:#06x})");
+    }
+    Ok(walked.left_out.is_none())
+}
+
 /// A CR3's boxes, walked by rawler's own parser through the sparse
 /// file so it reads the headers and the `moov` box it wants, and then
 /// the CTMD record (the exposure and the focal length) where the CTMD
@@ -290,20 +362,66 @@ const MAKER_NOTE: u16 = 0x927c;
 const MAX_QUEUED: usize = MAX_IFDS;
 const MAX_POINTERS: usize = 64;
 
-/// How a TIFF walk went: the IFDs it read, and the most it held to
-/// read at once.
+/// How a TIFF walk went: the IFDs it read, the most it held to read
+/// at once, and whether it read all rawler's TIFF reader reads that a
+/// preview depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Walked {
     pub(crate) ifds: usize,
     pub(crate) most_queued: usize,
+    /// The first thing the walk left out that rawler reads, and its
+    /// tag (0 for none), `None` for nothing: an
+    /// IFD past [`MAX_IFDS`] or a full queue, one of more than
+    /// [`MAX_ENTRIES`] (rawler reads its first 4096) or whose entries
+    /// run past the file's end, a value inside the file not fetched
+    /// but one of [`UNREAD_BULK`], or a sub-IFD pointer of a type
+    /// rawler follows and the walk does not (UNDEFINED, or a type it
+    /// does not know).
+    pub(crate) left_out: Option<(&'static str, u16)>,
 }
+
+impl Walked {
+    fn leave_out(&mut self, why: &'static str, tag: u16) {
+        self.left_out.get_or_insert((why, tag));
+    }
+}
+
+/// The bulk tags a DNG's preview never depends on: rawler's DNG
+/// decoder reads none of them for its preview, its thumbnail, or its
+/// metadata, only for its raw image or its own writer. A value of any
+/// other tag the walk leaves out makes the walk incomplete.
+const UNREAD_BULK: [u16; 18] = [
+    0x02bc, // XMP
+    0x83bb, // IPTC
+    0x8649, // ImageResources (Photoshop)
+    0x8773, // ICC profile
+    0x927c, // MakerNote
+    0xc634, // DNGPrivateData
+    0xc68c, // OriginalRawFileData
+    0xc68f, // AsShotICCProfile
+    0xc691, // CurrentICCProfile
+    0xc6fa, // ProfileHueSatMapData1
+    0xc6fb, // ProfileHueSatMapData2
+    0xc726, // ProfileLookTableData
+    0xc740, // OpcodeList1
+    0xc741, // OpcodeList2
+    0xc74e, // OpcodeList3
+    0xcd2d, // ProfileGainTableMap
+    0xcd39, // ProfileHueSatMapData3
+    0xcd40, // ProfileGainTableMap2
+];
+
+/// The tags rawler's TIFF reader follows to sub-IFDs: of type LONG or
+/// IFD, as the walk does, and of type UNDEFINED or one it does not
+/// know, at the value's own place, which the walk does not.
+const RAWLER_SUB_IFDS: [u16; 3] = [0x014a, 0x8769, 0x8825];
 
 /// The TIFF whose header is at `base`, its offsets counted from there:
 /// every IFD (the chain, the sub-IFDs, `subs`), and every value stored
 /// outside its entry but a [`BULK`] one, to [`MAX_IFDS`] IFDs. None
 /// when `base` holds no TIFF header. A value is only fetched into
 /// place, never copied out, but for the pointers the walk follows.
-fn tiff<R: Read + Seek>(
+pub(crate) fn tiff<R: Read + Seek>(
     sparse: &mut Sparse<R>,
     base: u64,
     subs: &[u16],
@@ -336,25 +454,40 @@ fn tiff<R: Read + Seek>(
     let mut walked = Walked {
         ifds: 0,
         most_queued: 1,
+        left_out: None,
     };
     let mut seen = std::collections::HashSet::new();
     while let Some(offset) = queue.pop() {
-        if walked.ifds >= MAX_IFDS {
-            break;
-        }
         if offset == 0 || !seen.insert(offset) {
             continue;
+        }
+        if walked.ifds >= MAX_IFDS {
+            walked.leave_out("a directory past the most walked", 0);
+            break;
         }
         let at = base + offset;
         let Ok(count) = sparse.piece(at, 2).map(u16_of) else {
             continue;
         };
         let count = u64::from(count);
-        if count == 0 || count > MAX_ENTRIES {
+        if count == 0 {
             continue;
         }
-        let Ok(entries) = sparse.piece(at + 2, count * 12 + 4).map(<[u8]>::to_vec) else {
+        if count > MAX_ENTRIES {
+            walked.leave_out("a directory of too many entries", 0);
             continue;
+        }
+        // The next IFD's pointer may be cut off where the entries are
+        // not: rawler takes that for the chain's end.
+        let entries = match sparse.piece(at + 2, count * 12 + 4) {
+            Ok(e) => e.to_vec(),
+            Err(_) => match sparse.piece(at + 2, count * 12) {
+                Ok(e) => [e, &[0u8; 4][..]].concat(),
+                Err(_) => {
+                    walked.leave_out("entries past the end", 0);
+                    continue;
+                }
+            },
         };
         walked.ifds += 1;
         let mut pointers = Vec::new();
@@ -362,9 +495,12 @@ fn tiff<R: Read + Seek>(
         for entry in entries[..count as usize * 12].as_chunks::<12>().0 {
             let (tag, kind) = (u16_of(&entry[0..2]), u16_of(&entry[2..4]));
             let n = u32_of(&entry[4..8]);
-            let Some(size) = type_size(kind).and_then(|s| s.checked_mul(n)) else {
-                continue;
-            };
+            if RAWLER_SUB_IFDS.contains(&tag) && !matches!(kind, 1..=6 | 8..=13) {
+                walked.leave_out("a sub-IFD pointer of a type not followed", tag);
+            }
+            // A type it does not know rawler reads as UNDEFINED, a byte
+            // a value.
+            let size = type_size(kind).unwrap_or(1) * n;
             let pointer = matches!(kind, 4 | 13);
             let follows = pointer && (SUB_IFDS.contains(&tag) || subs.contains(&tag) || kind == 13);
             let wanted =
@@ -374,24 +510,38 @@ fn tiff<R: Read + Seek>(
             if !inline {
                 let bulk = size > BULK && !matches!(tag, MAKER_NOTE | SR2_PRIVATE);
                 if bulk || size > MAX_VALUE || sparse.fetch(value_at, size).is_err() {
+                    // Past the file's end, rawler passes it over too.
+                    let outside = value_at.checked_add(size).is_none_or(|e| e > sparse.len);
+                    if !outside && !UNREAD_BULK.contains(&tag) {
+                        walked.leave_out("a value", tag);
+                    }
                     continue;
                 }
             }
             if !wanted {
                 continue;
             }
-            // Pointers only: a follow's offsets, at most so many.
-            let take = size.min(4 * MAX_POINTERS as u64);
+            // A follow's offsets, each once, at most so many, as
+            // rawler takes them: the duplicates gone before the cap.
             let value = if inline {
                 entry[8..12].to_vec()
             } else {
-                match sparse.piece(value_at, take) {
+                match sparse.piece(value_at, size) {
                     Ok(v) => v.to_vec(),
                     Err(_) => continue,
                 }
             };
             if follows {
-                pointers.extend(value.as_chunks::<4>().0.iter().map(|v| u32_of(v)));
+                let mut once = std::collections::HashSet::new();
+                pointers.extend(
+                    value
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|v| u32_of(v))
+                        .filter(|p| once.insert(*p))
+                        .take(MAX_POINTERS),
+                );
             }
             match tag {
                 SR2_PRIVATE => pointers.push(u32_of(&value)),
@@ -406,6 +556,7 @@ fn tiff<R: Read + Seek>(
         pointers.push(u32_of(&entries[count as usize * 12..]));
         for p in pointers {
             if queue.len() >= MAX_QUEUED {
+                walked.leave_out("the queue past its most", 0);
                 break;
             }
             queue.push(p);
@@ -539,6 +690,33 @@ mod tests {
         assert_eq!(buf[..4 * block], file[..4 * block]);
         assert!(buf[4 * block..5 * block].iter().all(|&b| b == 0));
         assert_eq!(buf[5 * block..], file[5 * block..]);
+    }
+
+    /// Sixteen lists of 60,000 pieces, each over the whole file, cost
+    /// the file's blocks once and not their number times its length:
+    /// counted in blocks looked at, not time; and a fetch with every
+    /// block held looks at none.
+    #[test]
+    fn many_pieces_over_one_file_cost_its_blocks_once() {
+        let file = pattern(4 << 20);
+        let len = file.len() as u64;
+        let blocks = len.div_ceil(BLOCK);
+        let mut sparse = Sparse::new(Cursor::new(file), len).unwrap();
+        let pieces = vec![(0u64, len); 60_000];
+        for _ in 0..16 {
+            sparse.fetch_all(&pieces).unwrap();
+        }
+        assert_eq!(sparse.read, len);
+        assert!(sparse.block_checks() <= blocks, "{}", sparse.block_checks());
+        // Overlapping and touching pieces merged: one read of each block.
+        let mut other = Sparse::new(Cursor::new(pattern(1 << 20)), 1 << 20).unwrap();
+        let shifted: Vec<_> = (0..1000u64).map(|i| (i * 1000, 5000)).collect();
+        other.fetch_all(&shifted).unwrap();
+        assert!(
+            other.block_checks() <= (1 << 20) / BLOCK,
+            "{}",
+            other.block_checks()
+        );
     }
 
     /// A little-endian TIFF: IFD0 with a strip and an Exif pointer, the
