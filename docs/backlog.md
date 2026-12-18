@@ -406,6 +406,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A Heal or Clone chosen by clicking it on the picture, perhaps with
       a held key, so a long repair list need not be scrolled (discussion
       385, 2026-12-16)
+- [ ] A repair deleted by a right-click on it on the picture, and the
+      Retouch tools kept in view while a long repair list scrolls
+      (discussion 385, 2026-12-18)
 - [ ] Light's Auto and the white balance's Auto run on every selected
       frame, each from its own picture (issue 699)
 - [ ] A raw's Temperature slider spaced in mired, not kelvin, so a step
