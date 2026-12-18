@@ -23,13 +23,17 @@ on:
   # Branches only: a tag's push runs this through release.yml instead,
   # which publishes nothing until it is green.
   # A push that changes only the docs runs nothing: no job here reads
-  # them but the layering test, which reads docs/architecture.md.
+  # them but the layering test, which reads docs/architecture.md, and
+  # greycard-edit's census, which reads two guide pages
+  # (tools/affected/rules.toml keeps the list).
   push:
     branches: ['**']
     paths:
       - '**'
       - '!docs/**'
       - 'docs/architecture.md'
+      - 'docs/guide/preset-format.md'
+      - 'docs/guide/presets-and-history.md'
       - '!README.md'
   pull_request:
   workflow_call:
@@ -67,12 +71,75 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 1
 
 jobs:
-  check:
+  # The tests a change reaches, as a nextest filterset for the check
+  # job (docs/notes/choosing-the-tests-from-the-diff.md). A pull
+  # request is compared with the branch it goes into, a branch's push
+  # with where it left the default branch; the default branch itself,
+  # a tag's release and anything else run every test, so whatever a
+  # selection missed is still caught at the merge. tools/affected's own
+  # tests check its rules against the tree first: a file no rule
+  # covers, or a file a crate reads from outside its folder that does
+  # not reach that crate, fails here.
+  select:
     if: github.event_name != 'schedule'
+    name: choose the tests
+    runs-on: ubuntu-24.04
+    outputs:
+      filterset: ${{ steps.pick.outputs.filterset }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Both ends of the comparison, and the default branch.
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/affected
+          # From master only, as in the check job.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: The rules against the tree
+        run: cargo test --locked --release --manifest-path tools/affected/Cargo.toml
+
+      - name: Choose
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          # A pull request's checkout is the merge of its head into the
+          # base branch, whose first parent is the base.
+          case "$EVENT:$REF" in
+            pull_request:*) base=HEAD^1 ;;
+            push:refs/heads/"$DEFAULT") base= ;;
+            push:refs/heads/*) base=$(git merge-base "origin/$DEFAULT" HEAD) ;;
+            *) base= ;;
+          esac
+          filterset='all()'
+          if [ -n "$base" ]; then
+            cargo build --locked --release --manifest-path tools/affected/Cargo.toml
+            tools/affected/target/release/greycard-affected --format json "$base" HEAD
+            filterset=$(tools/affected/target/release/greycard-affected "$base" HEAD)
+          fi
+          echo "filterset=$filterset" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Tests::$filterset"
+
+  check:
+    # After the choice, and still when it failed: then every test runs.
+    needs: select
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     name: fmt, clippy, test (${{ matrix.os }})
     # A run takes 70 to 100 minutes; a hung test would otherwise hold
     # the runner for GitHub's six hours.
     timeout-minutes: 150
+    env:
+      # none() skips the build and the tests; clippy still runs.
+      FILTERSET: ${{ needs.select.outputs.filterset || 'all()' }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,6 +238,7 @@ jobs:
         # static build into target/debug beside Dawn, so the tests that
         # open a model (a missing file on each provider, the record's
         # build fingerprint) run here as they did when it was linked in.
+        if: env.FILTERSET != 'none()'
         run: scripts/ort-dylib.sh debug
 
       # A prebuilt binary at a pinned version, a few seconds; built
@@ -204,7 +272,12 @@ jobs:
         # opt-level 1 the workspace's own crates build on every run,
         # since rust-cache keeps only the dependencies (issue 359). The
         # same command and environment as the run, so nothing builds
-        # twice.
+        # twice. Every test binary is built whatever the selection: a -p
+        # list would unify features over fewer packages and miss
+        # master's sccache entries, and a selection with greycard-ui in
+        # it (nearly all) waits on greycard-slint and builds the rest
+        # beside it anyway.
+        if: env.FILTERSET != 'none()'
         env:
           GREYCARD_REQUIRE_ORT: '1'
           GREYCARD_REQUIRE_GPU: ${{ runner.os == 'Linux' && '1' || '' }}
@@ -213,7 +286,7 @@ jobs:
           SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/master' && 'READ_WRITE' || 'READ_ONLY' }}
           SCCACHE_IDLE_TIMEOUT: '0'
           RUSTC_WRAPPER: sccache
-        run: cargo nextest run --locked --profile ci --no-run --timings
+        run: cargo nextest run --locked --profile ci -E "$FILTERSET" --no-run --timings
 
       - name: sccache's hits
         # What came from the cache and what could not, in the log.
@@ -244,7 +317,8 @@ jobs:
         # run red instead of leaving the runtime paths unchecked.
         # Under nextest, a process a test over all the binaries at once
         # (.config/nextest.toml), where cargo test ran the
-        # binaries in turn.
+        # binaries in turn. Only the tests the select job chose.
+        if: env.FILTERSET != 'none()'
         env:
           GREYCARD_REQUIRE_ORT: '1'
           GREYCARD_REQUIRE_GPU: ${{ runner.os == 'Linux' && '1' || '' }}
@@ -253,11 +327,12 @@ jobs:
           SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/master' && 'READ_WRITE' || 'READ_ONLY' }}
           SCCACHE_IDLE_TIMEOUT: '0'
           RUSTC_WRAPPER: sccache
-        run: cargo nextest run --locked --profile ci
+        run: cargo nextest run --locked --profile ci -E "$FILTERSET"
 
       - name: cargo test --doc
         # nextest runs no doctests. The workspace has none today, and
         # this is seconds on the build above; one added later runs here.
+        if: env.FILTERSET != 'none()'
         run: cargo test --locked --doc
 
   # clippy for aarch64-apple-darwin, on Linux: the macOS-only code is

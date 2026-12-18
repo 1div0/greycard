@@ -1,0 +1,16 @@
+# A trial, kept out of the workspace and its Cargo.lock: which packages
+# a change between two commits reaches, as a nextest filterset.
+[workspace]
+
+[package]
+name = "greycard-affected"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+determinator = "0.13"
+guppy = "0.19"
+anyhow = "1"
+camino = "1"

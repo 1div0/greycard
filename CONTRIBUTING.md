@@ -25,9 +25,11 @@ for and not yet decided, and an item there is not a yes.
 - `cargo test -p <crate>` for each affected crate, `cargo clippy
   --all-targets`, and `cargo fmt`, all clean. Affected means the crates
   you changed and the ones that depend on what you changed in them. CI
-  runs the whole suite, so run it yourself only when the change reaches
-  most of the workspace. The GPU tests also run on a software Vulkan
-  driver such as Mesa's lavapipe, which finds what two vendors hide.
+  runs the tests a pull request reaches (`tools/affected`) and the
+  whole suite on master, so run it yourself only when the change
+  reaches most of the workspace. The GPU tests also run on a software
+  Vulkan driver such as Mesa's lavapipe, which finds what two vendors
+  hide.
 - Every pipeline op has a CPU reference with a test. A GPU
   implementation is checked against it, never the other way.
 - `greycard-core` never depends on a UI toolkit, a display rendering

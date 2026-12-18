@@ -1,0 +1,116 @@
+# Determinator path rules for greycard: what a changed file outside a
+# crate, or read by another crate's tests, reaches. Rules apply in
+# order, before determinator's own defaults; the first match decides
+# unless its post-rule is "fallthrough" (more rules, then the file's
+# own package) or "skip-rules" (its own package, no more rules). A
+# file that matches no rule and lies in no package marks everything
+# changed, so a new top-level folder fails safe until it gets a rule.
+#
+# The paths below were found on 2026-12-17 by grepping the crates for
+# include_bytes!, include_str!, CARGO_MANIFEST_DIR and ../ in tests and
+# build scripts. tests/rules.rs checks the literal ones again on every
+# run; a read it cannot see (a build script's, a path put together at
+# run time) needs a line here by hand, or a change to that file runs
+# too little.
+
+# --- Everything ---
+
+# The toolchain, the lock file, the test runner's settings, the CI test
+# job itself, the script that makes the ONNX Runtime the tests load, and
+# this tool and its rules (a rule's mistake would hide in a selection).
+# (The root Cargo.toml and rust-toolchain are in determinator's
+# defaults.) Cargo.lock: determinator would diff the resolved graphs
+# instead (`--lock-deep`), but that misses a dependency's source
+# changing under the same version, such as a git rev.
+[[path-rule]]
+globs = [
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    ".config/nextest.toml",
+    ".github/workflows/ci.yml",
+    "scripts/ort-dylib.sh",
+    "tools/affected/**",
+]
+mark-changed = "all"
+
+# --- Files outside a crate that a crate reads ---
+
+# The catalogs: greycard-slint's build bundles them, greycard-ui's
+# build turns them into tables, and greycard-ui's by_label test reads
+# translations/greycard.pot.
+[[path-rule]]
+globs = ["translations/**"]
+mark-changed = ["greycard-slint", "greycard-ui"]
+
+# The icon: app.slint's @image-url, and the Windows resource in the
+# cli and ui build scripts.
+[[path-rule]]
+globs = ["assets/**"]
+mark-changed = ["greycard-slint", "greycard-ui", "greycard-cli"]
+
+# Guide pages the sparse census checks against (include_str!).
+[[path-rule]]
+globs = ["docs/guide/preset-format.md", "docs/guide/presets-and-history.md"]
+mark-changed = ["greycard-edit"]
+
+# Fuzz seeds tests replay (include_str!, include_bytes!).
+[[path-rule]]
+globs = ["fuzz/corpus/join_json/**"]
+mark-changed = ["greycard-edit"]
+
+[[path-rule]]
+globs = ["fuzz/corpus/focus_point/**"]
+mark-changed = ["greycard-core", "greycard-ui"]
+
+# A prompt list a parts test compares with the window's (include_str!).
+[[path-rule]]
+globs = ["tools/ai/sam3_trial/prompts.py"]
+mark-changed = ["greycard-ui"]
+
+# A library fixture greycard-core's rawler backend test opens at run
+# time; it is greycard-library's too.
+[[path-rule]]
+globs = ["crates/greycard-library/tests/fixtures/**"]
+mark-changed = ["greycard-core"]
+post-rule = "fallthrough"
+
+# The ONNX Runtime helper: scripts/ort-dylib.sh runs it, and
+# greycard-ai's tests load what it makes.
+[[path-rule]]
+globs = ["crates/ort-dylib/**"]
+mark-changed = ["greycard-ai"]
+post-rule = "fallthrough"
+
+# Inside a crate, every file is the crate's: determinator's defaults
+# would pass over a README or LICENSE, and a test may read one (the
+# window's walk test reads greycard-slint's ui folder whole).
+[[path-rule]]
+globs = ["crates/**"]
+mark-changed = []
+post-rule = "skip-rules"
+
+# docs/architecture.md and fuzz/Cargo.toml are read by greycard-core's
+# layering test alone; the helper adds that one binary itself rather
+# than all of greycard-core's tests, so they mark nothing here.
+[[path-rule]]
+globs = ["docs/architecture.md", "fuzz/Cargo.toml"]
+mark-changed = []
+
+# --- Nothing ---
+
+[[path-rule]]
+globs = [
+    "docs/**",
+    "*.md",
+    "LICENSE",
+    "about.toml",
+    "deny.toml",
+    ".github/**",
+    "hooks/**",
+    "packaging/**",
+    "scripts/**",
+    "tools/**",
+    "fuzz/**",
+    "vendor/README.md",
+]
+mark-changed = []
