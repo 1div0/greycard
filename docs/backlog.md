@@ -1698,6 +1698,15 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       learned denoiser's cache: the key hashes the corrected mosaic
       bit for bit, and the two paths differ in the last bit (issue
       694)
+- [ ] The background's memory gate counts no graphics memory: a card's
+      own limit can still be passed by several develops at once (§947)
+- [ ] The worker thread's reads ahead, mask bases, and depth develops
+      are not asked at the memory gate (§947)
+- [ ] The open frame is not counted against the background's budget; a
+      very large open frame leaves the background its full quarter
+      (§947)
+- [ ] A sparse read's buffer counts the file's whole length at the
+      decoder's gate though only its pieces are touched (§947)
 
 ### Platforms, packaging, and code health
 

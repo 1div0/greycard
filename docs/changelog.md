@@ -117,6 +117,8 @@ design note behind it.
 
 ### Library
 
+- Thumbnails and previews made in the background wait their turn for memory, so a folder of very large scans no longer gets the editor killed (issue 328)
+  ([§947](https://github.com/jessolmstead/greycard/blob/master/docs/notes/947-a-memory-gate-on-background-decodes.md)).
 - A frame whose sidecar this build cannot read develops under default settings instead of staying black, and keeps its warning. Thanks to @nickwoo (PR 691)!
 - **Make local previews...** in a folder's menu readies a shoot on a network share for culling offline, without scrolling through it first. Thanks to @NetworkSandro (PR 665, [§932](https://github.com/jessolmstead/greycard/blob/master/docs/notes/932-previews-of-a-folder-ahead.md))!
 - A capture time rewritten by another program shows at once in the info line, Time shift, and dated moves, without a restart. Thanks to @alanqchen (PR 671)!

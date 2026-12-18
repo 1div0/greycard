@@ -273,6 +273,39 @@ fn gain_map_bytes(w: u32, h: u32, plane: u32, planes: u32) -> Vec<u8> {
 /// three samples a pixel, in the working space's primaries.
 fn linear_raw(level: u16) -> RawImage {
     let (w, h) = (16usize, 12usize);
+    linear_raw_of(w, h, vec![level; w * h * 3])
+}
+
+/// A `w` by `h` linear DNG, three samples a pixel, uncompressed, of a
+/// ramp left to right: a film scan's shape, for a test of what its
+/// decode and develop hold.
+pub fn linear_dng_sized(w: usize, h: usize) -> Vec<u8> {
+    let mut samples = Vec::with_capacity(w * h * 3);
+    for _ in 0..h {
+        for x in 0..w {
+            let v = (1000 + x * 60000 / w.max(1)) as u16;
+            samples.extend([v, v, v]);
+        }
+    }
+    let raw = linear_raw_of(w, h, samples);
+    let mut file = std::io::Cursor::new(Vec::new());
+    let mut dng = DngWriter::new(&mut file, DNG_VERSION_V1_4).expect("a writer");
+    let mut main = dng.subframe_on_root(0);
+    main.raw_image(
+        &raw,
+        CropMode::ActiveArea,
+        DngCompression::Uncompressed,
+        DngPhotometricConversion::Original,
+        &CompressionParams::default(),
+    )
+    .expect("the raw image written");
+    main.finalize().expect("the raw image's IFD");
+    dng.load_base_tags(&raw).expect("the base tags");
+    dng.close().expect("the DNG closed");
+    file.into_inner()
+}
+
+fn linear_raw_of(w: usize, h: usize, samples: Vec<u16>) -> RawImage {
     let mut camera = Camera::new();
     camera.make = "Test".into();
     camera.model = "Linear Phone".into();
@@ -289,7 +322,7 @@ fn linear_raw(level: u16) -> RawImage {
     );
     RawImage::new(
         camera,
-        PixU16::new_with(vec![level; w * h * 3], w * 3, h),
+        PixU16::new_with(samples, w * 3, h),
         3,
         [1.0, 1.0, 1.0, f32::NAN],
         RawPhotometricInterpretation::LinearRaw,

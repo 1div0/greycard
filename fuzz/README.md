@@ -26,6 +26,7 @@ crash.
 | `camera_rating`      | a raw's head to the rating its camera wrote, and its stars   |
 | `maker_note_lens`    | a Panasonic's or an Olympus's maker note to its lens's name  |
 | `camera_frame`       | a raw's head to its camera frame: an ORF's, a DNG's mask     |
+| `dng_shape`          | a DNG's tags to its raw image's size, the read held to a cap |
 
 The seeds in `corpus/<target>/seed-*` are taken from the crates' own
 tests and fixtures (`canon_modes`'s notes by the core's ignored

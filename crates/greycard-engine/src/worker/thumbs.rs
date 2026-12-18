@@ -293,6 +293,12 @@ pub fn thumbnail(path: &std::path::Path, size: u32) -> anyhow::Result<(u32, u32,
             .ok()
             .flatten();
         let to_srgb = greycard_core::picture::ToSrgb::of_profile(icc.as_deref())?;
+        // Decoded whole: in the background, at the memory gate.
+        let _room = crate::decode_gate::enter(
+            || crate::decode_gate::picture_cost_of(&decoder, &to_srgb),
+            "a thumbnail's picture decoded whole",
+            &|| false,
+        )?;
         let decoded = image::DynamicImage::from_decoder(decoder)?;
         return Ok(picture_thumbnail(&decoded, &to_srgb, orientation, size));
     }
@@ -309,14 +315,27 @@ pub fn thumbnail(path: &std::path::Path, size: u32) -> anyhow::Result<(u32, u32,
     if let Ok(Some((preview, orientation))) = preview {
         return Ok(thumbnail_of_preview(&preview, orientation, size));
     }
+    // A decode and a develop at full size: in the background, at the
+    // memory gate, its cost from the file's header.
+    let _room = crate::decode_gate::enter(
+        || crate::decode_gate::raw_cost_of(path),
+        "a develop for want of a camera picture",
+        &|| false,
+    )?;
     let frame = greycard_core::decode::decode_path_unmapped(path)?;
+    thumbnail_of_raw(&frame, size as u32)
+}
+
+/// A raw's thumbnail where the file has no picture in it: a bilinear
+/// develop at full size, box downscaled to `size` on its long edge.
+pub fn thumbnail_of_raw(frame: &RawFrame, size: u32) -> anyhow::Result<(u32, u32, Vec<u8>)> {
     let settings = DevelopSettings {
         demosaic: DemosaicMethod::Bilinear,
         chromatic_aberration: None,
         ..Default::default()
     };
-    let image = develop(&frame, &settings)?.image;
-    Ok(thumbnail_of_working(&image, size))
+    let image = develop(frame, &settings)?.image;
+    Ok(thumbnail_of_working(&image, size.max(1) as usize))
 }
 
 /// A developed working-space image, box downscaled by a whole factor to
@@ -956,6 +975,54 @@ mod tests {
         let (fw, fh, frgb) = thumbnail(&path, 170).unwrap();
         assert_eq!((fw, fh), (166, 1));
         assert!(frgb.as_chunks::<3>().0.iter().all(|&p| p == color));
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A raw with no picture in it is developed at full size: in the
+    /// background it waits at the memory gate, and gives up when its
+    /// job is canceled; anywhere else (the loupe) it never waits.
+    #[test]
+    fn a_background_develop_waits_at_the_memory_gate() {
+        let dir = crate::testing::scratch_dir("thumb-gate");
+        let path = dir.join("flat.dng");
+        std::fs::write(
+            &path,
+            greycard_core::testing::own_render::linear_dng(
+                greycard_core::testing::own_render::Linear {
+                    level: 20000,
+                    gain: None,
+                    curve: false,
+                    baseline: None,
+                },
+            ),
+        )
+        .unwrap();
+        use crate::decode_gate::Class;
+        let gate = crate::decode_gate::global();
+        // The whole budget held, by a job off the pool: counted, so a
+        // background job waits behind it.
+        let held = gate
+            .admit(gate.budget(), Class::Thumbnail, "a test's hold", &|| false)
+            .unwrap();
+        assert!(thumbnail(&path, 16).is_ok(), "off the pool: never waits");
+        // On a thread of its own: one holding a permit never waits.
+        let waited = std::thread::scope(|s| {
+            s.spawn(|| {
+                crate::decode_gate::background(Class::Thumbnail, || true, || thumbnail(&path, 16))
+            })
+            .join()
+            .unwrap()
+        });
+        let err = waited.expect_err("canceled at the gate");
+        assert!(
+            err.downcast_ref::<crate::decode_gate::Canceled>().is_some(),
+            "{err:#}"
+        );
+        drop(held);
+        assert!(
+            crate::decode_gate::background(Class::Behind, || false, || thumbnail(&path, 16))
+                .is_ok()
+        );
         crate::testing::remove_dir_retry(&dir);
     }
 

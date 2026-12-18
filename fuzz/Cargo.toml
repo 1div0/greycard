@@ -157,3 +157,10 @@ path = "fuzz_targets/camera_frame.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "dng_shape"
+path = "fuzz_targets/dng_shape.rs"
+test = false
+doc = false
+bench = false

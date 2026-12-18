@@ -62,6 +62,13 @@ fn camera_picture_sized(
             .ok()
             .flatten();
         let to_srgb = greycard_core::picture::ToSrgb::of_profile(icc.as_deref())?;
+        // Decoded whole: in the background (a local preview), at the
+        // memory gate; the loupe's own reads pass straight through.
+        let _room = crate::decode_gate::enter(
+            || crate::decode_gate::picture_cost_of(&decoder, &to_srgb),
+            "a preview's picture decoded whole",
+            &|| false,
+        )?;
         let rgb = to_srgb.rgb8(&image::DynamicImage::from_decoder(decoder)?);
         return Ok((rgb, orientation));
     }

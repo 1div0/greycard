@@ -100,9 +100,6 @@ and Diffusion, and a Lens blur by the picture's depth.
       "Fitting look..."
 - [ ] Shortcuts under the Korean input: a table from the 2-set letters
       to the keys under them (issue 720)
-- [ ] Background decodes held to the memory the machine has: thumbnails,
-      previews, and edited frames' pictures counted by picture size, so
-      a library of 64 MP scans is not killed for memory (issue 328)
 - [ ] Mimizan stays on the processor where the GPU is the slower of the
       two: an integrated Radeon took about 20 s against the processor's 7
       (§935)

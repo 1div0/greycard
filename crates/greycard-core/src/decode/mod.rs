@@ -963,6 +963,36 @@ pub fn stance_path_unmapped(path: impl AsRef<Path>) -> Result<Stance> {
     stance_path(path)
 }
 
+/// A DNG's raw image's width, height, and samples a pixel from its
+/// tags alone; see `rawler_backend::dng_shape_path`.
+pub fn dng_shape_path(path: impl AsRef<Path>) -> Result<rawler_backend::DngShape> {
+    rawler_backend::dng_shape_path(path.as_ref())
+}
+
+/// [`dng_shape_path`] of a DNG's bytes, a panic not caught (the fuzz
+/// target's).
+pub fn dng_shape_from(
+    file: impl std::io::Read + std::io::Seek,
+) -> Result<rawler_backend::DngShape> {
+    rawler_backend::dng_shape_from(file)
+}
+
+/// [`stance_path_unmapped`] without ever reading a raw whole: from its
+/// pieces and its ends alone, an error where those do not say. See
+/// `rawler_backend::stance_without_whole_read`.
+pub fn stance_without_whole_read(path: impl AsRef<Path>) -> Result<Stance> {
+    let path = path.as_ref();
+    if is_raw_path(path) && !crate::picture::is_picture_path(path) {
+        let (orientation, size, mosaic) = rawler_backend::stance_without_whole_read(path)?;
+        return Ok(Stance {
+            orientation,
+            size,
+            mosaic,
+        });
+    }
+    stance_path(path)
+}
+
 /// Count from now, on every thread, the raws under `dir` memory-mapped:
 /// for a test that a read meant for a volume that can go away
 /// ([`probe_and_stance_counted`], [`probe_ends_path`], what the index

@@ -21,6 +21,7 @@
 pub mod ai;
 pub mod camera;
 pub mod camera_match;
+pub mod decode_gate;
 pub mod edited_pictures;
 pub mod export_name;
 pub mod film;

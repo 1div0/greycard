@@ -89,7 +89,7 @@ pub use self::{
     prefetch::{DEEPEST, Depth, Heading, Neighbor, ReadFirst, RemoteFs, STREAK_FOR_ONE, Side},
     seen::Seen,
     shelf::FileNow,
-    thumbs::{file_stat, thumb_key, thumb_tag, thumbnail},
+    thumbs::{file_stat, thumb_key, thumb_tag, thumbnail, thumbnail_of_raw},
 };
 
 /// A developed picture for the viewport: half floats for it to

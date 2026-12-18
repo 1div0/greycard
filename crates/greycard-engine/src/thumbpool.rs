@@ -968,7 +968,7 @@ enum What {
 /// pictures of a frame that wants them are made, and the window is told
 /// when they are kept.
 fn serve(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     lookup: Option<&LookupFn>,
     make: &MakeFn,
     previews: Option<&PreviewHooks>,
@@ -1088,6 +1088,26 @@ fn serve(
                     None => shared.cv.wait(q).expect("thumbnail pool"),
                 };
             }
+        };
+        // A whole-frame decode in the job waits at the memory gate
+        // (`decode_gate`), a thumbnail ahead of a preview or the edit's
+        // pictures, and gives up its place when the pool stops,
+        // or, for a thumbnail, when the folder changes and it would not
+        // be delivered. A preview and the edit's pictures are kept
+        // under a merge's new numbers (`renumber_to`), so they keep
+        // their place.
+        let _background = {
+            let shared = shared.clone();
+            let thumb = what == What::Thumb;
+            let class = if thumb {
+                crate::decode_gate::Class::Thumbnail
+            } else {
+                crate::decode_gate::Class::Behind
+            };
+            crate::decode_gate::mark(class, move || {
+                let q = shared.pending.lock().unwrap_or_else(|e| e.into_inner());
+                q.stopping || (thumb && q.epoch != epoch)
+            })
         };
         let started = Instant::now();
         if what == What::Edit {
@@ -2359,6 +2379,37 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
         let began: Vec<usize> = began_rx.try_iter().collect();
         assert_eq!(began, vec![100], "nothing of the old folder begun");
+    }
+
+    /// A thumbnail is made as a background job, whose wait at the memory
+    /// gate a folder change cancels, as it does the picture's delivery.
+    #[test]
+    fn a_folder_change_cancels_a_thumbnail_waiting_for_memory() {
+        let (seen_tx, seen_rx) = mpsc::channel();
+        let seen_tx = Mutex::new(seen_tx);
+        let make: Make = Arc::new(move |path, _| {
+            let i = index_of(path);
+            let marked = crate::decode_gate::in_background();
+            let marked = marked == Some(crate::decode_gate::Class::Thumbnail);
+            // A wait at the gate, as long as the mark lets it.
+            let started = Instant::now();
+            while !crate::decode_gate::canceled() && started.elapsed() < WAIT {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let canceled = crate::decode_gate::canceled();
+            seen_tx.lock().unwrap().send((i, marked, canceled)).unwrap();
+            Ok((picture(), false))
+        });
+        let (deliver, _rx) = collector();
+        let pool = Pool::new(1, make, deliver);
+        pool.push(0, file(0));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(seen_rx.try_recv().is_err(), "still waiting");
+        pool.forget();
+        assert_eq!(seen_rx.recv_timeout(WAIT).unwrap(), (0, true, true));
+        // Off the pool's threads nothing is marked.
+        assert_eq!(crate::decode_gate::in_background(), None);
+        assert!(!crate::decode_gate::canceled());
     }
 
     /// A panic in one file's decode is that file's failure; the

@@ -1347,6 +1347,17 @@ impl Reducer {
         if edited.window_at_work() {
             return Err(Why::GaveWay);
         }
+        // The decode and the develop at full size: on the pool, at the
+        // memory gate, its place given up as the develop gives way, when
+        // the window goes to work (or the pool stops). Held until the
+        // binned picture is had; the finish works on that, a quarter of
+        // the frame.
+        let room = crate::decode_gate::enter(
+            || crate::decode_gate::raw_cost_of(path),
+            &format!("the edit's pictures of {name}"),
+            &|| edited.window_at_work(),
+        )
+        .map_err(|_| Why::GaveWay)?;
         let developed = self.pool().install(|| {
             develop_reading(
                 path,
@@ -1357,6 +1368,7 @@ impl Reducer {
                 &aside,
             )
         })?;
+        drop(room);
         let rasters = rasters(&mut self.ai(), path, edit, turn, developed.full)?;
         // The edit may have moved while the develop ran. A frame opened
         // meanwhile keeps this picture all the same, its key read from

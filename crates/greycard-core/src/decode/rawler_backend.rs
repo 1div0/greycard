@@ -3966,6 +3966,133 @@ mod tests {
         file.into_inner()
     }
 
+    /// A reader that counts what is read through it.
+    struct Counting<R> {
+        inner: R,
+        read: std::rc::Rc<std::cell::Cell<u64>>,
+    }
+
+    impl<R: std::io::Read> std::io::Read for Counting<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.inner.read(buf)?;
+            self.read.set(self.read.get() + n as u64);
+            Ok(n)
+        }
+    }
+
+    impl<R: std::io::Seek> std::io::Seek for Counting<R> {
+        fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
+
+    /// The shape of `bytes` and what of them its read took.
+    fn shape_and_read(bytes: Vec<u8>) -> (Result<DngShape>, u64) {
+        let read = std::rc::Rc::new(std::cell::Cell::new(0));
+        let file = Counting {
+            inner: std::io::Cursor::new(bytes),
+            read: read.clone(),
+        };
+        (dng_shape_from(file), read.get())
+    }
+
+    /// A mosaic DNG whose raw comes after a transparency mask, a depth
+    /// map, and an enhanced image larger than it, each its own
+    /// `NewSubFileType` and uncompressed as a raw is, with `root` tags
+    /// added to its root.
+    fn dng_behind_masks(root: &[(u16, Vec<u8>)]) -> Vec<u8> {
+        use ::rawler::dng::writer::DngWriter;
+        use ::rawler::dng::{
+            CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression, DngPhotometricConversion,
+        };
+        let raw = a_mosaic(::rawler::rawimage::BlackLevel::new(&[100u16], 1, 1, 1));
+        let mut file = std::io::Cursor::new(Vec::new());
+        let mut dng = DngWriter::new(&mut file, DNG_VERSION_V1_4).unwrap();
+        for kind in [4, 8, 16] {
+            let mut sub = dng.subframe(kind);
+            sub.rgb_image_u8(
+                &[9; 40 * 30 * 3],
+                40,
+                30,
+                DngCompression::Uncompressed,
+                &CompressionParams::default(),
+            )
+            .unwrap();
+            sub.finalize().unwrap();
+        }
+        let mut main = dng.subframe(0);
+        main.raw_image(
+            &raw,
+            CropMode::None,
+            DngCompression::Uncompressed,
+            DngPhotometricConversion::Original,
+            &CompressionParams::default(),
+        )
+        .unwrap();
+        main.finalize().unwrap();
+        for (tag, value) in root {
+            dng.root_ifd_mut().add_tag_undefined(*tag, value.clone());
+        }
+        dng.load_base_tags(&raw).unwrap();
+        dng.close().unwrap();
+        file.into_inner()
+    }
+
+    /// A DNG's shape is its raw's, `NewSubFileType` 0, never a larger
+    /// mask's or map's before it, and its mosaic is read from the same.
+    #[test]
+    fn a_dngs_shape_is_its_raws_not_a_mask_beside_it() {
+        let bytes = dng_behind_masks(&[]);
+        let (shape, _) = shape_and_read(bytes.clone());
+        assert_eq!(
+            shape.unwrap(),
+            DngShape {
+                width: 12,
+                height: 10,
+                samples: 1
+            }
+        );
+        let mosaic = dng_mosaic(&RawSource::new_from_slice(&bytes)).unwrap();
+        assert!(mosaic.is_some_and(|m| m != Mosaic::Other), "{mosaic:?}");
+    }
+
+    /// A DNG with an embedded original past the shape read's cap is an
+    /// error, read no further than the cap, and not a whole read.
+    #[test]
+    fn a_dng_with_an_embedded_original_stops_at_the_cap() {
+        let original = vec![7u8; (DNG_SHAPE_CAP + (1 << 20)) as usize];
+        let original_raw_file_data = 50828;
+        let bytes = dng_behind_masks(&[(original_raw_file_data, original)]);
+        let (shape, read) = shape_and_read(bytes);
+        assert!(shape.is_err(), "{shape:?}");
+        assert!(read <= DNG_SHAPE_CAP, "{read} bytes read");
+    }
+
+    /// A small file whose every entry's value is the same bytes, the
+    /// whole file, is read once, whatever its entries ask in all.
+    #[test]
+    fn entries_over_the_same_bytes_are_read_once() {
+        let entries = 4000u32;
+        let len = 8 + 2 + 12 * entries + 4;
+        let mut bytes = Vec::with_capacity(len as usize);
+        bytes.extend_from_slice(b"II*\0");
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&(entries as u16).to_le_bytes());
+        for i in 0..entries {
+            bytes.extend_from_slice(&(0x1000 + i as u16).to_le_bytes());
+            bytes.extend_from_slice(&7u16.to_le_bytes());
+            bytes.extend_from_slice(&(len - 8).to_le_bytes());
+            bytes.extend_from_slice(&8u32.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(bytes.len() as u32, len);
+        // Every entry's value whole, more than the cap in all.
+        assert!(u64::from(entries) * u64::from(len) > DNG_SHAPE_CAP);
+        let (shape, read) = shape_and_read(bytes);
+        assert!(shape.is_err(), "{shape:?}");
+        assert!(read <= u64::from(len), "{read} bytes read of {len}");
+    }
+
     /// The size of the preview `want` gets of `bytes`.
     fn preview_size(bytes: &[u8], want: PreviewSize) -> Option<(u32, u32)> {
         let source = RawSource::new_from_slice(bytes);
@@ -6635,30 +6762,200 @@ fn is_dng(path: &Path) -> bool {
     super::may_be_dng(path)
 }
 
+/// A DNG's raw IFD: the one rawler's DNG decoder takes, `NewSubFileType`
+/// 0 exactly (none written is 0; a preview is 1, a transparency mask 4,
+/// a depth map 8, an enhanced image 16, a semantic mask 65540) and
+/// compressed as a raw is. Of several such, the largest by width, height,
+/// and samples a pixel: rawler takes the first it finds, in an order
+/// its sub-IFDs' map does not keep, and a file holds one.
+fn dng_raw_ifd(
+    tiff: &::rawler::formats::tiff::reader::GenericTiffReader,
+) -> Result<&::rawler::formats::tiff::IFD> {
+    use ::rawler::formats::tiff::reader::TiffReader;
+    use ::rawler::tags::TiffCommonTag;
+    let first = |ifd: &::rawler::formats::tiff::IFD, tag: TiffCommonTag| {
+        ifd.get_entry(tag)
+            .and_then(|e| e.value.get_u32(0).ok().flatten())
+    };
+    tiff.find_ifds_with_tag(TiffCommonTag::Compression)
+        .into_iter()
+        .filter(|ifd| {
+            let subfile = first(ifd, TiffCommonTag::NewSubFileType).unwrap_or(0);
+            let compression = first(ifd, TiffCommonTag::Compression).unwrap_or(0);
+            // As rawler's DNG decoder takes them; 9 is a GPR's VC-5.
+            subfile == 0 && matches!(compression, 1 | 7 | 8 | 9 | 0x884c | 52546)
+        })
+        .max_by_key(|ifd| {
+            let of = |tag| u64::from(first(ifd, tag).unwrap_or(0));
+            of(TiffCommonTag::ImageWidth)
+                .saturating_mul(of(TiffCommonTag::ImageLength))
+                .saturating_mul(of(TiffCommonTag::SamplesPerPixel).max(1))
+        })
+        .ok_or_else(|| Error::Decode("DNG with no raw image".into()))
+}
+
+/// The most of a file [`dng_shape_from`] reads, and the most its reader
+/// hands rawler's: what a DNG's directories and their small values take,
+/// many times over. rawler's TIFF reader reads every tag's whole value,
+/// an embedded original raw (`OriginalRawFileData`), `DNGPrivateData`,
+/// and opcode lists among them, so a file whose values pass this is
+/// not read on.
+pub const DNG_SHAPE_CAP: u64 = 16 << 20;
+
+/// The block [`Capped`] reads the file in.
+const SHAPE_BLOCK: u64 = 4 << 10;
+
+/// A reader over `inner` that reads each block of it once, keeps it,
+/// and fails every read once it has read [`DNG_SHAPE_CAP`] from the file
+/// or handed that much on, for a TIFF reader that seeks for every entry
+/// and reads every value whole.
+struct Capped<R> {
+    inner: R,
+    len: u64,
+    at: u64,
+    blocks: std::collections::HashMap<u64, Vec<u8>>,
+    fetched: u64,
+    handed: u64,
+    over: bool,
+}
+
+impl<R: std::io::Read + std::io::Seek> Capped<R> {
+    fn new(mut inner: R) -> std::io::Result<Self> {
+        let len = inner.seek(std::io::SeekFrom::End(0))?;
+        Ok(Self {
+            inner,
+            len,
+            at: 0,
+            blocks: std::collections::HashMap::new(),
+            fetched: 0,
+            handed: 0,
+            over: false,
+        })
+    }
+
+    fn block(&mut self, n: u64) -> std::io::Result<&[u8]> {
+        if !self.blocks.contains_key(&n) {
+            let start = n * SHAPE_BLOCK;
+            let size = SHAPE_BLOCK.min(self.len - start);
+            if self.fetched + size > DNG_SHAPE_CAP {
+                self.over = true;
+                return Err(std::io::Error::other("past the shape read's cap"));
+            }
+            let mut bytes = vec![0; size as usize];
+            self.inner.seek(std::io::SeekFrom::Start(start))?;
+            self.inner.read_exact(&mut bytes)?;
+            self.fetched += size;
+            self.blocks.insert(n, bytes);
+        }
+        Ok(&self.blocks[&n])
+    }
+}
+
+impl<R: std::io::Read + std::io::Seek> std::io::Read for Capped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.over {
+            return Err(std::io::Error::other("past the shape read's cap"));
+        }
+        if self.at >= self.len || buf.is_empty() {
+            return Ok(0);
+        }
+        let (n, within) = (self.at / SHAPE_BLOCK, (self.at % SHAPE_BLOCK) as usize);
+        let block = self.block(n)?;
+        let take = buf.len().min(block.len() - within);
+        buf[..take].copy_from_slice(&block[within..within + take]);
+        self.handed += take as u64;
+        if self.handed > DNG_SHAPE_CAP {
+            self.over = true;
+            return Err(std::io::Error::other("past the shape read's cap"));
+        }
+        self.at += take as u64;
+        Ok(take)
+    }
+}
+
+impl<R> std::io::Seek for Capped<R> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let at = match to {
+            std::io::SeekFrom::Start(at) => Some(at),
+            std::io::SeekFrom::End(by) => self.len.checked_add_signed(by),
+            std::io::SeekFrom::Current(by) => self.at.checked_add_signed(by),
+        };
+        self.at = at.ok_or_else(|| std::io::Error::other("a seek before the start"))?;
+        Ok(self.at)
+    }
+}
+
+/// A DNG's raw image as stored, from its raw IFD's tags ([`dng_raw_ifd`])
+/// read from the file itself: its width, height, and samples a pixel,
+/// never a sample read nor a decoder asked to describe the image. For a
+/// caller that must know what a decode will hold before it reads the
+/// file (the background's memory gate). rawler's TIFF reader reads
+/// every tag's value whole, so the read is held to [`DNG_SHAPE_CAP`] of
+/// the file, each block of it read once: a DNG with an embedded
+/// original raw, or values past that, is an error, and its caller's
+/// count by the file's length stands. rawler sizes a value's buffer by
+/// its count, within the file's length, before it reads it; those
+/// pages are zeroed and untouched past the cap.
+pub fn dng_shape_path(path: &Path) -> Result<DngShape> {
+    not_raw(path)?;
+    let read = || dng_shape_from(std::fs::File::open(path)?);
+    std::panic::catch_unwind(read)
+        .unwrap_or_else(|_| Err(Error::Decode("the reader panicked".into())))
+}
+
+/// [`dng_shape_path`] of a DNG's bytes, unguarded against a panic.
+pub fn dng_shape_from(file: impl std::io::Read + std::io::Seek) -> Result<DngShape> {
+    use ::rawler::formats::tiff::reader::GenericTiffReader;
+    use ::rawler::tags::TiffCommonTag;
+    let mut file = Capped::new(file)?;
+    let tiff = GenericTiffReader::new(&mut file, 0, 0, None, &[]);
+    // rawler passes over an entry that will not read, so a read past the
+    // cap is looked for here and not in its error.
+    if file.over {
+        return Err(Error::Decode(format!(
+            "a DNG whose tags pass {} MiB",
+            DNG_SHAPE_CAP >> 20
+        )));
+    }
+    let tiff = tiff.map_err(|e| Error::Decode(e.to_string()))?;
+    let raw = dng_raw_ifd(&tiff)?;
+    let first = |tag: TiffCommonTag| {
+        raw.get_entry(tag)
+            .and_then(|e| e.value.get_u32(0).ok().flatten())
+    };
+    let (Some(width), Some(height)) = (
+        first(TiffCommonTag::ImageWidth),
+        first(TiffCommonTag::ImageLength),
+    ) else {
+        return Err(Error::Decode("DNG raw image with no size".into()));
+    };
+    Ok(DngShape {
+        width,
+        height,
+        samples: first(TiffCommonTag::SamplesPerPixel).unwrap_or(1),
+    })
+}
+
+/// What [`dng_shape_path`] reads of a DNG's raw image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DngShape {
+    pub width: u32,
+    pub height: u32,
+    /// Samples a pixel: one for a mosaic, three for a linear DNG.
+    pub samples: u32,
+}
+
 /// A DNG's kind of mosaic from its raw IFD's tags. rawler's dummy read
 /// of a DNG decodes every sample (its DNG decoder reads the image data
 /// whatever the flag), 20 ms and more a file, where the tags are a
 /// millisecond. The raw IFD is the one rawler takes: compressed as a
 /// raw is and not a reduced copy.
 fn dng_mosaic(source: &RawSource) -> Result<Option<Mosaic>> {
-    use ::rawler::formats::tiff::reader::{GenericTiffReader, TiffReader};
+    use ::rawler::formats::tiff::reader::GenericTiffReader;
     use ::rawler::tags::TiffCommonTag;
     let tiff = GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
         .map_err(|e| Error::Decode(e.to_string()))?;
-    let raw = tiff
-        .find_ifds_with_tag(TiffCommonTag::Compression)
-        .into_iter()
-        .find(|ifd| {
-            let reduced = ifd
-                .get_entry(TiffCommonTag::NewSubFileType)
-                .is_some_and(|e| e.force_u32(0) & 1 != 0);
-            let compression = ifd
-                .get_entry(TiffCommonTag::Compression)
-                .map_or(0, |e| e.force_u32(0));
-            // As rawler's DNG decoder takes them; 9 is a GPR's VC-5.
-            !reduced && matches!(compression, 1 | 7 | 8 | 9 | 0x884c | 52546)
-        })
-        .ok_or_else(|| Error::Decode("DNG with no raw image".into()))?;
+    let raw = dng_raw_ifd(&tiff)?;
     let photometric = raw
         .get_entry(TiffCommonTag::PhotometricInt)
         .map_or(0, |e| e.force_u32(0));
@@ -7077,6 +7374,27 @@ fn probe_and_stance_with(
     ends: Ends,
     pieces: Pieces,
 ) -> Result<(Probe, RawStance, u64, Option<Head>)> {
+    probe_and_stance_reading(path, ends, pieces, true)
+}
+
+/// [`probe_and_stance_counted`] from the pieces kept, the pieces, and
+/// the ends alone, never the whole file: for a caller that would rather
+/// go without the size than read a share's file twice (the background's
+/// memory gate, before the decode that reads it whole). An error where
+/// the whole file would have been read.
+pub fn stance_without_whole_read(path: &Path) -> Result<RawStance> {
+    probe_and_stance_reading(path, cr3_ends, super::sparse::fetch_metadata, false)
+        .map(|(_, stance, _, _)| stance)
+}
+
+/// [`probe_and_stance_with`], falling to the whole file only when
+/// `whole` allows it.
+fn probe_and_stance_reading(
+    path: &Path,
+    ends: Ends,
+    pieces: Pieces,
+    whole: bool,
+) -> Result<(Probe, RawStance, u64, Option<Head>)> {
     not_raw(path)?;
     // The pieces the index's read brought in, kept for this look at the
     // file ([`crate::kept`]): the metadata and the image's description
@@ -7140,6 +7458,11 @@ fn probe_and_stance_with(
         }
         Ok(None) => {}
         Err(e) => log::debug!("{}: its ends: {e}; read whole", path.display()),
+    }
+    if !whole {
+        return Err(Error::Unsupported(
+            "no size from the file's pieces or ends".into(),
+        ));
     }
     guarded(
         || half_copy_at(path),
