@@ -117,6 +117,8 @@ design note behind it.
 - On an AMD or Intel integrated GPU the learned denoiser works in smaller tiles, which should stop it losing the graphics device (issues 625, 663).
 - A develop whose learned denoiser's answer is already cached reads it about a third faster. Thanks to @jeffreycjohnson (PR 731,
   [§948](https://github.com/jessolmstead/greycard/blob/master/docs/notes/948-the-denoise-cache-read-in-one-pass.md))!
+- Developing a turned frame, or one with a camera profile, is faster: up to 45% off the move into the working space. Thanks to @jeffreycjohnson (PR 730,
+  [§949](https://github.com/jessolmstead/greycard/blob/master/docs/notes/949-a-faster-move-into-the-working-space.md))!
 
 ### Library
 

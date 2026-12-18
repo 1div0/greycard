@@ -1,4 +1,4 @@
-# A faster move into the working space
+# §949. A faster move into the working space
 
 The move into the working space (`develop::finish`) is now faster when
 the picture is turned or a camera profile is used, and its output is the
