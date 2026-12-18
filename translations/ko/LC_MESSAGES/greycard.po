@@ -175,6 +175,14 @@ msgid "Hide panel"
 msgstr "패널 숨기기"
 
 #: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "라이브러리"
+
+#: crates/greycard-slint/ui/app.slint
 msgid "Show panel"
 msgstr "패널 표시"
 
@@ -278,6 +286,17 @@ msgstr "스크롤"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Reset"
 msgstr "재설정"
+
+#. Spoken: a section header's menu of what it adds, imports or saves
+#: crates/greycard-slint/ui/kit/section.slint
+#, fuzzy
+msgid "Add to {}"
+msgstr " (대상: {})"
+
+#. A section header's + button, at the pointer
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add, import or save"
+msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -439,10 +458,6 @@ msgstr "삭제..."
 #: crates/greycard-slint/ui/panel/collections.slint
 msgid "No collections yet"
 msgstr "아직 컬렉션이 없습니다"
-
-#: crates/greycard-slint/ui/panel/collections.slint
-msgid "+ New collection..."
-msgstr "+ 새 컬렉션..."
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Aqua"
@@ -2128,10 +2143,10 @@ msgstr "제거"
 msgid "None yet."
 msgstr "아직 없습니다."
 
-#. Snapshots: take a snapshot of the edit as it is
+#. Its + menu: the edit as it is, kept.
 #: crates/greycard-slint/ui/panel/history.slint
-msgid "Take"
-msgstr "만들기"
+msgid "Take snapshot"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2176,6 +2191,11 @@ msgstr "선택한 폴더 없음"
 #: crates/greycard-slint/ui/panel/import-sheet.slint
 msgid "From"
 msgstr "원본"
+
+#. Import sheet: the choice of which files a copy takes
+#: crates/greycard-slint/ui/panel/import-sheet.slint
+msgid "Take"
+msgstr "만들기"
 
 #. Import sheet: every frame with its JPEG, or the raws alone
 #: crates/greycard-slint/ui/panel/import-sheet.slint
@@ -2889,8 +2909,13 @@ msgid "Remove {} from the list?"
 msgstr "목록에서 '{}'을(를) 제거하시겠습니까?"
 
 #: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save..."
-msgstr "저장..."
+#, fuzzy
+msgid "Import preset..."
+msgstr "프리셋 가져오기"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
 
 #. Presets section: the button that opens the sync sheet
 #: crates/greycard-slint/ui/panel/presets.slint
@@ -2923,19 +2948,6 @@ msgstr[0] "여기에서 이미 현상하거나 등급을 매긴 사진 {n}장 �
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
 msgid "The report goes on below: scroll for the rest."
 msgstr "보고서가 아래에 이어집니다. 스크롤하여 나머지를 보십시오."
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "Recently opened"
-msgstr "최근에 연 항목"
-
-#. Recently opened: the root a folder is under, 'in Archive'
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "in {}"
-msgstr "{} 안"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "No folders yet"
-msgstr "아직 폴더 없음"
 
 #: crates/greycard-slint/ui/panel/rejects-sheet.slint
 msgid "Move the rejects?"
@@ -3052,11 +3064,14 @@ msgid "All roots"
 msgstr "모든 루트 폴더"
 
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add this folder"
+#, fuzzy
+msgid "Add this folder"
 msgstr "+ 이 폴더 추가"
 
+#. Roots, empty: the + menu's first step
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add a root..."
+#, fuzzy
+msgid "Add a root..."
 msgstr "+ 루트 폴더 추가..."
 
 #. the frame's details and the scopes away
@@ -3247,11 +3262,6 @@ msgstr "사진의 새 버전"
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"
 msgstr "한 번에 한 섹션만 열기"
-
-#. show only under the pointer
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Hide panel arrows until hovered"
-msgstr ""
 
 #. their first order, after dragging them
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
@@ -10982,3 +10992,27 @@ msgstr "브라우저에서 릴리스 페이지를 열었습니다: {url}"
 #~ "Hide the panels and the filmstrip, and bring them back (in the grid, the "
 #~ "left pane)"
 #~ msgstr "패널과 필름 스트립 숨기기, 다시 누르면 표시 (격자에서는 왼쪽 창)"
+
+#~ msgid "+ New collection..."
+#~ msgstr "+ 새 컬렉션..."
+
+#~ msgid "Save..."
+#~ msgstr "저장..."
+
+#~ msgid "+ Add this folder"
+#~ msgstr "+ 이 폴더 추가"
+
+#~ msgid "+ Add a root..."
+#~ msgstr "+ 루트 폴더 추가..."
+
+#~ msgid "in {}"
+#~ msgstr "{} 안"
+
+#~ msgid "Hide panel arrows until hovered"
+#~ msgstr ""
+
+#~ msgid "Recently opened"
+#~ msgstr "최근에 연 항목"
+
+#~ msgid "No folders yet"
+#~ msgstr "아직 폴더 없음"

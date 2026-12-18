@@ -2098,6 +2098,9 @@ fn marker_rim_at_1x(enabled: bool) -> (usize, f32) {
     app.window()
         .set_size(slint::LogicalSize::new(1200.0, 3000.0));
     app.global::<crate::Theme>().set_name("Charcoal".into());
+    // A panel width at which the wheel's picture is a whole 90 px, so
+    // the rim is not smeared across pixel edges.
+    app.set_right_size(338.0);
     let _st = develop_panel(&app);
     let (hue, strength) = (200.0, 0.5);
     app.set_grade_hues(grade_model(&[hue, 0.0, 0.0]));

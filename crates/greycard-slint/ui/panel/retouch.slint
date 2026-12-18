@@ -51,7 +51,6 @@ export component RetouchSection inherits Section {
     callback patch-settled();
 
     title: @tr("RETOUCH");
-    icon: @image-url("../icons/bandage.svg");
     collapsed <=> root.collapsed-retouch;
     switchable: true;
     on <=> root.retouch-enabled;

@@ -2214,9 +2214,11 @@ fn a_press_on_the_bar_never_reaches_the_cell_under_it() {
     let menus = Rc::new(RefCell::new(Vec::new()));
     let run = |count: usize| {
         let app = window(count);
-        let sidebars = app.get_edge_l() + app.get_edge_r();
+        // The strips, and the handle the left pane leaves when put away.
+        let extra =
+            app.get_edge_l() + app.get_edge_r() + app.global::<crate::Theme>().get_edge_handle();
         app.window()
-            .set_size(slint::LogicalSize::new(1460.0 + sidebars, 950.0));
+            .set_size(slint::LogicalSize::new(1460.0 + extra, 950.0));
         cells_from_reports(&app);
         app.set_selected(0);
         press(&app, "g");

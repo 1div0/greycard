@@ -383,6 +383,8 @@ fn the_folder_trees_names_cut_short_come_up_whole() {
         row("shoots", 0),
         row(long, 1),
     ])));
+    // FOLDERS is Library's.
+    app.set_grid_open(true);
     app.set_folder_tree_shown(true);
     settle(&app);
     let at = *texts(&app, long).first().expect("the long folder's row");

@@ -189,6 +189,73 @@ fn the_vectorscope_folds_the_shot_away_and_back() {
     }
 }
 
+/// Library's Loupe heads its panel with the photo's card, and the head
+/// over it says the file's name and the shot's lines no second time.
+/// Develop's head keeps them, with no card under it.
+#[test]
+fn the_loupes_panel_says_the_files_name_once() {
+    let app = window(1);
+    let (_state, _worker) = crate::testing::state_for(&app, Vec::new());
+    app.set_shot_exposure("1/250 s".into());
+    app.set_file_name("A.NEF".into());
+    app.set_culling(false);
+    let count = |id: &str| crate::testing::count_id(&app, id);
+    app.set_panel_tab("Develop".into());
+    crate::testing::settle(&app);
+    assert_eq!(count("PanelHead::file-text"), 1, "Develop's head names it");
+    assert_eq!(count("PanelHead::shot-exposure-text"), 1);
+    assert_eq!(count("App::loupe-card"), 0);
+    for culling in [false, true] {
+        app.set_culling(culling);
+        app.set_panel_tab("Cull".into());
+        crate::testing::settle(&app);
+        assert_eq!(count("App::loupe-card"), 1, "the Loupe's card");
+        assert_eq!(count("PanelHead::file-text"), 0, "said by the card alone");
+        assert_eq!(count("PanelHead::shot-exposure-text"), 0);
+        assert_eq!(
+            count("PanelHead::undo-button"),
+            1,
+            "the head's buttons stay"
+        );
+    }
+}
+
+/// Develop's Info card is one line, the exposure. A click opens it to
+/// the file's name and the size, tells the window so the state is
+/// kept, and the card beside Library's grid and the Loupe's open with
+/// it.
+#[test]
+fn develops_info_card_is_one_line_and_its_click_is_told() {
+    let app = window(1);
+    let (_state, _worker) = crate::testing::state_for(&app, Vec::new());
+    app.set_shot_exposure("1/250 s".into());
+    app.set_shot_size("6000 x 4000".into());
+    app.set_file_name("A.NEF".into());
+    app.set_culling(false);
+    app.set_panel_tab("Info".into());
+    crate::testing::settle(&app);
+    let told = Rc::new(std::cell::Cell::new(0));
+    app.on_info_toggled({
+        let told = told.clone();
+        move || told.set(told.get() + 1)
+    });
+    assert_eq!(crate::testing::count_id(&app, "App::develop-card"), 1);
+    assert_eq!(crate::testing::label_of(&app, "PhotoCard::card"), "1/250 s");
+    assert_eq!(crate::testing::count_id(&app, "PhotoCard::file-text"), 0);
+    assert!(!app.get_info_expanded());
+    crate::testing::click_id(&app, "PhotoCard::card");
+    crate::testing::settle(&app);
+    assert!(app.get_info_expanded());
+    assert_eq!(told.get(), 1, "the click is told once");
+    assert_eq!(crate::testing::count_id(&app, "PhotoCard::file-text"), 1);
+    app.set_panel_tab("Cull".into());
+    crate::testing::settle(&app);
+    assert!(app.get_info_expanded(), "the Loupe's card opens with it");
+    crate::testing::click_id(&app, "PhotoCard::card");
+    assert!(!app.get_info_expanded());
+    assert_eq!(told.get(), 2);
+}
+
 #[test]
 fn the_proof_badge_is_hidden_with_the_proof_off() {
     let app = window(1);
@@ -5749,12 +5816,12 @@ fn a_glide_to_fit_reads_as_fit_all_the_way() {
     assert_eq!(read, ("fit", glide.to.0));
 }
 
-/// The edge arrows and the undo and redo buttons show a picture
-/// and no text: each says its word at the pointer after a rest,
-/// the word names what a press will do, and the press takes it
+/// The panels' hide buttons and the undo and redo buttons show a
+/// picture and no text: each says its word at the pointer after a
+/// rest, the word names what a press will do, and the press takes it
 /// down.
 #[test]
-fn the_edge_arrows_and_undo_say_their_words_after_a_rest() {
+fn the_hide_buttons_and_undo_say_their_words_after_a_rest() {
     use crate::testing::rest_on_id;
     let app = window(1);
     app.window()
@@ -5772,7 +5839,7 @@ fn the_edge_arrows_and_undo_say_their_words_after_a_rest() {
     for (label, words) in [
         ("PanelHead::undo-button", "Undo"),
         ("PanelHead::redo-button", "Redo"),
-        ("App::left-arrow", "Hide panel"),
+        ("App::left-collapse", "Hide panel"),
         ("StripBar::strip-collapse", "Hide filmstrip"),
     ] {
         assert_eq!(app.get_tip_text(), "", "no word before a rest on {label}");
@@ -5802,14 +5869,14 @@ fn the_edge_arrows_and_undo_say_their_words_after_a_rest() {
     crate::testing::press(&app, slint::platform::Key::F8);
     away();
     // The press: the word, then the panel gone and the word with it,
-    // and the arrow's next word is the way back.
-    let (x, y) = crate::testing::rest_on_id(&app, "App::left-arrow");
+    // and the handle left at the edge says the way back.
+    let (x, y) = crate::testing::rest_on_id(&app, "App::left-collapse");
     assert_eq!(app.get_tip_text(), "Hide panel");
     click(&app, x, y);
     assert_eq!(app.get_tip_text(), "", "the press took the word down");
     assert!(app.get_left_hidden());
     away();
-    crate::testing::rest_on_id(&app, "App::left-arrow");
+    crate::testing::rest_on_id(&app, "App::left-handle");
     assert_eq!(app.get_tip_text(), "Show panel");
 }
 
@@ -5859,7 +5926,7 @@ fn the_navigator_keeps_one_height_whatever_the_frame() {
             (held.height - held.width / 1.5).abs() < 0.5,
             "the box at 3:2: {held:?}"
         );
-        // Inside the section's box: 8 px of padding under it.
+        // Inside the section's body: 8 px of padding under it.
         assert!(
             held_at.y > section_at.y
                 && (held_at.y + held.height + 8.0 - section_at.y - section.height).abs() < 0.5,
@@ -5972,7 +6039,7 @@ fn the_navigator_grows_no_taller_at_a_wide_pane() {
     let section = find("App::navigator-section").1;
     let (_, held) = find("NavigatorSection::held");
     let (_, shown) = find("NavigatorSection::shown");
-    // The section's box, less its 6 px sides.
+    // The section's body, less its 6 px sides.
     assert!(
         held.width > 400.0 && (held.width + 12.0 - section.width).abs() < 0.5,
         "the box the pane's width: {held:?} in {section:?}"

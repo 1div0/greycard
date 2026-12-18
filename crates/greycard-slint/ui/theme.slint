@@ -29,6 +29,12 @@ struct Tones {
     hover: color,
     hover-veil: color,
     pressed: color,
+    head: color,
+    head-hover: color,
+    head-control: color,
+    head-control-pressed: color,
+    section-body: color,
+    section-divider: color,
     border: color,
     border-strong: color,
     sheet: color,
@@ -131,6 +137,8 @@ export global Theme {
     property <Tones> charcoal: {
         canvas: #0f0f0f, base: #171717, surface: #1e1e1e, raised: #262626,
         hover: #2e2e2e, hover-veil: #ffffff0d, pressed: #353535,
+        head: #2b2b2b, head-hover: #333333, head-control: #3d3d3d, head-control-pressed: #464646,
+        section-body: #232323, section-divider: #121212,
         border: #303030, border-strong: #3d3d3d, sheet: #232323,
         text: #ececec, text-secondary: #a9a9a9, text-muted: #737373,
         text-strong: #ffffff,
@@ -146,6 +154,8 @@ export global Theme {
     property <Tones> grey: {
         canvas: #2a2a2a, base: #333333, surface: #3b3b3b, raised: #444444,
         hover: #4c4c4c, hover-veil: #ffffff10, pressed: #555555,
+        head: #4a4a4a, head-hover: #525252, head-control: #5c5c5c, head-control-pressed: #656565,
+        section-body: #404040, section-divider: #2a2a2a,
         border: #4e4e4e, border-strong: #5c5c5c, sheet: #404040,
         text: #f2f2f2, text-secondary: #c2c2c2, text-muted: #909090,
         text-strong: #ffffff,
@@ -161,6 +171,8 @@ export global Theme {
     property <Tones> light-palette: {
         canvas: #b0b0b0, base: #c4c4c4, surface: #d4d4d4, raised: #e2e2e2,
         hover: #c8c8c8, hover-veil: #00000010, pressed: #bcbcbc,
+        head: #ececec, head-hover: #f5f5f5, head-control: #d4d4d4, head-control-pressed: #c6c6c6,
+        section-body: #dcdcdc, section-divider: #b4b4b4,
         border: #bababa, border-strong: #a4a4a4, sheet: #cbcbcb,
         text: #161616, text-secondary: #444444, text-muted: #666666,
         text-strong: #000000,
@@ -179,6 +191,8 @@ export global Theme {
     property <Tones> lambda: {
         canvas: #0f0f0f, base: #171717, surface: #1e1e1e, raised: #262626,
         hover: #2e2e2e, hover-veil: #ffffff0d, pressed: #353535,
+        head: #2b2b2b, head-hover: #333333, head-control: #3d3d3d, head-control-pressed: #464646,
+        section-body: #232323, section-divider: #121212,
         border: #303030, border-strong: #3d3d3d, sheet: #232323,
         text: #ececec, text-secondary: #a9a9a9, text-muted: #737373,
         text-strong: #ffffff,
@@ -208,6 +222,20 @@ export global Theme {
     // where `hover` itself (opaque) would hide it. Grid cells only.
     out property <color> hover-veil: now.hover-veil;
     out property <color> pressed: now.pressed;
+    // A section's header: a band two steps above the panel, a step
+    // lighter again under the pointer, and the fills of the buttons on
+    // it, which must show on the lit band too.
+    out property <color> head: now.head;
+    out property <color> head-hover: now.head-hover;
+    out property <color> head-control: now.head-control;
+    out property <color> head-control-pressed: now.head-control-pressed;
+    /// An open section's body: half a step over the panel, under its
+    /// header's band, so the open section reads as one raised region
+    /// with no box drawn round it.
+    out property <color> section-body: now.section-body;
+    /// The line under every section, open or folded: darker than the
+    /// panel, a groove between the bands, not another edge.
+    out property <color> section-divider: now.section-divider;
     out property <color> border: now.border;
     out property <color> border-strong: now.border-strong;
     // The grid's sheet, behind the thumbnails: a grey between the
@@ -224,7 +252,7 @@ export global Theme {
     // A step past `text`: a slider's handle held down.
     out property <color> text-strong: now.text-strong;
     // Words, and a bar's track, on a dark plate over the picture (the
-    // status, a thumbnail's badges, and the viewport's edge arrows):
+    // status and a thumbnail's badges):
     // the plate is the same in every theme, so they are too.
     out property <color> over-text: #ececec;
     out property <color> over-text-secondary: #a9a9a9;
@@ -360,6 +388,8 @@ export global Theme {
     out property <length> space-4: 16px;
     out property <length> space-5: 24px;
     out property <length> space-6: 32px;
+    /// A section's header band.
+    out property <length> section-head: 28px;
 
     // Radii and control sizes.
     /// The face a folder or file path is set in, so it reads as one
@@ -415,4 +445,6 @@ export global Theme {
 /// Slint easings cannot cross the FFI boundary.
 export global Motion {
     out property <easing> glide: ease-out-quad;
+    /// How long a rule or a control takes to fade in or out.
+    out property <duration> fade: 300ms;
 }

@@ -111,15 +111,6 @@ pane's sections are not touched. Turning it on folds nothing until the
 next section opens. A section you open by its title is scrolled into
 view as the others fold: all of it if it fits, else from its title.
 
-#### Hide panel arrows until hovered
-
-Off by default. Each panel has a small arrow on the edge of the
-picture that puts it away or brings it back. On, the arrows are hidden
-until the pointer is over them, whether their panels are showing or
-put away, as all three are after **Tab**. Move the pointer to the
-middle of an edge to find its arrow; **F6**, **F7**, **F8**, and
-**Tab** work as before.
-
 #### Reset section order
 
 Puts the sections of every tab and of the left pane back in their first

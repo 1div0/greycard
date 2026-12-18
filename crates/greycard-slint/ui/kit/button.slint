@@ -89,14 +89,16 @@ export component PanelButton inherits Rectangle {
     /// It deletes or removes something: ringed and worded in red, and
     /// filled with red where it is the primary as well.
     in property <bool> destructive: false;
-    /// Borderless and transparent at rest (for quiet toolbar icon buttons).
+    /// Borderless and transparent at rest with a secondary-color icon that
+    /// brightens on hover. Square (28 x 28) when used without text.
     in property <bool> quiet: false;
     property <color> ink: !root.enabled ? Theme.text-muted : root.primary && root.destructive ? Theme.on-warn : root.primary ? Theme.on-accent : root.destructive ? Theme.warn-red : Theme.text;
     /// What it does needs a download first: a small mark at its right
     /// edge, and the words at the pointer say so.
     in property <bool> fetches: false;
     /// The picture's color: the text's unless a button asks for its own.
-    in property <color> icon-color: !root.enabled ? Theme.text-muted : root.primary && root.destructive ? Theme.on-warn : root.primary ? Theme.on-accent : root.destructive ? Theme.warn-red : Theme.text;
+    in property <color> icon-color: !root.enabled ? Theme.text-muted : root.primary && root.destructive ? Theme.on-warn : root.primary ? Theme.on-accent
+        : root.destructive ? Theme.warn-red : root.quiet && !ta.has-hover ? Theme.text-secondary : Theme.text;
     /// For a button with a picture and no text: its name, a word or
     /// two, at the pointer after a rest.
     in property <string> words;
@@ -126,8 +128,9 @@ export component PanelButton inherits Rectangle {
     forward-focus: fs;
     // The focus came by a click, not the keys: no ring for it.
     property <bool> clicked-in: false;
-    // As tall as the fields and lists it stands beside.
-    height: Theme.input-height;
+    // Match input height by default, or compact toolbar height for quiet icon buttons.
+    height: root.quiet ? Theme.control-height : Theme.input-height;
+    min-width: root.quiet && root.text == "" ? self.height : 0px;
     border-radius: Theme.radius-md;
     border-width: (root.primary && root.enabled) || (root.quiet && !fs.has-focus) ? 0 : 1px;
     border-color: fs.has-focus ? Theme.focus-ring : root.destructive && root.enabled ? Theme.warn-red : Theme.border-strong;

@@ -32,7 +32,6 @@ export component CameraSection inherits Section {
     callback camera-profiles-all-changed();
 
     title: @tr("CAMERA PROFILE");
-    icon: @image-url("../icons/camera.svg");
     // Camera profile: the hint by the heading when the frame is no raw
     hint: root.raw-input ? "" : @tr("raw only");
     collapsed <=> root.collapsed-camera;
@@ -225,7 +224,6 @@ export component LookSection inherits Section {
     callback match-asked();
 
     title: @tr("LOOK");
-    icon: @image-url("../icons/film.svg");
     collapsed <=> root.collapsed-look;
     // Off, the list and the strength keep the look and dim, and the
     // picture is as if there were none.

@@ -1,9 +1,12 @@
 // Expandable frame summary card at the top of Info: filename and short
 // capture time on the first line, exposure (or camera/dimensions) on the
 // second, expanding to camera/lens, dimensions, full timestamp, and paired JPEG.
+// When `one-line` is set (Develop), it shows exposure alone and expands to the
+// filename and remaining details.
 
 import { Theme } from "../theme.slint";
 import { ExpandCard } from "../kit/expand-card.slint";
+import { NameTip } from "../controls.slint";
 
 export component PhotoCard inherits HorizontalLayout {
     in property <string> file-name;
@@ -16,39 +19,88 @@ export component PhotoCard inherits HorizontalLayout {
     in property <string> shot-time;
     /// Short capture timestamp for the header line (e.g. "Jul 25, 10:08").
     in property <string> shot-when;
+    /// Single-line mode (Develop's): exposure alone, the filename moved
+    /// into the body.
+    in property <bool> one-line: false;
     in-out property <bool> expanded: false;
+    /// Fired when the user toggles `expanded`.
+    callback toggled();
 
     pure function joined(a: string, b: string) -> string {
         return a == "" ? b : b == "" ? a : a + " · " + b;
     }
 
-    ExpandCard {
+    // Sections run edge-to-edge, so the card keeps its own horizontal inset.
+    padding-left: Theme.space-1;
+    padding-right: Theme.space-1;
+    card := ExpandCard {
+        one-line: root.one-line;
         title: root.file-name;
         aside: root.shot-when;
         // Fall back from exposure to camera, then to dimensions for files without EXIF.
+        // In one-line mode, fall back to the filename (muted).
         line: root.shot-exposure != "" ? root.shot-exposure
+            : root.one-line ? root.file-name
             : root.shot-camera != "" ? root.shot-camera
             : root.shot-size;
+        line-quiet: root.one-line && root.shot-exposure == "";
         expanded <=> root.expanded;
+        toggled => { root.toggled(); }
+        // In one-line mode, the filename heads the body unless it is
+        // already the summary line.
+        if root.one-line && root.shot-exposure != "": file-text := Text {
+            text: root.file-name;
+            color: Theme.text;
+            font-size: Theme.font-sm;
+            font-weight: Theme.weight-semibold;
+            overflow: elide;
+            vertical-alignment: center;
+            // Show the full filename on hover when elided and the card is expanded.
+            NameTip {
+                width: 100%;
+                height: 100%;
+                name: root.file-name;
+                cut: file-text.preferred-width > file-text.width;
+                row-hover: root.expanded && card.hovered;
+                hover: root.expanded && card.hovered;
+                pointer-x: card.pointer-x;
+                pointer-y: card.pointer-y;
+                downs: card.downs;
+            }
+        }
         // Show camera/lens here when exposure occupies the summary line.
-        if root.shot-camera != "" && root.shot-exposure != "": Text {
+        if root.shot-camera != "" && (root.shot-exposure != "" || root.one-line): Text {
             text: root.shot-camera;
             color: Theme.text-secondary;
             font-size: Theme.font-xs;
             wrap: word-wrap;
         }
         // Show dimensions here unless they already occupy the summary line.
-        if root.shot-size != "" && (root.shot-exposure != "" || root.shot-camera != ""): Text {
+        if root.shot-size != "" && (root.shot-exposure != "" || root.shot-camera != "" || root.one-line): Text {
             text: root.shot-size;
             color: Theme.text-secondary;
             font-size: Theme.font-xs;
             overflow: elide;
         }
-        if root.shot-time != "" || root.file-companion != "": Text {
+        // The timestamp and the paired JPEG share a line in the two-line
+        // card and take a line each under the one-line card.
+        if !root.one-line && (root.shot-time != "" || root.file-companion != ""): Text {
             text: root.joined(root.shot-time, root.file-companion);
             color: Theme.text-muted;
             font-size: Theme.font-xs;
             wrap: word-wrap;
+        }
+        if root.one-line && root.shot-time != "": Text {
+            text: root.shot-time;
+            color: Theme.text-muted;
+            font-size: Theme.font-xs;
+            overflow: elide;
+        }
+        if root.one-line && root.file-companion != "": Text {
+            text: root.file-companion;
+            color: Theme.text-muted;
+            font-size: Theme.font-xs;
+            overflow: elide;
         }
     }
 }

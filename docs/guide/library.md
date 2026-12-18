@@ -11,17 +11,16 @@ them in one place.
 
 ## Opening a folder
 
-Press **Ctrl+O**, or click **Open folder...** at the top of the left
-pane, and choose a folder of raws.
+Press **Ctrl+O**, or click the folder icon (**Open folder...**) in the
+head of Library's left panel, and choose a folder of raws. Develop's
+panel head has no folder icon.
 
-Under the button, the pane names the open folder, with "in" and the
-root's name after it when the folder is in your library. Rest the
-pointer on the name to see the full path.
-
-Click the name for **Recently opened**: the last ten folders you
-opened, the open one checked. A folder that is no longer on the disk
-stays in the list. Choosing it says so, and if its drive is
-unplugged, "isn't reachable; is its drive connected?".
+The filmstrip bar's source menu names the open folder and lists the
+folders you opened recently, the open one checked (see
+[The filmstrip bar](#the-filmstrip-bar)). A folder that is no longer
+on the disk stays in the list. Choosing it says so on the status line,
+and if its drive is unplugged, "isn't reachable; is its drive
+connected?".
 
 greycard runs as one window. A file or folder you open from your file
 manager, by double-click or Open With, while greycard is running opens
@@ -98,9 +97,14 @@ Drag the left pane's right edge or the right panel's left edge to
 set its width, and the filmstrip's top edge to set the size of its
 pictures; double-click an edge to put it back. The sizes are kept
 between sessions. **F7** puts the left pane away, **F6** the
-filmstrip, and **F8** the right panel. **Tab** hides all of them and brings back the ones it hid, or all
-three when it hid none, in the grid as in the Loupe. **Tab** also hides the edge strips and top bar so the frame
-fills the window, just as in the lightbox. **F11** takes the window
+filmstrip, and **F8** the right panel. **Hide panel**, the last button
+in the left panel's head, puts the left pane away too. While it is
+away, a narrow strip runs down the window's left edge, beside the
+module strip. Click it to bring the pane back. **Tab** hides all of them and brings back the ones it hid, or all
+three when it hid none, in the grid as in the Loupe. **Tab** also hides the module strip, the tool strip and the top bar so the frame
+fills the window, just as in the lightbox. The strips that bring back
+the left pane and the filmstrip stay while **Tab** has them away, and
+the lightbox hides them. **F11** takes the window
 full screen and back, in any view; on a Mac the window's green button
 does.
 
@@ -184,9 +188,11 @@ The roots are in the left pane while the grid is up, under **ROOTS**:
 the frames waiting to be exported; click it to see them (see
 [The queue in the grid](export.md#the-queue-in-the-grid)).
 
-To add a root, click **+ Add a root...** at the foot of the section
-and choose a folder. When the open folder is in no root,
-**+ Add this folder** adds it in one click. The Import sheet's **Add
+To add a root, click **+** on the **ROOTS** header, choose
+**Add a root...**, and choose a folder. When the open folder is in no
+root, the menu also has **Add this folder**, which adds it in one
+click. While the library has no roots, **Add a root...** is also a
+link under the header. The Import sheet's **Add
 in place** does the same and opens the folder (see
 [Adding a folder in place](import.md#adding-a-folder-in-place)).
 
@@ -204,9 +210,10 @@ first line is the root's full path.
 ## The folder tree
 
 When you are looking at a root, or a folder inside one, the left pane
-shows its folders under **FOLDERS**, in Library and Develop alike.
-Each remembers whether you folded the section, so it can stay open in
-Library and folded in Develop.
+shows its folders under **FOLDERS** in Library, beside the grid and in
+the Loupe. Develop's left pane does not show the tree. To change
+folders there, use the filmstrip bar's source menu or go back to
+Library.
 
 - Click a folder to open its frames. Click its triangle to fold or
   unfold it without opening it.
@@ -517,8 +524,9 @@ it; the grid, the filmstrip and the lightbox then show its frames.
 
 ### Making one and filling it
 
-- **+ New collection...** at the foot of the section makes an empty
-  one.
+- **New collection...**, on the **+** menu of the **COLLECTIONS**
+  header, makes an empty one. While there are no collections, the same
+  words are a link under the header.
 - Right-click a frame (or a selection) and choose **Add to
   collection**, then a collection, or **New collection...** to make
   one with those frames in it. The menu names the collections used
@@ -686,7 +694,7 @@ the import.
 ### Profiles from RawTherapee
 
 RawTherapee keeps each frame's edit in a `.pp3` beside it. When you
-open a folder that holds them, a line under the folder's name says how
+open a folder that holds them, a line in the left pane says how
 many frames have one ("RawTherapee profiles found beside 24 frames"),
 counting the frames an import would change and would not hold back
 (below). It is offered once a folder: **Not now** puts it away

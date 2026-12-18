@@ -58,15 +58,11 @@ mod tests {
     use crate::testing::{click, drag, settle, window};
     use crate::{CollectionChip, FolderRow, HistoryRow, PresetRow};
 
-    const SECTIONS: [&str; 4] = [
-        "folders-section",
-        "presets-section",
-        "snapshots-section",
-        "history-section",
-    ];
+    const SECTIONS: [&str; 3] = ["presets-section", "snapshots-section", "history-section"];
 
-    /// The Loupe's left pane with FOLDERS, PRESETS, SNAPSHOTS, and
-    /// HISTORY open, each with `rows` rows (PRESETS `presets`).
+    /// Develop's left pane with PRESETS, SNAPSHOTS, and HISTORY open,
+    /// each with `rows` rows (PRESETS `presets`). The folder tree is
+    /// Library's alone, though the window has one.
     fn pane(rows: usize, presets: usize) -> App {
         pane_folded(rows, presets, false)
     }
@@ -121,7 +117,7 @@ mod tests {
     fn wheel(app: &App, dy: f32) {
         app.window()
             .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-                position: slint::LogicalPosition::new(app.get_edge_l() + 8.0, 200.0),
+                position: slint::LogicalPosition::new(app.get_edge_l() + 8.0, 160.0),
                 delta_x: 0.0,
                 delta_y: dy,
             });
@@ -217,8 +213,8 @@ mod tests {
                 drag(&app, &[(x, y), (x, y + 20.0), (x, y + 40.0)]);
                 settle(&app);
                 let after = heights(&app);
-                near(after[1], before[1] + 40.0, "PRESETS took the drag");
-                near(after[2], before[2] - 40.0, "SNAPSHOTS gave it");
+                near(after[0], before[0] + 40.0, "PRESETS took the drag");
+                near(after[1], before[1] - 40.0, "SNAPSHOTS gave it");
             }
         }
     }
@@ -234,9 +230,8 @@ mod tests {
         // Twice the weight, twice the room past the floor.
         app.set_share_presets(2.0);
         let g = growth(&app);
-        near(g[1], 2.0 * g[0], "PRESETS at two");
-        near(g[2], g[0], "SNAPSHOTS at one");
-        near(g[3], g[0], "HISTORY at one");
+        near(g[0], 2.0 * g[1], "PRESETS at two");
+        near(g[2], g[1], "HISTORY at one, as SNAPSHOTS");
         // And the pane used as before: what PRESETS took, the others gave.
         near(g.iter().sum(), even.iter().sum(), "the room shared");
     }
@@ -245,14 +240,13 @@ mod tests {
     fn a_folded_list_gives_its_room_to_the_others() {
         let app = pane(60, 60);
         let open = growth(&app);
-        app.set_collapsed_snapshots(true);
         app.set_collapsed_history(true);
         settle(&app);
         let g = growth(&app);
-        near(g[0], g[1], "FOLDERS and PRESETS share alike");
+        near(g[0], g[1], "PRESETS and SNAPSHOTS share alike");
         assert!(
-            g[0] > open[0] + 40.0,
-            "FOLDERS took SNAPSHOTS' and HISTORY's room: {g:?} against {open:?}"
+            g[0] > open[0] + 20.0,
+            "PRESETS took HISTORY's room: {g:?} against {open:?}"
         );
     }
 
@@ -263,11 +257,10 @@ mod tests {
         // Five presets: their whole list, and the rest to the others.
         let app = pane(60, 5);
         let g = growth(&app);
-        assert!(g[1] < shared[1], "PRESETS at its list: {g:?}");
-        near(g[0], g[2], "FOLDERS and SNAPSHOTS");
-        near(g[2], g[3], "SNAPSHOTS and HISTORY");
+        assert!(g[0] < shared[0], "PRESETS at its list: {g:?}");
+        near(g[1], g[2], "SNAPSHOTS and HISTORY");
         assert!(
-            g[0] > shared[0] + 20.0,
+            g[1] > shared[1] + 20.0,
             "PRESETS' spare went round: {g:?} against {shared:?}"
         );
     }
@@ -281,16 +274,19 @@ mod tests {
         drag(&app, &[(x, y), (x, y + 30.0), (x, y + 60.0)]);
         settle(&app);
         let after = heights(&app);
-        near(after[1], before[1] + 60.0, "PRESETS took the drag");
-        near(after[2], before[2] - 60.0, "SNAPSHOTS gave it");
-        near(after[0], before[0], "FOLDERS kept its own");
-        near(after[3], before[3], "HISTORY kept its own");
+        near(after[0], before[0] + 60.0, "PRESETS took the drag");
+        near(after[1], before[1] - 60.0, "SNAPSHOTS gave it");
+        near(after[2], before[2], "HISTORY kept its own");
         // The division holds as the window changes: the two keep
         // their ratio past their floors.
         let g = growth(&app);
         let (wp, ws) = (app.get_share_presets(), app.get_share_snapshots());
         assert!(wp > 1.0 && ws < 1.0, "the weights moved: {wp} {ws}");
-        near(g[1] / g[0], wp, "PRESETS by its weight");
+        near(
+            g[0] / g[2],
+            wp,
+            "PRESETS by its weight, against HISTORY's one",
+        );
 
         // Kept by name, and back at the next start.
         let kept = crate::panel::startup::remember(&app).shares;
@@ -327,8 +323,10 @@ mod tests {
         let app = pane(60, 60);
         sized(&app, 500.0);
         let floors = heights(&app);
-        sized(&app, 600.0);
-        // Still the floors: 600 is short of them too.
+        // The sections' buttons are in their + menus, so the floors
+        // are short.
+        sized(&app, 530.0);
+        // Still the floors: 530 is short of them too.
         for ((h, f), id) in heights(&app).iter().zip(&floors).zip(SECTIONS) {
             near(*h, *f, id);
         }
@@ -401,47 +399,47 @@ mod tests {
         let floor = floors(&app);
         let open = heights(&app);
         assert!(
-            open[1] > floor[1] + 60.0,
+            open[0] > floor[0] + 60.0,
             "PRESETS grown: {open:?} {floor:?}"
         );
-        let neighbors = |h: &[f32]| h[0] + h[2] + h[3];
+        let neighbors = |h: &[f32]| h[1] + h[2];
 
         app.set_collapsed_presets(true);
         after(&app, 0);
         after(&app, 10);
         let mid = heights(&app);
         assert!(
-            mid[1] < open[1] && mid[1] > floor[1] + 20.0,
+            mid[0] < open[0] && mid[0] > floor[0] + 20.0,
             "folding from its share, not its floor: {} from {} (floor {})",
-            mid[1],
-            open[1],
-            floor[1]
+            mid[0],
+            open[0],
+            floor[0]
         );
         // What it gave, the others took, and no more: no jump.
         near(
             neighbors(&mid) - neighbors(&open),
-            open[1] - mid[1],
+            open[0] - mid[0],
             "the neighbors grew by what PRESETS gave",
         );
         settle(&app);
         settle(&app);
         let folded = heights(&app);
-        assert!(folded[1] < floor[1], "folded: {folded:?}");
+        assert!(folded[0] < floor[0], "folded: {folded:?}");
 
         app.set_collapsed_presets(false);
         after(&app, 0);
         after(&app, 10);
         let opening = heights(&app);
         assert!(
-            opening[1] > folded[1] && opening[1] < open[1],
+            opening[0] > folded[0] && opening[0] < open[0],
             "opening: {} between {} and {}",
-            opening[1],
-            folded[1],
-            open[1]
+            opening[0],
+            folded[0],
+            open[0]
         );
         near(
             neighbors(&folded) - neighbors(&opening),
-            opening[1] - folded[1],
+            opening[0] - folded[0],
             "the neighbors gave what PRESETS took",
         );
         settle(&app);
@@ -460,7 +458,7 @@ mod tests {
         (0..12)
             .map(|_| {
                 after(app, 10);
-                heights(app)[1]
+                heights(app)[0]
             })
             .collect()
     }
@@ -475,9 +473,9 @@ mod tests {
         );
         settle(app);
         settle(app);
-        near(heights(app)[1], steps[n - 1], said);
+        near(heights(app)[0], steps[n - 1], said);
         assert!(
-            (heights(app)[1] - steps[n - 1]).abs() <= 1.0,
+            (heights(app)[0] - steps[n - 1]).abs() <= 1.0,
             "{said}: {steps:?}"
         );
     }
@@ -500,7 +498,7 @@ mod tests {
         let share = {
             let open = pane(60, 60);
             sized(&open, 1600.0);
-            heights(&open)[1]
+            heights(&open)[0]
         };
         let app = pane_folded(60, 60, true);
         sized(&app, 1600.0);
@@ -543,34 +541,20 @@ mod tests {
     }
 
     /// A pointer resting in a gap sees the hand turn as the lists
-    /// change under it: each move in the gap asks them afresh. FOLDERS
-    /// short, at its ceiling, keeps the gap below it still as PRESETS
+    /// change under it: each move in the gap asks them afresh. PRESETS
+    /// short, at its ceiling, keeps the gap below it still as SNAPSHOTS
     /// changes.
     #[test]
     fn a_resting_pointer_sees_the_gap_turn() {
-        let app = pane(60, 60);
-        let folders: Vec<FolderRow> = (0..5)
-            .map(|i| FolderRow {
-                name: format!("folder {i}").into(),
-                path: format!("/nowhere/{i}").into(),
-                count: 3,
-                ..Default::default()
-            })
-            .collect();
-        app.set_folder_tree(ModelRc::new(VecModel::from(folders)));
+        let app = pane(60, 5);
         sized(&app, 1600.0);
-        let presets = |n: usize| {
-            let rows: Vec<PresetRow> = (0..n)
-                .map(|i| PresetRow {
-                    text: format!("preset {i}").into(),
-                    index: i as i32,
-                    ..Default::default()
-                })
-                .collect();
-            app.set_preset_list_rows(ModelRc::new(VecModel::from(rows)));
+        let snapshots = |n: usize| {
+            let names: Vec<slint::SharedString> =
+                (0..n).map(|i| format!("snapshot {i}").into()).collect();
+            app.set_snapshot_names(ModelRc::new(VecModel::from(names)));
             tick();
         };
-        let (x, y) = gap_above(&app, "presets-section");
+        let (x, y) = gap_above(&app, "snapshots-section");
         let rest = |dy: f32| {
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::PointerMoved {
@@ -579,69 +563,43 @@ mod tests {
             tick();
         };
         let still = |said: &str| {
-            let (gx, gy) = gap_above(&app, "presets-section");
+            let (gx, gy) = gap_above(&app, "snapshots-section");
             near(gx, x, said);
             near(gy, y, said);
         };
         rest(0.0);
-        assert!(app.invoke_share_live(0, 2), "sixty presets, a live gap");
-        // Five presets, at their ceiling: nowhere for FOLDERS' room.
-        presets(5);
+        assert!(app.invoke_share_live(2, 3), "sixty snapshots, a live gap");
+        // Five snapshots, at their ceiling too: nowhere for the room.
+        snapshots(5);
         still("the gap stayed under the pointer");
-        assert!(app.invoke_share_live(0, 2), "not asked yet");
+        assert!(app.invoke_share_live(2, 3), "not asked yet");
         rest(1.0);
-        assert!(!app.invoke_share_live(0, 2), "a move asked: dead");
+        assert!(!app.invoke_share_live(2, 3), "a move asked: dead");
         // And back.
-        presets(60);
+        snapshots(60);
         still("the gap stayed under the pointer");
         rest(0.0);
-        assert!(app.invoke_share_live(0, 2), "a move asked: live again");
+        assert!(app.invoke_share_live(2, 3), "a move asked: live again");
     }
 
     /// The share edges lie over the padding at a box's foot, never over
     /// what the box holds nor the header below: a press low on TAKE
-    /// takes a snapshot, one low on the last folder row picks that
-    /// folder, and one on the title under an edge folds its section.
+    /// takes a snapshot, and one on the title under an edge folds its
+    /// section. Library's lists are `a_press_at_a_library_lists_foot`.
     #[test]
     fn a_press_at_a_sections_foot_is_the_sections() {
-        use i_slint_backend_testing::ElementHandle;
         use std::cell::Cell;
         use std::rc::Rc;
         let app = pane(3, 3);
         app.set_selected(0);
         sized(&app, 1600.0);
-        // A row of the pane by its key: a folder's path.
-        let found = |id: &str, key: &str| {
-            let e = crate::testing::keyed(&app, id, key)
-                .unwrap_or_else(|| panic!("{key} in the left pane"));
-            (e.absolute_position(), e.size())
-        };
         let taken = Rc::new(Cell::new(0));
         let t = taken.clone();
         app.on_snapshot_taken(move || t.set(t.get() + 1));
-        let (at, size) = {
-            let e = ElementHandle::find_by_element_id(&app, "SnapshotsSection::take-button")
-                .next()
-                .expect("TAKE in the left pane");
-            (e.absolute_position(), e.size())
-        };
-        for dy in [2.0, size.height / 2.0, size.height - 2.0] {
-            let before = taken.get();
-            click(&app, at.x + size.width / 2.0, at.y + dy);
-            settle(&app);
-            assert_eq!(taken.get(), before + 1, "TAKE {dy} px down its {size:?}");
-        }
-        let picked = Rc::new(Cell::new(-1));
-        let p = picked.clone();
-        app.on_folder_tree_picked(move |i| p.set(i));
-        let (at, size) = found("FoldersSection::folder-line", "/nowhere/2");
-        for dy in [2.0, size.height / 2.0, size.height - 2.0] {
-            picked.set(-1);
-            click(&app, at.x + size.width / 2.0, at.y + dy);
-            settle(&app);
-            assert_eq!(picked.get(), 2, "the last folder {dy} px down its {size:?}");
-        }
-        // Its title's words, inside the fold that says them.
+        // Take snapshot is in the + menu on the header.
+        crate::testing::choose_add(&app, "SnapshotsSection", "Take snapshot");
+        assert_eq!(taken.get(), 1, "Take snapshot taken from the + menu");
+        // Its title's words, inside SNAPSHOTS itself.
         let e = crate::testing::section_part(&app, "SnapshotsSection", "Section::title-words")
             .expect("SNAPSHOTS's words");
         let (at, size) = (e.absolute_position(), e.size());
@@ -857,14 +815,14 @@ mod tests {
         let (x, y) = gap_above(&app, "snapshots-section");
         drag(&app, &[(x, y), (x, y + 40.0)]);
         settle(&app);
-        near(heights(&app)[1], before[1], "PRESETS at its ceiling");
+        near(heights(&app)[0], before[0], "PRESETS at its ceiling");
         assert!(read(&app).is_empty(), "{:?}", read(&app));
         // Up, it gives SNAPSHOTS the room.
         drag(&app, &[(x, y), (x, y - 20.0)]);
         settle(&app);
         let up = heights(&app);
-        near(up[1], before[1] - 20.0, "PRESETS gave");
-        near(up[2], before[2] + 20.0, "SNAPSHOTS took");
+        near(up[0], before[0] - 20.0, "PRESETS gave");
+        near(up[1], before[1] + 20.0, "SNAPSHOTS took");
 
         // Long lists, dragged far past PRESETS's floor: held there.
         let app = pane(60, 60);
@@ -874,11 +832,19 @@ mod tests {
         drag(&app, &[(x, y), (x, y - 2000.0)]);
         settle(&app);
         let after = heights(&app);
-        near(after[1], floor[1], "PRESETS at its floor");
-        near(
-            after[2],
-            before[2] + (before[1] - floor[1]),
-            "SNAPSHOTS took all PRESETS had past it",
+        // At its floor but the sliver its least weight (0.01) takes.
+        assert!(
+            after[0] >= floor[0] - 2.0 && after[0] <= floor[0] + 4.0,
+            "PRESETS at its floor: {} against {}",
+            after[0],
+            floor[0]
+        );
+        // Less the sliver PRESETS keeps, which grows with the room.
+        let took = before[1] + (before[0] - floor[0]);
+        assert!(
+            (after[1] - took).abs() <= 3.0,
+            "SNAPSHOTS took all PRESETS had past it: {} against {took}",
+            after[1]
         );
         assert_eq!(app.get_share_presets(), 0.01);
     }

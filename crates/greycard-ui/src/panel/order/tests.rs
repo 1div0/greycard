@@ -753,8 +753,15 @@ fn every_name_in_every_order_is_a_section() {
         app.set_panel_tab(tab.into());
         check(&app, id, view, first_of(view));
     }
+    // Develop's pane has its own three, FOLDERS put away. Library's
+    // loupe and its grid have every one of Library's.
     app.set_folder_tree_shown(true);
     check(&app, "left-stack", "loupe", first_of("loupe"));
+    app.set_culling(true);
+    app.set_panel_tab(crate::panel::cull::CULL_TAB.into());
+    check(&app, "left-stack", "library", first_of("library"));
+    app.set_culling(false);
+    app.set_panel_tab("Develop".into());
     app.set_grid_open(true);
     check(&app, "left-stack", "library", first_of("library"));
 }
@@ -1179,12 +1186,18 @@ fn a_switch_of_the_left_panes_view_remakes_no_list_it_keeps() {
             "the tree's scroll lost: {what}: {at:?} {scrolled:?}"
         );
     };
+    // Develop puts FOLDERS away without unmaking it: its scroll is
+    // there again in Cull and back in Library.
+    let kept_away = |app: &App, what: &str| {
+        settle(app);
+        assert!(folders.is_valid(), "FOLDERS remade: {what}");
+    };
     app.set_grid_open(false);
-    keeps(&app, "to the Loupe");
+    kept_away(&app, "to Develop");
     app.set_culling(true);
     keeps(&app, "into culling");
     app.set_culling(false);
-    keeps(&app, "out of culling");
+    kept_away(&app, "out of culling");
     app.set_grid_open(true);
     keeps(&app, "back to Library");
 
@@ -1425,8 +1438,9 @@ fn every_drop_on_the_left_pane_keeps_folders_and_its_scroll() {
                     continue;
                 }
                 let dragged = model[from].clone();
-                // The tree scrolled a little, to see that it stays so.
-                if dragged != "folders" {
+                // The tree scrolled a little, to see that it stays so:
+                // in Library, the Loupe's Develop putting it away.
+                if grid && dragged != "folders" {
                     let pane =
                         ElementHandle::find_by_element_id(&app, "FoldersSection::folder-pane")
                             .next()
@@ -1434,8 +1448,8 @@ fn every_drop_on_the_left_pane_keeps_folders_and_its_scroll() {
                     pane.scroll(0.0, -60.0);
                     settle(&app);
                 }
-                let folders = element(&app, "FoldersSection").expect("FOLDERS");
-                let scrolled = first_row(&app);
+                let folders = grid.then(|| element(&app, "FoldersSection").expect("FOLDERS"));
+                let scrolled = grid.then(|| first_row(&app));
                 let before = slots(&app, "left-stack");
                 assert_eq!(before.len(), len);
                 moved(&app, name, from, slot, NO_NEXT);
@@ -1444,13 +1458,15 @@ fn every_drop_on_the_left_pane_keeps_folders_and_its_scroll() {
                 let least = kept_rows(&model, &after).len();
                 let kept = before.iter().filter(|s| s.is_valid()).count();
                 assert_eq!(kept, least, "{name} {from} to {slot}: {model:?} {after:?}");
-                if dragged != "folders" {
+                if let (Some(folders), Some(scrolled)) = (&folders, &scrolled)
+                    && dragged != "folders"
+                {
                     assert!(
                         folders.is_valid(),
                         "{name} {from} to {slot}: FOLDERS remade"
                     );
                     assert_eq!(
-                        first_row(&app),
+                        &first_row(&app),
                         scrolled,
                         "{name} {from} to {slot}: the scroll"
                     );

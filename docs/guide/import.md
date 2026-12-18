@@ -227,7 +227,7 @@ not imported". Those frames are still only on the card.
 
 **Add in place**, at the top of the sheet, adds a folder already on
 your computer to the library where it is, as
-[+ Add a root...](library.md#roots-your-library) does, and opens it.
+[Add a root...](library.md#roots-your-library) does, and opens it.
 Nothing is copied or renamed, and its subfolders come with it.
 
 1. Click **Add in place**.

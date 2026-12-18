@@ -45,7 +45,6 @@ export component LightSection inherits Section {
 
     title: @tr("LIGHT");
     owner: root.target-name;
-    icon: @image-url("../icons/sun.svg");
     collapsed <=> root.collapsed-light;
     switchable: true;
     on <=> root.light-enabled;
@@ -222,7 +221,6 @@ export component NoiseSection inherits Section {
     callback merge-again();
 
     title: @tr("NOISE");
-    icon: @image-url("../icons/sparkles.svg");
     hint: root.unavailable != "" ? root.unavailable
         : root.learned-unavailable != "" ? root.learned-unavailable
         : root.denoise-learned != "off" ? root.learned-missed : "";
@@ -429,7 +427,6 @@ export component DetailSection inherits Section {
     callback develop-changed();
 
     title: @tr("DETAIL");
-    icon: @image-url("../icons/blend.svg");
     owner: root.target-name;
     collapsed <=> root.collapsed-detail;
     switchable: true;
@@ -575,7 +572,6 @@ export component SharpenSection inherits Section {
     callback develop-changed();
 
     title: @tr("SHARPEN");
-    icon: @image-url("../icons/focus.svg");
     collapsed <=> root.collapsed-sharpen;
     switchable: true;
     on <=> root.sharpen;
@@ -659,7 +655,6 @@ export component OutputSharpenSection inherits Section {
     callback view-changed();
 
     title: @tr("OUTPUT SHARPEN");
-    icon: @image-url("../icons/focus.svg");
     collapsed <=> root.collapsed-output-sharpen;
     switchable: true;
     on <=> root.output-sharpen-enabled;
@@ -725,7 +720,6 @@ export component VignetteSection inherits Section {
     callback view-changed();
 
     title: @tr("VIGNETTE");
-    icon: @image-url("../icons/circle-dashed.svg");
     collapsed <=> root.collapsed-vignette;
     switchable: true;
     on <=> root.vignette-enabled;
@@ -834,7 +828,6 @@ export component GrainSection inherits Section {
     callback view-changed();
 
     title: @tr("GRAIN");
-    icon: @image-url("../icons/grip.svg");
     owner: root.target-name;
     collapsed <=> root.collapsed-grain;
     switchable: true;
@@ -924,7 +917,6 @@ export component BloomSection inherits Section {
 
     // Effects tab: a lens's glow around the brightest light
     title: @tr("BLOOM");
-    icon: @image-url("../icons/bloom.svg");
     collapsed <=> root.collapsed-bloom;
     switchable: true;
     on <=> root.bloom-enabled;
@@ -982,7 +974,6 @@ export component HalationSection inherits Section {
 
     // Effects tab: a film's red glow around bright light
     title: @tr("HALATION");
-    icon: @image-url("../icons/halation.svg");
     collapsed <=> root.collapsed-halation;
     switchable: true;
     on <=> root.halation-enabled;
@@ -1051,7 +1042,6 @@ export component DiffusionSection inherits Section {
 
     // Effects tab: a mist filter's soft spread of all the light
     title: @tr("DIFFUSION");
-    icon: @image-url("../icons/cloud.svg");
     collapsed <=> root.collapsed-diffusion;
     switchable: true;
     on <=> root.diffusion-enabled;
@@ -1106,7 +1096,6 @@ export component LensBlurSection inherits Section {
     callback view-changed();
 
     title: @tr("LENS BLUR");
-    icon: @image-url("../icons/aperture.svg");
     collapsed <=> root.collapsed-lens-blur;
     switchable: true;
     on <=> root.lens-blur-enabled;
@@ -1213,7 +1202,6 @@ export component FilmSection inherits Section {
     callback develop-changed();
 
     title: @tr("FILM");
-    icon: @image-url("../icons/film.svg");
     collapsed <=> root.collapsed-film;
     switchable: true;
     on <=> root.film-enabled;
@@ -1313,7 +1301,6 @@ export component DemosaicSection inherits Section {
     callback hot-pixels-picked(string);
 
     title: @tr("DEMOSAIC");
-    icon: @image-url("../icons/grid-2x2.svg");
     hint: root.raw-input ? root.menu-hint : @tr("raw only");
     collapsed <=> root.collapsed-demosaic;
     if root.raw-input: Segmented {

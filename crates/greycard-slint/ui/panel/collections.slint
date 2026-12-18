@@ -9,7 +9,7 @@
 
 import { PopMenu, PopItem, PopLine } from "../kit/menu.slint";
 import { Theme } from "../theme.slint";
-import { Section, ScrollPane } from "../controls.slint";
+import { Section, ScrollPane, EmptyLink } from "../controls.slint";
 import { CollectionChip } from "../structs.slint";
 
 component CollectionRow inherits Rectangle {
@@ -53,7 +53,7 @@ component CollectionRow inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 0;
+        padding-left: Theme.space-1;
         padding-right: Theme.space-2;
         spacing: Theme.space-1;
         if root.chip.smart: Image {
@@ -99,6 +99,9 @@ component CollectionRow inherits Rectangle {
 }
 
 export component CollectionsSection inherits Section {
+    // Its + menu.
+    adds: [{ text: @tr("New collection..."), key: "new", enabled: true }];
+    add-chosen(k) => { root.focus-keys(); root.add(); }
     in property <[CollectionChip]> collections;
     in property <bool> ctrl-click-menu;
     in-out property <bool> collapsed-collections;
@@ -126,7 +129,6 @@ export component CollectionsSection inherits Section {
     property <int> menu-forgettable;
 
     title: @tr("COLLECTIONS");
-    icon: @image-url("../icons/bookmark.svg");
     collapsed <=> root.collapsed-collections;
     shares: true;
     body-spacing: Theme.space-1;
@@ -198,39 +200,9 @@ export component CollectionsSection inherits Section {
             font-size: Theme.font-xs;
             wrap: word-wrap;
         }
-        new-link := Rectangle {
-            height: Theme.control-height - 6px;
-            border-radius: Theme.radius-sm;
-            background: new-ta.has-hover ? Theme.hover : transparent;
-            accessible-role: button;
-            accessible-label: @tr("+ New collection...");
-            accessible-action-default => { root.add(); }
-            new-ta := TouchArea {
-                property <bool> skip;
-                mouse-cursor: MouseCursor.pointer;
-                pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down) {
-                        self.skip = root.menu-shown() || e.button != PointerEventButton.left;
-                    }
-                }
-                clicked => {
-                    if (self.skip) { return; }
-                    root.focus-keys();
-                    root.add();
-                }
-            }
-            HorizontalLayout {
-                padding-right: Theme.space-2;
-                Text {
-                    text: @tr("+ New collection...");
-                    // Said by the link, which it names.
-                    accessible-role: none;
-                    color: new-ta.has-hover ? Theme.text : Theme.text-secondary;
-                    font-size: Theme.font-xs;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-            }
+        if root.collections.length == 0: new-link := EmptyLink {
+            text: @tr("New collection...");
+            clicked => { root.focus-keys(); root.add(); }
         }
     }
 }

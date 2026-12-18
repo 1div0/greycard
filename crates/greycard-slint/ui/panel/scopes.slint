@@ -108,6 +108,9 @@ export component PanelHead inherits VerticalLayout {
     in property <string> file-name;
     /// The camera's JPEG beside the raw, in words; empty for none.
     in property <string> file-companion;
+    /// Whether the file's name and the shot's lines show: not under a
+    /// panel that heads with the photo's card, as Library's Loupe does.
+    in property <bool> card: true;
     in property <string> shot-camera;
     in property <string> shot-exposure;
     in property <string> shot-size;
@@ -166,11 +169,14 @@ export component PanelHead inherits VerticalLayout {
     property <bool> scopes-shown: !root.folded && (!root.culling || root.jpeg-scopes);
     // While the vectorscope shows, the shot's lines fold away to make
     // room for its circle; the file's name and the undo buttons stay.
-    property <bool> shot-folded: root.folded || (root.scopes-shown && root.scope == "Vector");
+    // A panel with the photo's card of its own shows none of them.
+    property <bool> shot-folded: root.folded || !root.card || (root.scopes-shown && root.scope == "Vector");
 
     padding-left: Theme.space-1;
     padding-right: Theme.space-1;
     padding-top: Theme.space-3;
+    // The margin to the first section, which meets the head's foot.
+    padding-bottom: Theme.space-1;
     spacing: Theme.space-2;
     // The file and what it was shot at, as one
     // caption: the name, then the body and its
@@ -214,7 +220,10 @@ export component PanelHead inherits VerticalLayout {
                     clicked => { root.folded = !root.folded; }
                 }
             }
-            file-text := Text {
+            // The card says the name where the panel has one: the
+            // undo buttons keep their place at the right.
+            if !root.card: Rectangle { horizontal-stretch: 1; }
+            if root.card: file-text := Text {
                 text: root.file-name;
                 color: Theme.text;
                 font-size: Theme.font-lg;

@@ -100,7 +100,11 @@ grid and under **VIEW** in the Loupe, and in Develop's
 **Info** tab at the bottom of the right tool strip. Info starts with the
 frame's card: its name, when it was taken (with an asterisk if you
 shifted the time), and the exposure. Click it for the camera, the size,
-and the full time.
+and the full time. The same card heads the Loupe's right panel, above
+**VIEW**. In Develop the card is one line, the exposure, and a click
+opens the name and the rest under it. The card stays open or shut as
+you last left it, in all three places and the next time greycard
+starts.
 
 Type a title and press **Enter** or **Tab**, or click a frame, to keep it;
 **Esc** puts back what was there. In the Keywords field a comma or
@@ -148,8 +152,8 @@ the strip, or **Ctrl+1**, comes back from Develop to the view you left
 Library in.
 
 The panels are Library's, the same as beside the grid: the roots, the
-folders and the collections on the left, and the panel header with
-the frame and its scopes, **VIEW** and **METADATA** on the right. **I**, or the **Info** icon at
+folders, and the collections on the left, and the scopes, the frame's
+card, **VIEW**, and **METADATA** on the right. **I**, or the **Info** icon at
 the right edge, shows or hides the right panel. The first time you
 open the Loupe or Compare the right panel opens with it; after that it
 is one panel for the grid, the Loupe, and Compare, open or closed as

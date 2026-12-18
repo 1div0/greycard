@@ -1,11 +1,56 @@
+import { PopMenu, PopItem } from "menu.slint";
 import { Theme } from "../theme.slint";
+import { SectionAdd } from "../structs.slint";
 import { Folds, SectionDrag, SliderKeys, Typing } from "globals.slint";
 import { TipArea } from "tip.slint";
 import { Switch } from "toggle.slint";
 import { PanelButton } from "button.slint";
 
-// A section: a header of icon, title and chevron over a rule, and
-// the body under it. The header folds the body away and back. A
+// Sidebar header bar: 36 px tall with an uppercase title on the left,
+// action buttons on the right, and a bottom border.
+export component SideHead inherits Rectangle {
+    in property <string> title;
+    height: 36px;
+    vertical-stretch: 0;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    HorizontalLayout {
+        padding-left: Theme.space-3 + 2px;
+        padding-right: Theme.space-1 + 2px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: Theme.font-xs;
+            font-weight: Theme.weight-semibold;
+            letter-spacing: 0.9px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+        @children
+    }
+}
+
+// Accent-colored link shown below an empty list to trigger the primary add action.
+export component EmptyLink inherits Text {
+    callback clicked();
+    max-height: self.preferred-height;
+    color: ta.has-hover ? Theme.accent-hover : Theme.accent;
+    font-size: Theme.font-xs;
+    accessible-role: button;
+    accessible-label: self.text;
+    accessible-action-default => { root.clicked(); }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A section: a header band of chevron and title, and the body
+// under it. The header folds the body away and back. A
 // section with an effect carries a switch at the header's right: off,
 // the picture is as if the section were not there, and the body's
 // settings stay as they are, dimmed, for when it is on again.
@@ -15,7 +60,6 @@ export component Section inherits VerticalLayout {
     // on the Masks tab. A long one is cut; the title after it stays.
     // A name, so shown as typed, where the title is in capitals.
     in property <string> owner;
-    in property <image> icon;
     // A word after the title, muted: a key, say.
     in property <string> hint;
     // A reading at the header's right, muted: a zoom, say. It keeps to
@@ -28,6 +72,10 @@ export component Section inherits VerticalLayout {
     // the section folded too. Empty for none.
     in property <string> action;
     callback action-clicked();
+    // Entries for the header's + menu (add, import, or save actions).
+    // Remains accessible while the section is collapsed. Hidden when empty.
+    in property <[SectionAdd]> adds;
+    callback add-chosen(string);
     // The action as a button, ringed as the body's buttons are and in
     // the keys' walk with them, ahead of the body's: for one that
     // belongs with the body's controls. It follows the title, not the
@@ -245,7 +293,7 @@ export component Section inherits VerticalLayout {
     // between a list and what is under it.
     in property <length> body-spacing: 0px;
     // Nothing in the body for now (NAVIGATOR with no frame): the
-    // header over the 1 px line, as folded, with no empty box.
+    // header over the 1 px divider, as folded, with no empty body.
     in property <bool> empty: false;
     // The width the body gives its rows, inside its padding.
     out property <length> body-width: body.width - body.padding-left - body.padding-right;
@@ -269,15 +317,14 @@ export component Section inherits VerticalLayout {
             root.show-opened();
         }
     }
-    // The header, in one look in both panes: chevron, icon, and title
-    // in `Theme.text`, and under the pointer the hover's fill, as a
-    // button's, not the accent, which is what is chosen. It heads a
-    // raised box round the body and stays above it as it folds away,
-    // and the whole row takes the press.
+    // Section header band: chevron and title on a raised borderless strip
+    // that lightens on hover. Clicking anywhere on the row toggles fold.
     Rectangle {
-        border-radius: Theme.radius-sm;
-        background: root.lit ? Theme.hover : transparent;
-        animate background { duration: Theme.quick; }
+        height: Theme.section-head;
+        Rectangle {
+            background: root.lit ? Theme.head-hover : Theme.head;
+            animate background { duration: Theme.quick; }
+        }
         row := TouchArea {
             // To a screen reader the fold: a button named by the
             // section's title, open or folded, whose press folds it as
@@ -296,8 +343,7 @@ export component Section inherits VerticalLayout {
         }
         HorizontalLayout {
             spacing: Theme.space-3;
-            padding-top: Theme.space-2;
-            padding-bottom: Theme.space-2;
+            padding-left: Theme.space-2 - 2px;
             padding-right: Theme.space-1;
             Rectangle {
                 horizontal-stretch: 1;
@@ -312,13 +358,6 @@ export component Section inherits VerticalLayout {
                         y: (parent.height - self.height) / 2;
                         transform-rotation: root.collapsed ? -90deg : 0deg;
                         animate transform-rotation { duration: root.fold-time; easing: ease-out; }
-                    }
-                    if root.icon.width > 0: Image {
-                        source: root.icon;
-                        colorize: Theme.text;
-                        width: Theme.icon;
-                        height: Theme.icon;
-                        y: (parent.height - self.height) / 2;
                     }
                     if root.owner != "": owner-text := Text {
                         text: root.owner;
@@ -349,13 +388,11 @@ export component Section inherits VerticalLayout {
                     // The action as a button follows the title, 12 px
                     // after it, the reset and the switch staying at the
                     // right; a long title is cut before it moves. As tall
-                    // as the header's row less 4 px above and below, so
-                    // the header keeps its height: its room in the row is
-                    // the row's own height, and it stands out into the
-                    // padding.
+                    // as the header's row less 2 px above and below, so
+                    // the header keeps its height: its room is the row's
+                    // own height, the button centered in it.
                     if root.action != "" && root.action-button && !root.collapsed: Rectangle {
                         width: Theme.space-1 + action-button.preferred-width;
-                        height: Theme.icon;
                         // A click on a dimmed action is no fold: the
                         // button's own area lets it through, so this
                         // takes it and does nothing.
@@ -395,10 +432,53 @@ export component Section inherits VerticalLayout {
                     height: 100%;
                 }
             }
+            if root.adds.length > 0: add-button := Rectangle {
+                width: Theme.icon + 10px + 2 * Theme.space-1;
+                border-radius: Theme.radius-sm;
+                background: add-area.pressed ? Theme.head-control-pressed : add-area.has-hover ? Theme.head-control : transparent;
+                animate background { duration: Theme.quick; }
+                accessible-role: button;
+                // Spoken: a section header's menu of what it adds, imports or saves
+                accessible-label: @tr("Add to {}", root.title);
+                accessible-action-default => { add-menu.open(0, self.height); }
+                HorizontalLayout {
+                    padding-left: Theme.space-1;
+                    padding-right: Theme.space-1;
+                    spacing: 1px;
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/plus.svg");
+                        colorize: add-area.has-hover ? Theme.text : Theme.text-secondary;
+                        width: Theme.icon;
+                        height: Theme.icon;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Image {
+                        source: @image-url("../icons/chevron-down.svg");
+                        colorize: add-area.has-hover ? Theme.text : Theme.text-muted;
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2 + 3px;
+                    }
+                }
+                add-area := TipArea {
+                    // A section header's + button, at the pointer
+                    words: @tr("Add, import or save");
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { add-menu.open(0, parent.height); }
+                }
+                add-menu := PopMenu {
+                    for a in root.adds: PopItem {
+                        text: a.text;
+                        enabled: a.enabled;
+                        activated => { root.add-chosen(a.key); }
+                    }
+                }
+            }
             if root.action != "" && !root.action-button: Rectangle {
                 width: action-text.preferred-width + 2 * Theme.space-1;
                 border-radius: Theme.radius-sm;
-                background: action-area.pressed ? Theme.pressed : action-area.has-hover ? Theme.hover : transparent;
+                background: action-area.pressed ? Theme.head-control-pressed : action-area.has-hover ? Theme.head-control : transparent;
                 animate background { duration: Theme.quick; }
                 accessible-role: button;
                 accessible-label: root.action;
@@ -425,7 +505,7 @@ export component Section inherits VerticalLayout {
                 width: root.reset-width;
                 if reset-slot.live: reset-button := Rectangle {
                     border-radius: Theme.radius-sm;
-                    background: reset-area.pressed ? Theme.pressed : reset-area.has-hover ? Theme.hover : transparent;
+                    background: reset-area.pressed ? Theme.head-control-pressed : reset-area.has-hover ? Theme.head-control : transparent;
                     animate background { duration: Theme.quick; }
                     accessible-role: button;
                     accessible-label: @tr("Reset");
@@ -465,16 +545,17 @@ export component Section inherits VerticalLayout {
             }
         }
     }
-    // The body, clipped to nothing when folded: it folds down to a
-    // solid 1 px line under the header.
+    // The body, clipped to nothing when folded: it folds down to the
+    // 1 px divider under the header.
     fold-box := Rectangle {
         width: 100%;
         clip: true;
         property <bool> shut-or-empty: root.collapsed || root.empty;
         property <bool> line-only: self.shut-or-empty && self.height <= 1px;
-        background: self.line-only ? Theme.border : Theme.raised;
-        border-color: Theme.border;
-        border-width: self.line-only ? 0px : 1px;
+        // Open, the body on a fill half a step over the panel, so the
+        // section reads as one raised region under its band, with no
+        // box drawn round it.
+        background: self.line-only ? transparent : Theme.section-body;
         // Never under the line it folds to.
         property <length> least: 1px;
         property <length> full: self.shut-or-empty ? 0px : body.preferred-height;
@@ -517,9 +598,7 @@ export component Section inherits VerticalLayout {
             changed laid => { if (self.settled && self.laid > 0) { fold-box.held = self.laid; } }
         }
         body := VerticalLayout {
-            // 8 px above and below and 6 at the sides: the body as
-            // wide as before the box, so a button's words keep their
-            // letters.
+            // 8 px above and below and 6 at the sides.
             padding: Theme.space-2;
             padding-left: Theme.space-2 - 2px;
             padding-right: Theme.space-2 - 2px;
@@ -534,6 +613,14 @@ export component Section inherits VerticalLayout {
             opacity: (root.switchable && !root.on) || root.superseded ? 0.45 : 1;
             animate opacity { duration: Theme.quick; }
             @children
+        }
+        // The divider under the section, open or folded: the line the
+        // body folds to, and the one over the next section's band, so
+        // two sections share one.
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.section-divider;
         }
     }
 }
@@ -732,11 +819,10 @@ export component SectionStack inherits VerticalLayout {
 // One place in a SectionStack, holding whichever section its name is.
 // One the view does not show holds nothing and takes no room: a layout
 // lays out every child it has, shown or not, so the stack has no
-// spacing of its own. Sections abut: a box shows where one ends, and
-// the next header's 8 px above its title are the gap. Draws the drop's
-// line, and in the left pane carries the edge that moves room between
-// its list and the one above (`DragEdge`), over the 8 px of padding at
-// the foot of the box above.
+// spacing of its own. Sections meet, a divider between them. Draws the
+// drop's line, and in the left pane carries the edge that moves room
+// between its list and the one above (`DragEdge`), over the foot of the
+// section above.
 export component SectionSlot inherits Rectangle {
     in property <int> index;
     in property <SectionDragState> drag: { index: -1, slot: -1, last: -1, revision: 0 };
@@ -775,10 +861,10 @@ export component SectionSlot inherits Rectangle {
             @children
         }
     }
-    // Over the 8 px of padding at the foot of the box above: the owner
-    // gives `resize-a` only where the slot above ends in an open list's
-    // box, so the edge never lies over a row or a header, and the
-    // header below keeps the whole of its row for its fold.
+    // Over the foot of the section above, its body's bottom padding:
+    // the owner gives `resize-a` only where the slot above ends in an
+    // open list's body, so the edge never lies over a row or a header,
+    // and the header below keeps the whole of its row for its fold.
     if root.drag.index < 0 && root.shown && root.resize-a >= 0 && root.resize-b >= 0: DragEdge {
         y: -Theme.space-2;
         width: 100%;

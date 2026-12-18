@@ -171,6 +171,14 @@ msgid "Hide panel"
 msgstr "隐藏面板"
 
 #: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "图库"
+
+#: crates/greycard-slint/ui/app.slint
 msgid "Show panel"
 msgstr "显示面板"
 
@@ -274,6 +282,17 @@ msgstr "滚动条"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Reset"
 msgstr "复位"
+
+#. Spoken: a section header's menu of what it adds, imports or saves
+#: crates/greycard-slint/ui/kit/section.slint
+#, fuzzy
+msgid "Add to {}"
+msgstr "到 {}"
+
+#. A section header's + button, at the pointer
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add, import or save"
+msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -435,10 +454,6 @@ msgstr "删除..."
 #: crates/greycard-slint/ui/panel/collections.slint
 msgid "No collections yet"
 msgstr "还没有收藏夹"
-
-#: crates/greycard-slint/ui/panel/collections.slint
-msgid "+ New collection..."
-msgstr "+ 新建收藏夹..."
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Aqua"
@@ -2124,10 +2139,10 @@ msgstr "移除"
 msgid "None yet."
 msgstr "还没有。"
 
-#. Snapshots: take a snapshot of the edit as it is
+#. Its + menu: the edit as it is, kept.
 #: crates/greycard-slint/ui/panel/history.slint
-msgid "Take"
-msgstr "拍摄快照"
+msgid "Take snapshot"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2170,6 +2185,11 @@ msgstr "未选择文件夹"
 #: crates/greycard-slint/ui/panel/import-sheet.slint
 msgid "From"
 msgstr "来源"
+
+#. Import sheet: the choice of which files a copy takes
+#: crates/greycard-slint/ui/panel/import-sheet.slint
+msgid "Take"
+msgstr "拍摄快照"
 
 #. Import sheet: every frame with its JPEG, or the raws alone
 #: crates/greycard-slint/ui/panel/import-sheet.slint
@@ -2881,8 +2901,13 @@ msgid "Remove {} from the list?"
 msgstr "从列表中移除 {}？"
 
 #: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save..."
-msgstr "保存..."
+#, fuzzy
+msgid "Import preset..."
+msgstr "导入预设"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
 
 #. Presets section: the button that opens the sync sheet
 #: crates/greycard-slint/ui/panel/presets.slint
@@ -2915,19 +2940,6 @@ msgstr[0] "覆盖此处已处理或已评级的 {n} 张照片"
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
 msgid "The report goes on below: scroll for the rest."
 msgstr "报告在下方继续：滚动查看其余部分。"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "Recently opened"
-msgstr "最近打开"
-
-#. Recently opened: the root a folder is under, 'in Archive'
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "in {}"
-msgstr "位于 {}"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "No folders yet"
-msgstr "还没有文件夹"
 
 #: crates/greycard-slint/ui/panel/rejects-sheet.slint
 msgid "Move the rejects?"
@@ -3044,11 +3056,14 @@ msgid "All roots"
 msgstr "所有根文件夹"
 
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add this folder"
+#, fuzzy
+msgid "Add this folder"
 msgstr "+ 添加此文件夹"
 
+#. Roots, empty: the + menu's first step
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add a root..."
+#, fuzzy
+msgid "Add a root..."
 msgstr "+ 添加根文件夹..."
 
 #. the frame's details and the scopes away
@@ -3239,11 +3254,6 @@ msgstr "为照片新建版本"
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"
 msgstr "一次只展开一个部分"
-
-#. show only under the pointer
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Hide panel arrows until hovered"
-msgstr ""
 
 #. their first order, after dragging them
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
@@ -10817,3 +10827,27 @@ msgstr "已在浏览器中打开发布页面：{url}"
 #~ "Hide the panels and the filmstrip, and bring them back (in the grid, the "
 #~ "left pane)"
 #~ msgstr "隐藏面板和胶片栏，再按一次恢复（在网格中为左侧窗格）"
+
+#~ msgid "+ New collection..."
+#~ msgstr "+ 新建收藏夹..."
+
+#~ msgid "Save..."
+#~ msgstr "保存..."
+
+#~ msgid "+ Add this folder"
+#~ msgstr "+ 添加此文件夹"
+
+#~ msgid "+ Add a root..."
+#~ msgstr "+ 添加根文件夹..."
+
+#~ msgid "in {}"
+#~ msgstr "位于 {}"
+
+#~ msgid "Hide panel arrows until hovered"
+#~ msgstr ""
+
+#~ msgid "Recently opened"
+#~ msgstr "最近打开"
+
+#~ msgid "No folders yet"
+#~ msgstr "还没有文件夹"

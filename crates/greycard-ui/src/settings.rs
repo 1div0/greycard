@@ -116,11 +116,6 @@ pub struct Settings {
     /// others of its tab. Off by default. Written as the switch is
     /// flipped.
     pub one_section: bool,
-    /// Whether the panels' arrows, shown or put away, show only under
-    /// the pointer, as all three do once everything is away. Off by
-    /// default.
-    /// Written as the switch is flipped.
-    pub quiet_arrows: bool,
     /// The grid's cell, logical pixels: the zoom it was left at.
     pub grid_cell: f32,
     /// Whether Ctrl and the wheel size the grid's cells. On by
@@ -129,6 +124,9 @@ pub struct Settings {
     /// flipped.
     #[serde(default = "on", deserialize_with = "bool_on_leniently")]
     pub grid_wheel: bool,
+    /// Whether the photo info card is expanded (persisted on click).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) info_expanded: bool,
     /// How many tiles go across the lightbox, as it was left. Held to
     /// the lightbox's own range when read.
     pub lightbox_across: i32,
@@ -981,9 +979,9 @@ impl Default for Settings {
             section_orders: Default::default(),
             shares: Default::default(),
             one_section: false,
-            quiet_arrows: false,
             grid_cell: crate::grid::CELL,
             grid_wheel: true,
+            info_expanded: false,
             lightbox_across: crate::lightbox::ACROSS,
             range_sample: crate::panel::viewport::SAMPLE_SIZES[0],
             hide_left: false,
@@ -1643,9 +1641,9 @@ mod tests {
             section_orders: Default::default(),
             shares: [("presets".to_string(), 1.5), ("history".to_string(), 0.5)].into(),
             one_section: true,
-            quiet_arrows: true,
             grid_cell: 256.0,
             grid_wheel: false,
+            info_expanded: true,
             lightbox_across: 5,
             range_sample: 21,
             hide_left: true,
@@ -2194,6 +2192,34 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(text["edit_in"], serde_json::json!(["/opt/gimp"]));
         crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// `info_expanded` defaults to false, is omitted when false, and round-trips when true.
+    #[test]
+    fn the_photo_cards_state_is_kept_in_the_file() {
+        let read: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!read.info_expanded);
+        let shut = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(!shut.contains("info_expanded"), "shut is not written");
+        let open = Settings {
+            info_expanded: true,
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&open).unwrap();
+        let read: Settings = serde_json::from_str(&text).unwrap();
+        assert!(read.info_expanded);
+    }
+
+    /// Older settings files containing the removed `quiet_arrows` field
+    /// still deserialize cleanly and drop the field on the next write.
+    #[test]
+    fn a_file_with_the_arrows_switch_still_reads() {
+        let text = r#"{"ui_scale": 150, "quiet_arrows": true, "one_section": true}"#;
+        let read: Settings = serde_json::from_str(text).expect(text);
+        assert_eq!(read.ui_scale, 150);
+        assert!(read.one_section);
+        let written = serde_json::to_string(&read).unwrap();
+        assert!(!written.contains("quiet_arrows"));
     }
 
     /// The wheel's switch: a file without it, or with a value of the

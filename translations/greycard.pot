@@ -168,6 +168,14 @@ msgid "Hide panel"
 msgstr ""
 
 #: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
 msgid "Show panel"
 msgstr ""
 
@@ -267,6 +275,16 @@ msgstr ""
 
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Reset"
+msgstr ""
+
+#. Spoken: a section header's menu of what it adds, imports or saves
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add to {}"
+msgstr ""
+
+#. A section header's + button, at the pointer
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add, import or save"
 msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
@@ -429,10 +447,6 @@ msgstr ""
 
 #: crates/greycard-slint/ui/panel/collections.slint
 msgid "No collections yet"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/collections.slint
-msgid "+ New collection..."
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/color.slint
@@ -2094,9 +2108,9 @@ msgstr ""
 msgid "None yet."
 msgstr ""
 
-#. Snapshots: take a snapshot of the edit as it is
+#. Its + menu: the edit as it is, kept.
 #: crates/greycard-slint/ui/panel/history.slint
-msgid "Take"
+msgid "Take snapshot"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
@@ -2138,6 +2152,11 @@ msgstr ""
 #. Import sheet: the heading over where the frames come from
 #: crates/greycard-slint/ui/panel/import-sheet.slint
 msgid "From"
+msgstr ""
+
+#. Import sheet: the choice of which files a copy takes
+#: crates/greycard-slint/ui/panel/import-sheet.slint
+msgid "Take"
 msgstr ""
 
 #. Import sheet: every frame with its JPEG, or the raws alone
@@ -2838,7 +2857,11 @@ msgid "Remove {} from the list?"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save..."
+msgid "Import preset..."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
 msgstr ""
 
 #. Presets section: the button that opens the sync sheet
@@ -2869,19 +2892,6 @@ msgstr[1] ""
 
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
 msgid "The report goes on below: scroll for the rest."
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "Recently opened"
-msgstr ""
-
-#. Recently opened: the root a folder is under, 'in Archive'
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "in {}"
-msgstr ""
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "No folders yet"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/rejects-sheet.slint
@@ -2998,11 +3008,12 @@ msgid "All roots"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add this folder"
+msgid "Add this folder"
 msgstr ""
 
+#. Roots, empty: the + menu's first step
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add a root..."
+msgid "Add a root..."
 msgstr ""
 
 #. the frame's details and the scopes away
@@ -3193,11 +3204,6 @@ msgstr ""
 #. Interface: the develop panel's sections
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"
-msgstr ""
-
-#. show only under the pointer
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Hide panel arrows until hovered"
 msgstr ""
 
 #. their first order, after dragging them

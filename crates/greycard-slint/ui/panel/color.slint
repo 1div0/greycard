@@ -97,7 +97,6 @@ export component WhiteBalanceSection inherits Section {
     property <float> shown-tint: round(root.tint * 1000) == 0 ? 0 : round(root.tint * 1000) / 1000;
 
     title: @tr("WHITE BALANCE");
-    icon: @image-url("../icons/thermometer.svg");
     collapsed <=> root.collapsed-wb;
     superseded: root.monochrome;
     // As shot's row carries Auto and the dropper between its label
@@ -310,7 +309,6 @@ export component ColorSection inherits Section {
 
     title: @tr("COLOR");
     owner: root.target-name;
-    icon: @image-url("../icons/palette.svg");
     collapsed <=> root.collapsed-color;
     switchable: true;
     on <=> root.color-enabled;
@@ -372,7 +370,6 @@ export component MixerSection inherits Section {
 
     title: @tr("COLOR MIXER");
     owner: root.target-name;
-    icon: @image-url("../icons/palette.svg");
     collapsed <=> root.collapsed-mixer;
     switchable: true;
     on <=> root.mixer-enabled;
@@ -490,7 +487,6 @@ export component BlackWhiteSection inherits Section {
     callback view-changed();
 
     title: @tr("BLACK & WHITE");
-    icon: @image-url("../icons/contrast.svg");
     collapsed <=> root.collapsed-bw;
     switchable: true;
     on <=> root.bw-enabled;
@@ -760,7 +756,6 @@ export component GradingSection inherits Section {
 
     title: @tr("COLOR GRADING");
     owner: root.target-name;
-    icon: @image-url("../icons/palette.svg");
     collapsed <=> root.collapsed-grading;
     switchable: true;
     on <=> root.grading-enabled;
@@ -943,7 +938,6 @@ export component TintSection inherits Section {
 
     title: @tr("TINT");
     owner: root.target-name;
-    icon: @image-url("../icons/palette.svg");
     collapsed <=> root.collapsed-tint;
     // Off, the ring, the sliders and the swatch keep the tint
     // and dim, and the picture is as if there were none.

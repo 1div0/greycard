@@ -1319,13 +1319,11 @@ fn the_folders_section_keeps_a_fold_for_each_view() {
     assert!(app.get_collapsed_folders(), "folded in the Library");
     assert!(moving > height(), "a click's fold moves");
 
+    // Develop draws no FOLDERS, and still keeps a fold of its own.
     press(&app, "G");
-    frame();
-    let landed = height();
     rest();
     assert!(!app.get_grid_open());
     assert!(!app.get_collapsed_folders(), "open in the Loupe");
-    assert_eq!(landed, height(), "a view's fold lands at once");
     assert_eq!(
         read_folds(&app)
             .iter()
@@ -1335,9 +1333,12 @@ fn the_folders_section_keeps_a_fold_for_each_view() {
     );
 
     press(&app, "G");
-    settle(&app);
+    frame();
+    let landed = height();
+    rest();
     assert!(app.get_grid_open());
     assert!(app.get_collapsed_folders(), "folded again in the Library");
+    assert_eq!(landed, height(), "a view's fold lands at once");
 }
 
 /// Both folds go to the settings and come back, whichever view is

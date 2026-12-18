@@ -653,7 +653,6 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
     crate::panel::crop::overlay::show(&app, &remembered);
     crate::panel::crop::show_aspects(&app, &remembered.crop_saved_aspects);
     app.set_one_section(remembered.one_section);
-    app.set_quiet_arrows(remembered.quiet_arrows);
     app.set_filter_bar(remembered.filter_bar);
     crate::panel::filter_columns::show_tabs(&app, &remembered);
     app.set_actual_pixels(remembered.actual_pixels);
@@ -683,6 +682,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
         cli.grid_cell.unwrap_or(remembered.grid_cell),
     ));
     app.set_wheel_resizes(remembered.grid_wheel);
+    app.set_info_expanded(remembered.info_expanded);
     app.set_lightbox_across(crate::lightbox::held(remembered.lightbox_across));
     app.set_range_sample(crate::panel::viewport::sample_size(remembered.range_sample));
     // Library's grid at the start when the last run left it there, or
@@ -2795,10 +2795,10 @@ fn merged(
         actual_pixels,
         keep_zoom,
         grid_wheel,
+        info_expanded,
         folder_tree_subfolders,
         profiles_all_cameras,
         one_section,
-        quiet_arrows,
         exported,
         edit_in,
         cull_move_on,
@@ -2879,6 +2879,7 @@ fn merged(
     settings.actual_pixels = actual_pixels;
     settings.keep_zoom = keep_zoom;
     settings.grid_wheel = grid_wheel;
+    settings.info_expanded = info_expanded;
     settings.folder_tree_subfolders = folder_tree_subfolders;
     settings.profiles_all_cameras = profiles_all_cameras;
     settings.shared.xmp_sidecars = xmp_sidecars;
@@ -2889,7 +2890,6 @@ fn merged(
     settings.shared.copyright = copyright;
     settings.shared.models_folder = models_folder;
     settings.one_section = one_section;
-    settings.quiet_arrows = quiet_arrows;
     settings.exported = exported;
     settings.edit_in = edit_in;
     settings.cull_move_on = cull_move_on;
@@ -3215,11 +3215,11 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
         shares: crate::panel::shares::read(app),
         // Written as the switch is flipped; the caller keeps the file's.
         one_section: false,
-        // Written as the switch is flipped; the caller keeps the file's.
-        quiet_arrows: false,
         grid_cell: app.get_grid_cell(),
         // Written as the switch is flipped; the caller keeps the file's.
         grid_wheel: true,
+        // Written when toggled, so `merged` preserves the saved value.
+        info_expanded: false,
         lightbox_across: app.get_lightbox_across(),
         range_sample: app.get_range_sample(),
         // The lightbox puts the panes away for as long as it is on:

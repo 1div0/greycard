@@ -15,7 +15,6 @@ export component ProofSection inherits Section {
     callback choose-proof-file();
 
     title: @tr("SOFT PROOF");
-    icon: @image-url("../icons/image.svg");
     collapsed <=> root.collapsed-proof;
     hint: "S";
     switchable: true;
@@ -81,7 +80,6 @@ export component MonitorSection inherits Section {
     callback canvas-changed();
 
     title: @tr("MONITOR");
-    icon: @image-url("../icons/maximize.svg");
     collapsed <=> root.collapsed-monitor;
     body-spacing: Theme.space-1;
     profile-row := Segmented {

@@ -250,6 +250,9 @@ fn open_root(
     }
     open_view(&state, &app, &worker, View::Roots(Some(root.clone())));
     land_sent(&state, &app, &worker);
+    // In Library, where the tree is.
+    app.set_grid_open(true);
+    crate::testing::settle(&app);
     (app, state, worker)
 }
 
@@ -535,7 +538,9 @@ fn a_click_on_a_folder_sends_the_title_typed_to_its_own_frame() {
     crate::rows::land_pending(&state, &app, &worker);
     assert_eq!(state.borrow().files[0], d1);
     assert!(crate::rows::is_loaded(&state.borrow(), 0));
-    app.set_panel_tab("Info".into());
+    // Library's right sidebar out, the title's place beside the tree.
+    app.set_right_hidden(false);
+    crate::testing::settle(&app);
     slint::platform::update_timers_and_animations();
     let (at, size) = crate::testing::by_id(&app, "MetaSection::title-field");
     click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);

@@ -81,7 +81,6 @@ export component AdjustmentsList inherits Section {
     property <length> pitch: Theme.control-height + 2px;
 
     title: @tr("ADJUSTMENTS");
-    icon: @image-url("../icons/layers.svg");
     note: root.collapsed ? root.adjustment-names[root.target] : "";
     collapsed <=> root.collapsed-adjustments;
     // The chosen row kept in sight, whether chosen here, from a shape
@@ -386,7 +385,6 @@ export component AdjustmentsSection inherits Section {
 
     title: @tr("MASK");
     owner: root.adjustment-names[root.target];
-    icon: @image-url("../icons/layers.svg");
     collapsed <=> root.collapsed-mask;
     if root.target > 0: VerticalLayout {
         spacing: Theme.space-2;

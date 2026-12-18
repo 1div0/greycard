@@ -1,21 +1,35 @@
 // Two-line expandable card: a title with a right-aligned meta label on the
 // first line, a summary line with a chevron on the second, and a collapsible
-// body separated by a divider.
+// body separated by a divider. With `one-line` it shows the summary line
+// alone, centered, over the same body.
 
 import { Theme } from "../theme.slint";
 import { NameTip } from "tip.slint";
 
 export component ExpandCard inherits Rectangle {
-    /// Primary label (also the accessible button name).
+    /// Show only the summary line (centered, no title or meta label) while collapsed.
+    in property <bool> one-line: false;
+    /// Primary label (also the accessible button name unless `one-line` uses `line`).
     in property <string> title;
     /// Right-aligned secondary label on the first line (e.g. "Jul 25, 10:08").
     in property <string> aside;
     /// Second-line summary text beside the chevron.
     in property <string> line;
+    /// Render the summary line muted in one-line mode, for a stand-in
+    /// such as the filename when there is no exposure.
+    in property <bool> line-quiet: false;
     in-out property <bool> expanded: false;
+    /// Fired after a click or accessible action toggles `expanded`.
+    callback toggled();
+    /// Pointer state over the card, for a `NameTip` in the body.
+    out property <bool> hovered: ta.has-hover;
+    out property <length> pointer-x: ta.mouse-x;
+    out property <length> pointer-y: ta.mouse-y;
+    out property <int> downs: ta.downs;
 
     function toggle() {
         root.expanded = !root.expanded;
+        root.toggled();
     }
 
     height: col.preferred-height;
@@ -23,8 +37,8 @@ export component ExpandCard inherits Rectangle {
     animate background { duration: Theme.quick; }
     border-radius: Theme.radius-sm;
     accessible-role: button;
-    accessible-label: root.title;
-    accessible-description: root.line == "" ? root.aside
+    accessible-label: root.one-line && root.line != "" ? root.line : root.title;
+    accessible-description: root.one-line || root.line == "" ? root.aside
         : root.aside == "" ? root.line : root.line + ", " + root.aside;
     accessible-expandable: true;
     accessible-expanded: root.expanded;
@@ -46,7 +60,7 @@ export component ExpandCard inherits Rectangle {
         padding-top: Theme.space-1 + 2px;
         padding-bottom: Theme.space-1 + 2px;
         spacing: 2px;
-        HorizontalLayout {
+        if !root.one-line: HorizontalLayout {
             spacing: Theme.space-2;
             title-text := Text {
                 // The card's name.
@@ -87,8 +101,9 @@ export component ExpandCard inherits Rectangle {
                 // The card's description.
                 accessible-role: none;
                 text: root.line;
-                color: Theme.text-secondary;
+                color: root.line-quiet || !root.one-line ? Theme.text-secondary : Theme.text;
                 font-size: Theme.font-xs;
+                horizontal-alignment: root.one-line ? center : left;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 overflow: elide;
@@ -114,9 +129,11 @@ export component ExpandCard inherits Rectangle {
             body-col := VerticalLayout {
                 y: 0;
                 padding-top: Theme.space-1;
-                spacing: 2px;
+                // The one-line card's body reads as a list under its
+                // line, so its rows sit further apart.
+                spacing: root.one-line ? Theme.space-1 : 2px;
                 Rectangle { height: 1px; background: Theme.border; }
-                Rectangle { height: Theme.space-1 - 2px; }
+                if !root.one-line: Rectangle { height: Theme.space-1 - 2px; }
                 @children
             }
         }

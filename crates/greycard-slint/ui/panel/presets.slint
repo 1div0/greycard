@@ -43,6 +43,23 @@ component Star inherits Path {
 }
 
 export component PresetsSection inherits Section {
+    // Its + menu: a preset from a file, the photo's edit kept as one,
+    // or the edit synced onto the rest of the selection.
+    adds: [
+        { text: @tr("Import preset..."), key: "import", enabled: true },
+        { text: @tr("Save current settings as preset..."), key: "save", enabled: root.selected >= 0 },
+        // Presets + menu: open the sync sheet for the current selection
+        { text: @tr("Sync..."), key: "sync", enabled: root.set-count > 1 },
+    ];
+    add-chosen(k) => {
+        if (k == "import") {
+            root.preset-import();
+        } else if (k == "sync") {
+            root.sync-open-asked();
+        } else {
+            root.preset-save-open();
+        }
+    }
     in property <int> selected;
     in-out property <bool> collapsed-presets;
     /// Every preset's name, in the store's order: what a row's `index`
@@ -88,7 +105,6 @@ export component PresetsSection inherits Section {
     property <bool> menu-header;
 
     title: @tr("PRESETS");
-    icon: @image-url("../icons/bookmark.svg");
     collapsed <=> root.collapsed-presets;
     shares: true;
     body-spacing: Theme.space-1;
@@ -338,31 +354,5 @@ export component PresetsSection inherits Section {
                 root.preset-deleted(i);
             }
         }
-    }
-    if root.confirm-remove < 0 || root.confirm-remove >= root.preset-names.length: HorizontalLayout {
-        spacing: Theme.space-2;
-        padding-top: Theme.space-1;
-        PanelButton {
-            text: @tr("Import...");
-            icon: @image-url("../icons/folder-open.svg");
-            clicked => { root.preset-import(); }
-        }
-        PanelButton {
-            text: @tr("Save...");
-            icon: @image-url("../icons/save.svg");
-            enabled: root.selected >= 0;
-            clicked => { root.preset-save-open(); }
-        }
-    }
-    Rectangle { height: Theme.space-1; }
-    // The edit's sections onto the rest of the selection: a preset
-    // from this frame that is never saved. Ctrl+Shift+S. A row of its
-    // own, as the pane is too narrow for a third button beside two.
-    PanelButton {
-        // Presets section: the button that opens the sync sheet
-        text: @tr("Sync...");
-        icon: @image-url("../icons/layers.svg");
-        enabled: root.set-count > 1;
-        clicked => { root.sync-open-asked(); }
     }
 }

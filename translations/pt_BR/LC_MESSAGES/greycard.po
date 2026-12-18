@@ -175,6 +175,14 @@ msgid "Hide panel"
 msgstr "Ocultar painel"
 
 #: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "BIBLIOTECA"
+
+#: crates/greycard-slint/ui/app.slint
 msgid "Show panel"
 msgstr "Mostrar painel"
 
@@ -280,6 +288,17 @@ msgstr "Rolar"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Reset"
 msgstr "Redefinir"
+
+#. Spoken: a section header's menu of what it adds, imports or saves
+#: crates/greycard-slint/ui/kit/section.slint
+#, fuzzy
+msgid "Add to {}"
+msgstr " para {}"
+
+#. A section header's + button, at the pointer
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add, import or save"
+msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -443,10 +462,6 @@ msgstr "Excluir..."
 #: crates/greycard-slint/ui/panel/collections.slint
 msgid "No collections yet"
 msgstr "Nenhuma coleção ainda"
-
-#: crates/greycard-slint/ui/panel/collections.slint
-msgid "+ New collection..."
-msgstr "+ Nova coleção..."
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Aqua"
@@ -2147,10 +2162,10 @@ msgstr "Remover"
 msgid "None yet."
 msgstr "Nenhum ainda."
 
-#. Snapshots: take a snapshot of the edit as it is
+#. Its + menu: the edit as it is, kept.
 #: crates/greycard-slint/ui/panel/history.slint
-msgid "Take"
-msgstr "Criar"
+msgid "Take snapshot"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2194,6 +2209,11 @@ msgstr "Nenhuma pasta escolhida"
 #: crates/greycard-slint/ui/panel/import-sheet.slint
 msgid "From"
 msgstr "De"
+
+#. Import sheet: the choice of which files a copy takes
+#: crates/greycard-slint/ui/panel/import-sheet.slint
+msgid "Take"
+msgstr "Criar"
 
 #. Import sheet: every frame with its JPEG, or the raws alone
 #: crates/greycard-slint/ui/panel/import-sheet.slint
@@ -2916,8 +2936,13 @@ msgid "Remove {} from the list?"
 msgstr "Remover {} da lista?"
 
 #: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save..."
-msgstr "Salvar..."
+#, fuzzy
+msgid "Import preset..."
+msgstr "Importar predefinições"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
 
 #. Presets section: the button that opens the sync sheet
 #: crates/greycard-slint/ui/panel/presets.slint
@@ -2951,19 +2976,6 @@ msgstr[1] "Gravar por cima das {n} fotos já reveladas ou classificadas aqui"
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
 msgid "The report goes on below: scroll for the rest."
 msgstr "O relatório continua abaixo: role para ver o resto."
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "Recently opened"
-msgstr "Abertas recentemente"
-
-#. Recently opened: the root a folder is under, 'in Archive'
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "in {}"
-msgstr "em {}"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "No folders yet"
-msgstr "Nenhuma pasta ainda"
 
 #: crates/greycard-slint/ui/panel/rejects-sheet.slint
 msgid "Move the rejects?"
@@ -3081,11 +3093,14 @@ msgid "All roots"
 msgstr "Todas as raízes"
 
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add this folder"
+#, fuzzy
+msgid "Add this folder"
 msgstr "+ Esta pasta"
 
+#. Roots, empty: the + menu's first step
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add a root..."
+#, fuzzy
+msgid "Add a root..."
 msgstr "+ Nova raiz..."
 
 #. the frame's details and the scopes away
@@ -3279,11 +3294,6 @@ msgstr "Nova versão da foto"
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"
 msgstr "Uma seção aberta por vez"
-
-#. show only under the pointer
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Hide panel arrows until hovered"
-msgstr ""
 
 #. their first order, after dragging them
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
@@ -11305,3 +11315,27 @@ msgstr "a página da versão está aberta no navegador: {url}"
 #~ msgstr ""
 #~ "Ocultar os painéis e a tira de filme, e trazê-los de volta (na grade, o "
 #~ "painel esquerdo)"
+
+#~ msgid "+ New collection..."
+#~ msgstr "+ Nova coleção..."
+
+#~ msgid "Save..."
+#~ msgstr "Salvar..."
+
+#~ msgid "+ Add this folder"
+#~ msgstr "+ Esta pasta"
+
+#~ msgid "+ Add a root..."
+#~ msgstr "+ Nova raiz..."
+
+#~ msgid "in {}"
+#~ msgstr "em {}"
+
+#~ msgid "Hide panel arrows until hovered"
+#~ msgstr ""
+
+#~ msgid "Recently opened"
+#~ msgstr "Abertas recentemente"
+
+#~ msgid "No folders yet"
+#~ msgstr "Nenhuma pasta ainda"

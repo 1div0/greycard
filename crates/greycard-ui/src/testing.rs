@@ -744,6 +744,23 @@ pub(crate) fn menu_entry_foot(app: &App, e: &i_slint_backend_testing::ElementHan
     y + e.size().height - top
 }
 
+/// Open `section`'s `+` menu by clicking its button and activate `msgid`
+/// with keyboard navigation (the testing backend positions popup items
+/// outside normal pointer hit coordinates).
+pub(crate) fn choose_add(app: &App, section: &str, msgid: &str) {
+    use slint::platform::Key;
+    let (at, size) = section_bounds(app, section, "Section::add-button");
+    click(app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    settle(app);
+    let title = crate::i18n::text(msgid);
+    let downs = downs_to(app, &title, &format!("{section}'s + menu"));
+    for _ in 0..downs {
+        press(app, Key::DownArrow);
+    }
+    press(app, Key::Return);
+    settle(app);
+}
+
 /// How many entries of the menus up have a title starting `prefix`:
 /// a list's, whose names the test made.
 pub(crate) fn menu_entries_starting(app: &App, prefix: &str) -> usize {

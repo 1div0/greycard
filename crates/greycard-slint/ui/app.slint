@@ -7,11 +7,11 @@
 
 import { PopMenu, PopItem, PopLine } from "kit/menu.slint";
 import { Palette } from "std-widgets.slint";
-import { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
+import { Theme, ScrollBars, LabelColumn, MenuFit, Motion } from "theme.slint";
 // The theme's name, the label column, and the menus' fit are read on
 // the Rust side's tests.
 export { Theme, ScrollBars, LabelColumn, MenuFit } from "theme.slint";
-import { Tips, EdgeArrow, EdgeStrip, PanelButton, Segmented, Typing, SliderKeys, SliderHold, BrushFeather, ButtonKeys, Folds, ScrollPane, DragEdge, HeldKeys, SectionStack, SectionSlot, SectionDrag, FrameDrag } from "controls.slint";
+import { Tips, EdgeStrip, PanelButton, Segmented, Typing, SliderKeys, SliderHold, BrushFeather, ButtonKeys, Folds, SideHead, ScrollPane, DragEdge, HeldKeys, SectionStack, SectionSlot, SectionDrag, FrameDrag } from "controls.slint";
 // The typed numbers are read on the Rust side (`entry.rs`).
 export { Typing, TypedNumber, SliderKeys, SliderHold, ButtonKeys, Names, Lists, MaskModels } from "controls.slint";
 import { CacheLine, GridHead, GridPlace, StripPlace, StripSpan, LightroomRoot, ReportLine, Pt, ScopeMark, WheelPoint, WheelGuide, Thumb, ThumbCell, MaskBox, MaskPick, PersonBox, CompareTile, FacetChip, RootChip, CollectionChip, CollectionChoice, CollectionHeld, SortMenu, RecentFolder, FolderRow, FolderTile, HistoryRow, SectionResets, LookRow, ProfileRow, MatchGroup, CarryRow, PresetRow, KeyRow, BindRow, ModelLine, KeywordChip, Fact, Renamed, PathLine, PartLine, FrameTexts, FrameMarks, QueueRow, Panes, TabPanes, SidebarEntry, JobRow } from "structs.slint";
@@ -68,7 +68,6 @@ import { StripBar } from "panel/strip-bar.slint";
 import { Viewport } from "panel/viewport.slint";
 import { FrameMenu } from "panel/frame-menu.slint";
 import { RootSheet } from "panel/root-sheet.slint";
-import { FolderName, RecentMenu } from "panel/recent.slint";
 import { FoldersSection } from "panel/folders.slint";
 import { RootsSection, QueueHeader } from "panel/roots.slint";
 import { CollectionsSection } from "panel/collections.slint";
@@ -1429,14 +1428,6 @@ export component App inherits Window {
     public function hide-tip() {
         root.tip-text = "";
     }
-    function recent-menu-at(x: length, y: length) {
-        root.tip-text = "";
-        if (root.sheet-open()) { return; }
-        // As a root's menu: the keys take the focus first, so the
-        // window can tell the menu is up by their losing it.
-        keys.focus();
-        recent-menu.open(x, y);
-    }
     function tip-at(text: string, x: length, y: length) {
         root.tip-text = text;
         root.tip-x = x;
@@ -1992,7 +1983,7 @@ export component App inherits Window {
         return root.left-order[i];
     }
     pure function left-shown(name: string) -> bool {
-        return name == "folders" ? root.folder-tree-shown
+        return name == "folders" ? root.folder-tree-shown && root.workspace == "library"
             : name == "roots" || name == "collections" || name == "queue" ? root.workspace == "library"
             : name == "presets" || name == "snapshots" || name == "history"
                 ? root.workspace == "develop" && !root.frozen
@@ -3010,8 +3001,10 @@ export component App inherits Window {
     in property <string> shot-time;
     /// The capture time short, for Info's card ("Jul 25, 10:08").
     in property <string> shot-when;
-    /// Info's card opened, in Develop and beside the grid alike.
+    /// Whether the photo info card is expanded, shared by Develop, the
+    /// Library grid, and the Loupe.
     in-out property <bool> info-expanded: false;
+    callback info-toggled();
     // The scope over the panel: its picture, which one is shown and
     // the ones on offer.
     // The navigator: the whole frame as shown, and the part of it the
@@ -3676,11 +3669,6 @@ export component App inherits Window {
     /// sections folds the others (`Folds`).
     in-out property <bool> one-section <=> Folds.one-open;
     callback one-section-changed();
-    /// The Settings sheet's switch: every panel's arrow is quiet
-    /// (`EdgeArrow`), shown or put away, as all three are with
-    /// everything away.
-    in-out property <bool> quiet-arrows: false;
-    callback quiet-arrows-changed();
     /// The Settings sheet's Start in: "Last folder" or "Chosen
     /// folder", the chosen folder as shown, and a click on either.
     in-out property <string> start-choice: "Last folder";
@@ -4031,7 +4019,11 @@ export component App inherits Window {
     out property <bool> chrome-away: root.lightbox
         || (root.left-hidden && root.right-hidden && root.strip-hidden
             && (root.tab-kept.left || root.tab-kept.right || root.tab-kept.strip));
-    out property <length> edge-l: root.chrome-away ? 0px : Theme.sidebar-strip;
+    /// Left edge of the main body: the module strip, plus the left edge
+    /// handle while the panel is hidden (none in the lightbox).
+    out property <length> edge-l: root.foot-l + (root.left-hidden && !root.lightbox ? Theme.edge-handle : 0px);
+    /// Left edge of the filmstrip: module strip only (the left handle stops above the filmstrip).
+    out property <length> foot-l: root.chrome-away ? 0px : Theme.sidebar-strip;
     out property <length> edge-r: root.chrome-away ? 0px : Theme.sidebar-strip;
     /// Top bar height; the side strips and body start below it.
     out property <length> top-h: root.chrome-away ? 0px : Theme.top-bar;
@@ -4978,12 +4970,16 @@ export component App inherits Window {
     }
 
     VerticalLayout {
-        padding-left: root.edge-l;
+        padding-left: root.foot-l;
         padding-right: root.edge-r;
         // The top bar's room: the bar itself is drawn after the
         // sidebars, below.
         Rectangle { height: root.top-h; }
         HorizontalLayout {
+            // The left panel's handle's room while the panel is shut:
+            // the handle stops above the filmstrip, which keeps the
+            // module strip's edge.
+            padding-left: root.edge-l - root.foot-l;
             // The left pane's room: the pane itself is drawn over it,
             // after the grid (below), so that the grid, which covers
             // the rest of the window, leaves it showing.
@@ -5121,10 +5117,10 @@ export component App inherits Window {
                     crop-spiral(a, b) => { return root.crop-spiral(a, b); }
                     crop-pressed(a) => { root.hold-crop(); root.crop-pressed(a); }
                     crop-dragged(a, b, c) => { root.crop-dragged(a, b, c); }
-                    crop-released => { root.crop-held = false; root.crop-released(); root.aspect-settle(); }
+                    crop-released => { root.crop-released(); root.aspect-settle(); }
                     crop-draw-pressed(a, b) => { root.hold-crop(); root.crop-draw-pressed(a, b); }
                     crop-draw-dragged(a, b) => { root.crop-draw-dragged(a, b); }
-                    crop-draw-released => { root.crop-held = false; root.crop-draw-released(); root.aspect-settle(); }
+                    crop-draw-released => { root.crop-draw-released(); root.aspect-settle(); }
                     crop-turn-pressed(a, b) => { root.crop-turn-pressed(a, b); }
                     crop-turn-dragged(a, b, c) => { root.crop-turn-dragged(a, b, c); }
                     crop-turn-released => { root.crop-turn-released(); }
@@ -5190,6 +5186,8 @@ export component App inherits Window {
                         culling <=> root.culling;
                         jpeg-scopes: !root.grid-open;
                         folded <=> root.head-folded;
+                        // Library's Loupe heads its panel with the card.
+                        card: root.shown-tab != "Cull";
                         file-name: root.file-name;
                         file-companion: root.file-companion;
                         shot-camera: root.shot-camera;
@@ -5285,6 +5283,15 @@ export component App inherits Window {
                 // The list's foot, so a section scrolled up under it
                 // reads as going under and not as round New mask.
                 if root.shown-tab == "Masks": list-foot := Rectangle { height: 1px; background: Theme.border; }
+                // Divider under the right panel head that fades in once
+                // sections scroll beneath it.
+                // Masks draws its own divider below the mask list.
+                if root.shown-tab != "Info" && root.shown-tab != "Masks" && !(root.culling && root.grid-open): head-rule := Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                    opacity: root.panel-scroll < 0 ? 1 : 0;
+                    animate opacity { duration: Motion.fade; }
+                }
                 // Named so the tests find the view's own edges.
                 panel-view := ScrollPane {
                     content-y <=> root.panel-scroll;
@@ -5378,10 +5385,25 @@ export component App inherits Window {
                     min-height: root.shown-tab == "Masks" ? 0px : 50px;
                     panel-sections := VerticalLayout {
                         alignment: start;
-                        padding: Theme.space-1;
-                        // Clear of the scroll bar's band, however wide it is.
+                        // The sections meet the panel's left side and
+                        // the head above. The right stays clear of the
+                        // scroll bar's band, however wide it is.
                         padding-right: max(Theme.space-1, ScrollBars.band + 2px);
-                        padding-top: Theme.space-1;
+                        // Library's Loupe: the photo's card, as the
+                        // grid's right sidebar heads with it.
+                        if root.shown-tab == "Cull" && root.file-name != "": loupe-card := PhotoCard {
+                            padding-top: Theme.space-2;
+                            padding-bottom: Theme.space-2;
+                            file-name: root.file-name;
+                            file-companion: root.file-companion;
+                            shot-camera: root.shot-camera;
+                            shot-exposure: root.shot-exposure;
+                            shot-size: root.shot-size;
+                            shot-time: root.shot-time;
+                            shot-when: root.shot-when;
+                            expanded <=> root.info-expanded;
+                            toggled => { root.info-toggled(); }
+                        }
                         if root.shown-tab == "Cull": cull-stack := SectionStack {
                             view: "cull";
                             count: root.cull-order.length;
@@ -6551,16 +6573,18 @@ export component App inherits Window {
                             }
                         }
                         if root.shown-tab == "Info": VerticalLayout {
-                            spacing: Theme.space-2;
                             if root.file-name != "": develop-card := PhotoCard {
+                                one-line: true;
+                                padding-top: Theme.space-2;
+                                padding-bottom: Theme.space-2;
                                 file-name: root.file-name;
                                 file-companion: root.file-companion;
                                 shot-camera: root.shot-camera;
                                 shot-exposure: root.shot-exposure;
                                 shot-size: root.shot-size;
                                 shot-time: root.shot-time;
-                                shot-when: root.shot-when;
                                 expanded <=> root.info-expanded;
+                                toggled => { root.info-toggled(); }
                             }
                             develop-meta := MetaSection {
                                 one-of-panel: !root.grid-open;
@@ -6671,29 +6695,6 @@ export component App inherits Window {
         Rectangle { height: root.edge-b; }
     }
 
-    // The arrows on the viewport's edges, one for each thing that
-    // puts away: the left pane, the develop panel and the strip. Over
-    // the viewport, not beside it, so they take no width from the
-    // picture; under the grid and the sheets, which are declared
-    // after. With all three away they go quiet (see EdgeArrow).
-    property <length> view-mid: (root.height - root.top-h - root.strip-room - root.edge-b) / 2;
-    // The crop the arrows step off: the crop as it stands, or while a
-    // handle is held or a crop drawn, the crop at the press. Read live,
-    // a dragged edge crossing an arrow's band moved the arrow aside and
-    // back with every pixel of the pointer, so it flashed from side to
-    // side under the drag; held, it moves once, when the drag ends.
-    // The Viewport ends a handle's drag itself when the handles go
-    // mid-drag (its `crop-shown`), and a drawn crop's press area
-    // outlives them, so each hold meets its release.
-    property <bool> crop-held;
-    property <length> held-crop-left;
-    property <length> held-crop-top;
-    property <length> held-crop-width;
-    property <length> held-crop-height;
-    property <length> arrow-crop-left: root.crop-held ? root.held-crop-left : root.crop-left;
-    property <length> arrow-crop-top: root.crop-held ? root.held-crop-top : root.crop-top;
-    property <length> arrow-crop-width: root.crop-held ? root.held-crop-width : root.crop-width;
-    property <length> arrow-crop-height: root.crop-held ? root.held-crop-height : root.crop-height;
     // The Custom aspect typed and not yet accepted when a crop handle
     // is taken: the press takes no focus, so its typing is over here,
     // and what it does to a Fill is asked at the release, never along
@@ -6710,44 +6711,11 @@ export component App inherits Window {
             root.aspect-typing = false;
             root.aspect-settle-due = true;
         }
-        root.held-crop-left = root.crop-left;
-        root.held-crop-top = root.crop-top;
-        root.held-crop-width = root.crop-width;
-        root.held-crop-height = root.crop-height;
-        root.crop-held = true;
-    }
-    // With the crop in hand, an arrow over the crop's handles on its
-    // edge (a full-width crop's) moves along the edge until it clears
-    // them: the arrows are drawn over the viewport, so a handle under
-    // one never sees the pointer, and drawn under it they would be
-    // under its picture-wide press area too. `ax` is the arrow's left
-    // and `hx` the handles' column, in the window.
-    pure function arrow-clears(top: length) -> bool {
-        if (top < 0 || top + 40px > root.height - root.top-h - root.strip-room - root.edge-b) { return false; }
-        // A handle is 20 px; 2 px more of air either side.
-        let ct = root.arrow-crop-top;
-        let cm = root.arrow-crop-top + root.arrow-crop-height / 2;
-        let cb = root.arrow-crop-top + root.arrow-crop-height;
-        return !(ct > top - 12px && ct < top + 52px) && !(cm > top - 12px && cm < top + 52px)
-            && !(cb > top - 12px && cb < top + 52px);
-    }
-    pure function arrow-top(ax: length, hx: length) -> length {
-        let rest = root.view-mid - 20px;
-        if (!root.crop-mode || root.grid-open || root.placeholder || abs(hx - ax - 8px) >= 18px
-            || root.arrow-clears(rest)) {
-            return rest;
-        }
-        let cm = root.arrow-crop-top + root.arrow-crop-height / 2;
-        if (root.arrow-clears(cm + 12px)) { return cm + 12px; }
-        if (root.arrow-clears(cm - 52px)) { return cm - 52px; }
-        if (root.arrow-clears(root.arrow-crop-top + root.arrow-crop-height + 12px)) { return root.arrow-crop-top + root.arrow-crop-height + 12px; }
-        if (root.arrow-clears(root.arrow-crop-top - 52px)) { return root.arrow-crop-top - 52px; }
-        return rest;
     }
     if root.strip-hidden && !root.lightbox: bottom-strip := EdgeStrip {
-        x: root.edge-l;
+        x: root.foot-l;
         y: root.height - root.edge-b;
-        width: root.width - root.edge-l - root.edge-r;
+        width: root.width - root.foot-l - root.edge-r;
         height: root.edge-b;
         across: true;
         inner-border: true;
@@ -6973,11 +6941,11 @@ export component App inherits Window {
             width: parent.width - 1px;
             height: parent.height;
             VerticalLayout {
-                padding: Theme.space-1;
-                padding-top: Theme.space-2;
-                padding-bottom: Theme.space-3;
-                spacing: Theme.space-2;
+                // The sections meet the panel's left side and top.
+                padding-right: Theme.space-1;
                 if root.file-name != "": library-card := PhotoCard {
+                    padding-top: Theme.space-2;
+                    padding-bottom: Theme.space-2;
                     file-name: root.file-name;
                     file-companion: root.file-companion;
                     shot-camera: root.shot-camera;
@@ -6986,6 +6954,7 @@ export component App inherits Window {
                     shot-time: root.shot-time;
                     shot-when: root.shot-when;
                     expanded <=> root.info-expanded;
+                    toggled => { root.info-toggled(); }
                 }
                 library-meta := MetaSection {
                     frame-meta-on: root.frame-meta-on;
@@ -7033,14 +7002,31 @@ export component App inherits Window {
         TouchArea {
             scroll-event(e) => { return accept; }
         }
-        Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.border; }
         VerticalLayout {
+        // The panel's head: the module's name and, last, the button
+        // that shuts the panel.
+        SideHead {
+            title: root.workspace == "develop" ? @tr("DEVELOP") : @tr("LIBRARY");
+            // Library's way to a folder, left of the collapse.
+            if root.workspace != "develop": left-open := PanelButton {
+                quiet: true;
+                // File menu
+                words: @tr("Open folder...");
+                icon: @image-url("icons/folder-plus.svg");
+                clicked => { keys.focus(); root.open-folder(); }
+            }
+            left-collapse := PanelButton {
+                quiet: true;
+                // The left panel's head: the button that shuts it
+                words: @tr("Hide panel");
+                icon: @image-url("icons/panel-left-close.svg");
+                clicked => { root.left-hidden = true; root.panes-by-hand(true, false, false); keys.focus(); }
+            }
+        }
         // The Navigator stays in sight above the scrolling sections,
         // as Analysis does on the right. It is the Loupe's alone, a
-        // header over a box as every section is.
+        // header band over a body as every section is.
         if !root.grid-open: VerticalLayout {
-            padding-left: Theme.space-1;
-            padding-right: Theme.space-1;
             navigator-section := NavigatorSection {
                 collapsed-navigator <=> root.collapsed-navigator;
                 navigator: root.navigator;
@@ -7079,82 +7065,57 @@ export component App inherits Window {
             // otherwise infer a wider content area from its children.
             content-width: self.visible-width;
             // It scrolls as a whole only once its sections pass its
-            // height, so its bar reserves no room: its presses take the
-            // margin and a box's border and side padding, past which a
-            // list's own bar and a row's count lie (the margin's are the
-            // resize edge's), and its track and thumb keep to the box's
-            // 6 px side padding, clear of the box's border, at every
+            // height, so its bar reserves no room: it lies over the
+            // sections' right side padding, its presses taking that
+            // padding, past which a list's own bar and a row's count
+            // lie, and its track and thumb keep to the 6 px at every
             // size of bar.
-            band-width: Theme.space-1 + Theme.space-2 - 1px;
-            bar-track-inset: Theme.space-1 + 1px;
-            bar-thumb-inset: Theme.space-1 + 1px;
+            band-width: Theme.space-2 - 1px;
+            bar-track-inset: 1px;
+            bar-thumb-inset: 1px;
             bar-most: Theme.space-2 - 2px;
             VerticalLayout {
                 width: parent.width;
                 // Stretched, so the lists take the room; all else
                 // here keeps its height (a stretch of none), and the
                 // room the lists leave goes to the foot below them.
-                // One margin both sides, as the buttons above and below
-                // have; the bar lies over the right one (`band-width`).
-                padding-left: Theme.space-1;
-                padding-right: Theme.space-1;
-                padding-top: Theme.space-2;
+                // The sections meet the pane's sides and top.
+                padding: 0;
                 // The spacing before the room at the foot is the gap
                 // at the bottom.
                 padding-bottom: 0;
                 // A gap between the way to a folder and the lists. The
-                // lists abut, each box its own end; the share edges lie
-                // over the padding at a box's foot (`SectionSlot`).
+                // lists meet, and the share edges lie over the padding
+                // at a section's foot (`SectionSlot`).
                 spacing: Theme.space-2;
-                // The way to a folder, there with FOLDERS folded or no
-                // root open.
-                VerticalLayout {
+                // RawTherapee's profiles found beside the folder's
+                // frames, offered once: Import... opens the sheet,
+                // Not now asks no more for this folder.
+                if root.rt-offer != "": VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 2px;
-                    PanelButton {
-                        // File menu
-                        text: @tr("Open folder...");
-                        icon: @image-url("icons/folder-open.svg");
-                        clicked => { keys.focus(); root.open-folder(); }
+                    padding-left: Theme.space-1;
+                    padding-right: Theme.space-1;
+                    padding-top: Theme.space-2;
+                    padding-bottom: Theme.space-2;
+                    Text {
+                        text: root.rt-offer;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
                     }
-                    if root.open-folder-name != "" || root.open-folder-note != ""
-                        || root.recent-folders.length > 0: folder-name := FolderName {
-                        name: root.open-folder-name;
-                        root-name: root.open-folder-root;
-                        path: root.open-folder-path;
-                        note: root.open-folder-note;
-                        has-list: root.recent-folders.length > 0;
-                        quiet: root.sheet-open();
-                        menu(x, y) => { root.recent-menu-at(x, y); }
-                        tip(t, x, y) => { root.tip-at(t, x, y); }
-                        menu-shown => { return root.menu-shown(); }
-                    }
-                    // RawTherapee's profiles found beside the folder's
-                    // frames, offered once: Import... opens the sheet,
-                    // Not now asks no more for this folder.
-                    if root.rt-offer != "": VerticalLayout {
-                        spacing: 2px;
-                        padding-top: 2px;
-                        padding-bottom: Theme.space-2;
-                        Text {
-                            text: root.rt-offer;
-                            color: Theme.text-secondary;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
+                    HorizontalLayout {
+                        spacing: Theme.space-2;
+                        PanelButton {
+                            // File menu
+                            text: @tr("Import...");
+                            horizontal-stretch: 1;
+                            clicked => { keys.focus(); root.rt-offer-import(); }
                         }
-                        HorizontalLayout {
-                            spacing: Theme.space-2;
-                            PanelButton {
-                                // File menu
-                                text: @tr("Import...");
-                                horizontal-stretch: 1;
-                                clicked => { keys.focus(); root.rt-offer-import(); }
-                            }
-                            PanelButton {
-                                text: @tr("Not now");
-                                horizontal-stretch: 1;
-                                clicked => { keys.focus(); root.rt-offer-dismissed(); }
-                            }
+                        PanelButton {
+                            text: @tr("Not now");
+                            horizontal-stretch: 1;
+                            clicked => { keys.focus(); root.rt-offer-dismissed(); }
                         }
                     }
                 }
@@ -7165,6 +7126,9 @@ export component App inherits Window {
                 if root.workspace == "library": VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 2px;
+                    padding-left: Theme.space-1;
+                    padding-right: Theme.space-1;
+                    padding-top: Theme.space-2;
                     // One button for the ways in: a click opens a menu
                     // of them. While a card import runs it is that
                     // import's Stop, and while a catalog writes its
@@ -7278,15 +7242,21 @@ export component App inherits Window {
                         // The open root's folder tree, from the index.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
+                        // Library's alone: Develop's way to another folder
+                        // is the filmstrip bar's source menu. Put away
+                        // there, not unmade, so the tree keeps its scroll
+                        // for the way back.
                         if section == "folders" && root.folder-tree-shown: Rectangle {
-                            min-height: folders-section.min-height;
-                            preferred-height: folders-section.preferred-height;
-                            max-height: folders-section.max-height;
+                            property <bool> here: root.workspace == "library";
+                            visible: self.here;
+                            min-height: self.here ? folders-section.min-height : 0px;
+                            preferred-height: self.here ? folders-section.preferred-height : 0px;
+                            max-height: self.here ? folders-section.max-height : 0px;
                             min-width: folders-section.min-width;
                             preferred-width: folders-section.preferred-width;
-                            vertical-stretch: root.share-folders;
-                            property <length> grown: self.height - folders-section.preferred-height;
-                            property <length> room: folders-section.max-height - self.height;
+                            vertical-stretch: self.here ? root.share-folders : 0;
+                            property <length> grown: self.here ? self.height - folders-section.preferred-height : 0px;
+                            property <length> room: self.here ? folders-section.max-height - self.height : 0px;
                             // Told only when a gap asks (a hover, a press, or a release): a
                             // handler on the height itself would lay the section out
                             // as it is made, and its fold would then move as its list
@@ -7514,6 +7484,9 @@ export component App inherits Window {
             }
         }
         }
+        // The pane's right edge, over its sections, so it runs its
+        // whole height.
+        Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.border; }
     }
 
     // The panes' inner edges and the strip's top edge: a drag sets the
@@ -7523,9 +7496,8 @@ export component App inherits Window {
     // of its presses. The left pane's scroll band runs down its right
     // side, its outer 4 px under this edge, and its thumb sits 4 px in
     // from the outer edge, against this one and clear of its presses.
-    // Under the arrows,
-    // declared after, and the sheets. The Develop panel's and the
-    // strip's are the Loupe's: the grid covers both.
+    // Under the handles, declared after, and the sheets. The Develop
+    // panel's and the strip's are the Loupe's: the grid covers both.
     property <length> size-from;
     if !root.left-hidden: left-edge := DragEdge {
         along-y: false;
@@ -7548,35 +7520,15 @@ export component App inherits Window {
         evened => { root.right-size = 334px; }
     }
     if !root.strip-hidden: strip-edge := DragEdge {
-        x: root.edge-l;
+        x: root.foot-l;
         y: root.height - root.strip-room;
-        width: root.width - root.edge-l - root.edge-r;
+        width: root.width - root.foot-l - root.edge-r;
         height: 4px;
         started => { root.size-from = root.strip-photo; }
         dragged(d) => {
             root.strip-size = clamp(root.size-from - d, root.strip-photo-least, root.strip-photo-most);
         }
         evened => { root.strip-size = root.strip-photo-default; }
-    }
-
-    // The left pane's arrow, over the grid too, at the grid's edge
-    // and the window's middle there: the grid keeps the pane, and the
-    // arrow is its way back. Quiet in the loupe with all three away,
-    // as the others, always under the Settings switch, and in the
-    // lightbox, which shows nothing but the pictures until the
-    // pointer asks; there its ground is the canvas.
-    left-arrow := EdgeArrow {
-        x: root.edge-l + root.left-w;
-        y: root.top-h + (root.grid-open ? (root.height - root.top-h - root.strip-room - root.edge-b - self.height) / 2 : root.arrow-top(self.x, root.edge-l + root.left-w + root.arrow-crop-left));
-        width: 16px;
-        height: 40px;
-        quiet: (root.all-hidden() && !root.grid-open) || (root.lightbox && root.grid-open)
-            || root.quiet-arrows;
-        light-ground: root.canvas-light && (!root.grid-open || root.lightbox);
-        label: @tr("Left panel");
-        words: root.left-hidden ? @tr("Show panel") : @tr("Hide panel");
-        icon: root.left-hidden ? @image-url("icons/chevron-right.svg") : @image-url("icons/chevron-left.svg");
-        clicked => { root.left-hidden = !root.left-hidden; root.panes-by-hand(true, false, false); keys.focus(); }
     }
 
     // The long jobs under way, the one place each is shown, the same
@@ -7628,12 +7580,28 @@ export component App inherits Window {
             action-pressed => { root.archive-cancel(); }
         }
     }
+    // The left panel shut: its handle, just right of the module
+    // strip, from the top bar down to the filmstrip. Open, the panel
+    // shuts from its head. Drawn before the strips, so their hover
+    // cards, which reach out over it, stay on top.
+    if root.left-hidden && !root.lightbox: left-handle := EdgeStrip {
+        x: root.foot-l;
+        y: root.top-h;
+        width: Theme.edge-handle;
+        height: root.height - root.top-h - root.strip-room - root.edge-b;
+        inner-border: true;
+        // View menu
+        label: @tr("Left panel");
+        words: @tr("Show panel");
+        icon: @image-url("icons/chevron-right.svg");
+        clicked => { root.left-hidden = false; root.panes-by-hand(true, false, false); keys.focus(); }
+    }
     // Left module strip and right tool strip.
     SidebarStrip {
         x: 0;
         y: root.top-h;
         visible: !root.chrome-away;
-        width: root.edge-l;
+        width: root.foot-l;
         height: root.height - root.top-h;
         // Left module strip landmark for screen readers
         label: @tr("Modules");
@@ -8306,8 +8274,6 @@ export component App inherits Window {
         language-changed => { root.language-changed(); }
         one-section <=> root.one-section;
         one-section-changed => { root.one-section-changed(); }
-        quiet-arrows <=> root.quiet-arrows;
-        quiet-arrows-changed => { root.quiet-arrows-changed(); }
         section-order-moved: root.section-order-moved;
         section-order-reset => { root.section-order-reset(); }
         start-choice <=> root.start-choice;
@@ -8525,15 +8491,6 @@ export component App inherits Window {
             if (!root.sheet-open()) { root.delete-asked("selection"); }
             if (!root.delete-open) { root.menu-done(); }
         }
-    }
-
-    // Recently opened: one list for the window, opened below the
-    // folder's name in the left pane.
-    recent-menu := RecentMenu {
-        x: 0;
-        y: 0;
-        folders: root.recent-folders;
-        chosen(p) => { root.recent-chosen(p); root.menu-done(); }
     }
 
     // The hover text, over everything and kept inside the window (a

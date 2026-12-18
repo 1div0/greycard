@@ -353,6 +353,12 @@ pub(crate) fn ui_scale_typed(app: &App) -> Option<u32> {
     (now != was).then_some(now)
 }
 
+/// Persist the photo info card's expanded state when toggled.
+pub(crate) fn info_toggled(st: &State, app: &App) {
+    let on = app.get_info_expanded();
+    keep(st, |s| s.info_expanded = on);
+}
+
 /// Ctrl and the wheel sizing the grid's cells, or only scrolling:
 /// kept as flipped.
 pub(crate) fn wheel_resizes_changed(st: &State, app: &App) {
@@ -1193,6 +1199,14 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             wheel_resizes_changed(&state.borrow(), &app);
         });
     }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_info_toggled(move || {
+            if let Some(app) = app_weak.upgrade() {
+                info_toggled(&state.borrow(), &app);
+            }
+        });
+    }
     // One section of the panel open at a time: kept as flipped.
     {
         let (state, app_weak) = (state.clone(), app.as_weak());
@@ -1202,17 +1216,6 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             };
             let on = app.get_one_section();
             keep(&state.borrow(), |s| s.one_section = on);
-        });
-    }
-    // The panels' arrows only under the pointer: kept as flipped.
-    {
-        let (state, app_weak) = (state.clone(), app.as_weak());
-        app.on_quiet_arrows_changed(move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let on = app.get_quiet_arrows();
-            keep(&state.borrow(), |s| s.quiet_arrows = on);
         });
     }
     // The aspect an uncropped frame's crop opens at: kept as chosen.

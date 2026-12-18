@@ -47,7 +47,8 @@ everything they set.
 ### Saving your own
 
 1. Edit a frame until you like it.
-2. Press **Save...** under the list.
+2. Click **+** on the **PRESETS** header and choose **Save current
+   settings as preset...**.
 3. Give the preset a name.
 4. Check what it should carry. The sections are listed in the
    Develop tab's order, each a heading with its parts under it
@@ -105,7 +106,8 @@ look's file has to be on the machine where you use the preset.
 
 ### Importing presets, including Lightroom's
 
-Press **Import...** and choose one file or several:
+Click **+** on the **PRESETS** header, choose **Import preset...**,
+and choose one file or several:
 
 - a greycard preset (`.gcp`), from another machine or another user;
 - a Lightroom or Camera Raw preset (`.xmp`), or an older Lightroom
@@ -233,9 +235,10 @@ replace a frame's own instead of joining them.
 A snapshot keeps the whole edit of a frame under a name, so you can try
 something else and come back.
 
-- **Take** keeps the current edit as "Snapshot 1", "Snapshot 2" and so
-  on, and opens the name for typing. Type a name and press Enter, or
-  click anywhere else to keep what you typed. Esc keeps the old name.
+- **Take snapshot**, on the **+** menu of the **SNAPSHOTS** header,
+  keeps the current edit as "Snapshot 1", "Snapshot 2", and so on, and
+  opens the name for typing. Type a name and press Enter, or click
+  anywhere else to keep what you typed. Esc keeps the old name.
   While you type, moving the pointer over the picture doesn't take the
   keys away from the name.
 - **Hover** over a snapshot to see it in the picture without changing
@@ -427,7 +430,8 @@ Sync copies the open frame's edit onto the other selected frames.
 1. Edit one frame.
 2. Ctrl+click or Shift+click the others.
 3. Press **Sync 4 frames to this one...** at the top of the develop
-   panel (it says how many), **Sync...** under PRESETS, or
+   panel (it says how many), **Sync...** on the **+** menu of the
+   **PRESETS** header, or
    **Ctrl+Shift+S**.
 4. Check the sections to copy, and press **Apply**.
 

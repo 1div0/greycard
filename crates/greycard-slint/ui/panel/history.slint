@@ -38,6 +38,9 @@ component SnapshotIcon inherits Rectangle {
 }
 
 export component SnapshotsSection inherits Section {
+    // Its + menu: the edit as it is, kept.
+    adds: [{ text: @tr("Take snapshot"), key: "take", enabled: root.selected >= 0 }];
+    add-chosen(k) => { root.snapshot-taken(); }
     in-out property <int> selected;
     in-out property <[string]> snapshot-names;
     in-out property <int> snapshot-editing;
@@ -83,7 +86,6 @@ export component SnapshotsSection inherits Section {
     changed selected => { root.hold-restore(); }
 
     title: @tr("SNAPSHOTS");
-    icon: @image-url("../icons/image.svg");
     collapsed <=> root.collapsed-snapshots;
     shares: true;
     body-spacing: Theme.space-1;
@@ -250,13 +252,6 @@ export component SnapshotsSection inherits Section {
         wrap: word-wrap;
     }
     Rectangle { height: Theme.space-1; }
-    take-button := PanelButton {
-        // Snapshots: take a snapshot of the edit as it is
-        text: @tr("Take");
-        icon: @image-url("../icons/plus.svg");
-        enabled: root.selected >= 0;
-        clicked => { root.snapshot-taken(); }
-    }
 }
 
 export component HistorySection inherits Section {
@@ -273,7 +268,6 @@ export component HistorySection inherits Section {
     title: @tr("HISTORY");
     action: root.resettable ? @tr("Reset to Original") : "";
     action-clicked => { root.reset-asked(); }
-    icon: @image-url("../icons/undo-2.svg");
     collapsed <=> root.collapsed-history;
     shares: true;
     body-spacing: Theme.space-1;

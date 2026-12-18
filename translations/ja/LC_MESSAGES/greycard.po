@@ -175,6 +175,14 @@ msgid "Hide panel"
 msgstr "パネルを隠す"
 
 #: crates/greycard-slint/ui/app.slint
+msgid "DEVELOP"
+msgstr ""
+
+#: crates/greycard-slint/ui/app.slint
+msgid "LIBRARY"
+msgstr "ライブラリ"
+
+#: crates/greycard-slint/ui/app.slint
 msgid "Show panel"
 msgstr "パネルを表示"
 
@@ -278,6 +286,17 @@ msgstr "スクロール"
 #: crates/greycard-slint/ui/kit/section.slint
 msgid "Reset"
 msgstr "リセット"
+
+#. Spoken: a section header's menu of what it adds, imports or saves
+#: crates/greycard-slint/ui/kit/section.slint
+#, fuzzy
+msgid "Add to {}"
+msgstr "、読み込み先：{}"
+
+#. A section header's + button, at the pointer
+#: crates/greycard-slint/ui/kit/section.slint
+msgid "Add, import or save"
+msgstr ""
 
 #. Spoken by a screen reader: the typed value of the slider named {}
 #: crates/greycard-slint/ui/kit/slider.slint
@@ -439,10 +458,6 @@ msgstr "削除..."
 #: crates/greycard-slint/ui/panel/collections.slint
 msgid "No collections yet"
 msgstr "コレクションはまだありません"
-
-#: crates/greycard-slint/ui/panel/collections.slint
-msgid "+ New collection..."
-msgstr "+ 新規コレクション..."
 
 #: crates/greycard-slint/ui/panel/color.slint
 msgid "Aqua"
@@ -2128,10 +2143,10 @@ msgstr "削除"
 msgid "None yet."
 msgstr "まだありません。"
 
-#. Snapshots: take a snapshot of the edit as it is
+#. Its + menu: the edit as it is, kept.
 #: crates/greycard-slint/ui/panel/history.slint
-msgid "Take"
-msgstr "作成"
+msgid "Take snapshot"
+msgstr ""
 
 #: crates/greycard-slint/ui/panel/history.slint
 msgid "HISTORY"
@@ -2176,6 +2191,11 @@ msgstr "フォルダーが選択されていません"
 #: crates/greycard-slint/ui/panel/import-sheet.slint
 msgid "From"
 msgstr "読み込み元"
+
+#. Import sheet: the choice of which files a copy takes
+#: crates/greycard-slint/ui/panel/import-sheet.slint
+msgid "Take"
+msgstr "作成"
 
 #. Import sheet: every frame with its JPEG, or the raws alone
 #: crates/greycard-slint/ui/panel/import-sheet.slint
@@ -2892,8 +2912,13 @@ msgid "Remove {} from the list?"
 msgstr "{}を一覧から削除しますか？"
 
 #: crates/greycard-slint/ui/panel/presets.slint
-msgid "Save..."
-msgstr "保存..."
+#, fuzzy
+msgid "Import preset..."
+msgstr "プリセットを読み込み"
+
+#: crates/greycard-slint/ui/panel/presets.slint
+msgid "Save current settings as preset..."
+msgstr ""
 
 #. Presets section: the button that opens the sync sheet
 #: crates/greycard-slint/ui/panel/presets.slint
@@ -2926,19 +2951,6 @@ msgstr[0] "既にここで現像またはレーティングした{n}枚を上書
 #: crates/greycard-slint/ui/panel/rawtherapee-sheet.slint
 msgid "The report goes on below: scroll for the rest."
 msgstr "レポートは下に続きます。スクロールして残りを表示してください。"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "Recently opened"
-msgstr "最近開いた項目"
-
-#. Recently opened: the root a folder is under, 'in Archive'
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "in {}"
-msgstr "{}内"
-
-#: crates/greycard-slint/ui/panel/recent.slint
-msgid "No folders yet"
-msgstr "フォルダーはまだありません"
 
 #: crates/greycard-slint/ui/panel/rejects-sheet.slint
 msgid "Move the rejects?"
@@ -3056,11 +3068,14 @@ msgid "All roots"
 msgstr "すべてのルートフォルダー"
 
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add this folder"
+#, fuzzy
+msgid "Add this folder"
 msgstr "+ このフォルダー"
 
+#. Roots, empty: the + menu's first step
 #: crates/greycard-slint/ui/panel/roots.slint
-msgid "+ Add a root..."
+#, fuzzy
+msgid "Add a root..."
 msgstr "+ 追加..."
 
 #. the frame's details and the scopes away
@@ -3251,11 +3266,6 @@ msgstr "写真の新規バージョン"
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "One section open at a time"
 msgstr "一度に1つのセクションだけ開く"
-
-#. show only under the pointer
-#: crates/greycard-slint/ui/panel/settings-sheet.slint
-msgid "Hide panel arrows until hovered"
-msgstr ""
 
 #. their first order, after dragging them
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
@@ -11000,3 +11010,27 @@ msgstr "ブラウザーでリリースページを開きました：{url}"
 #~ "Hide the panels and the filmstrip, and bring them back (in the grid, the "
 #~ "left pane)"
 #~ msgstr "パネルとフィルムストリップを隠す・戻す（グリッドでは左ペイン）"
+
+#~ msgid "+ New collection..."
+#~ msgstr "+ 新規コレクション..."
+
+#~ msgid "Save..."
+#~ msgstr "保存..."
+
+#~ msgid "+ Add this folder"
+#~ msgstr "+ このフォルダー"
+
+#~ msgid "+ Add a root..."
+#~ msgstr "+ 追加..."
+
+#~ msgid "in {}"
+#~ msgstr "{}内"
+
+#~ msgid "Hide panel arrows until hovered"
+#~ msgstr ""
+
+#~ msgid "Recently opened"
+#~ msgstr "最近開いた項目"
+
+#~ msgid "No folders yet"
+#~ msgstr "フォルダーはまだありません"

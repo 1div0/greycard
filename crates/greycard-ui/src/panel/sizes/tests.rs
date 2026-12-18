@@ -255,7 +255,7 @@ fn a_hidden_pane_comes_back_at_its_size() {
     for id in ["left-edge", "right-edge", "strip-edge"] {
         assert!(at(&app, id).is_none(), "{id} goes with its pane");
     }
-    assert_eq!(view(&app).0, W - el - er);
+    assert_eq!(view(&app).0, W - app.get_edge_l() - app.get_edge_r());
     app.set_left_hidden(false);
     app.set_right_hidden(false);
     app.set_strip_hidden(false);

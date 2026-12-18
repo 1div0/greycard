@@ -43,8 +43,9 @@ fn the_pane_lists_the_roots_with_their_counts() {
     assert_eq!((count.as_str(), lit), ("3", false));
     assert_eq!(all_roots_row(&app).0, "3");
     assert_eq!(
-        crate::testing::count_id(&app, "RootsSection::add-open-link"),
-        1
+        crate::testing::count_id(&app, "Section::add-button"),
+        2,
+        "ROOTS' + menu and COLLECTIONS'"
     );
     let mut st = state.borrow_mut();
     st.views.library.roots.add(&b).unwrap();
@@ -60,11 +61,6 @@ fn the_pane_lists_the_roots_with_their_counts() {
     assert_eq!((count.as_str(), lit), ("4", true));
     assert_eq!(root_row(&app, &b).0, "1");
     assert!(!root_row(&app, &b).1);
-    assert_eq!(
-        crate::testing::count_id(&app, "RootsSection::add-open-link"),
-        0,
-        "b is a root now"
-    );
     // One root's view: its row lit, All roots not.
     let mut st = state.borrow_mut();
     st.views.view = View::Roots(Some(a.clone()));
@@ -252,13 +248,9 @@ fn roots_in_the_pane(names: &[&str]) -> (App, Rc<RefCell<Vec<String>>>) {
 #[test]
 fn the_panes_roots_hand_back_what_was_pressed() {
     let (app, seen) = roots_in_the_pane(&["shoots"]);
-    // The root's row by its name, the rest by their ids.
-    for what in [
-        ALL_ROOTS,
-        "shoots",
-        "RootsSection::add-root-link",
-        "RootsSection::add-open-link",
-    ] {
+    // The root's row by its name, All roots by its id, and the two
+    // ways to add one from the + menu on ROOTS' header.
+    for what in [ALL_ROOTS, "shoots"] {
         let (x, y) = match what {
             "shoots" => middle_of(&app, "/x/shoots"),
             id => middle_of_id(&app, id),
@@ -266,6 +258,8 @@ fn the_panes_roots_hand_back_what_was_pressed() {
         assert!(x < 240.0, "{what} is in the pane, at {x}");
         crate::testing::click(&app, x, y);
     }
+    crate::testing::choose_add(&app, "RootsSection", "Add a root...");
+    crate::testing::choose_add(&app, "RootsSection", "Add this folder");
     assert_eq!(
         *seen.borrow(),
         ["picked ", "picked /x/shoots", "add", "add open"]
@@ -281,10 +275,7 @@ fn the_panes_roots_hand_back_what_was_pressed() {
     assert!(app.get_left_hidden());
     assert_eq!(crate::testing::count_id(&app, ALL_ROOTS), 0);
     assert_eq!(crate::testing::count_keyed(&app, ROOT_ROW, "/x/shoots"), 0);
-    assert_eq!(
-        crate::testing::count_id(&app, "RootsSection::add-root-link"),
-        0
-    );
+    assert_eq!(crate::testing::count_id(&app, "Section::add-button"), 0);
     crate::testing::press(&app, slint::platform::Key::F7);
     assert_eq!(crate::testing::count_id(&app, ALL_ROOTS), 1);
     app.set_grid_open(false);
@@ -296,7 +287,7 @@ fn the_panes_roots_hand_back_what_was_pressed() {
     seen.borrow_mut().clear();
     let six: Vec<RootChip> = (0..6)
         .map(|i| RootChip {
-            name: format!("a long shoot folder name that runs on {i}").into(),
+            name: format!("a long shoot folder name that runs on and on {i}").into(),
             path: format!("/x/r{i}").into(),
             count: 100,
             on: i == 5,
@@ -308,7 +299,7 @@ fn the_panes_roots_hand_back_what_was_pressed() {
     // A root whose drive is out says so in place of its count.
     assert_eq!(root_row(&app, "/x/r0").0, crate::i18n::text("offline"));
     assert_eq!(root_row(&app, "/x/r1").0, "100");
-    let last = "a long shoot folder name that runs on 5";
+    let last = "a long shoot folder name that runs on and on 5";
     let (_, lit, width) = root_row(&app, "/x/r5");
     assert!(lit, "the one open is lit");
     assert!(width <= 240.0, "{width}");
@@ -489,13 +480,7 @@ fn the_press_that_closes_a_roots_menu_is_nothing_more() {
 
     // Every row, closing the first's menu, does nothing there: the
     // roots' rows by their names, the rest by their ids.
-    let rows = [
-        ALL_ROOTS,
-        "one",
-        "two",
-        "RootsSection::add-root-link",
-        "RootsSection::add-open-link",
-    ];
+    let rows = [ALL_ROOTS, "one", "two"];
     let left = |what: &str| match what {
         "one" | "two" => left_of(&app, format!("/x/{what}")),
         id => {
@@ -518,13 +503,7 @@ fn the_press_that_closes_a_roots_menu_is_nothing_more() {
     }
     assert_eq!(
         *seen.borrow(),
-        [
-            "picked ",
-            "picked /x/one",
-            "picked /x/two",
-            "add",
-            "add open"
-        ]
+        ["picked ", "picked /x/one", "picked /x/two",]
     );
 }
 
@@ -951,10 +930,11 @@ fn a_roots_count_changing_moves_nothing_in_the_left_pane() {
     let app = window(0);
     // Short enough that the pane scrolls, with every place watched
     // still in view, over the strip (146) and its bar that Library
-    // keeps under the grid.
+    // keeps under the grid. ROOTS' links are in its + menu and
+    // Open folder in the head, so the pane holds less than it did.
     app.window().set_size(slint::LogicalSize::new(
         1200.0,
-        580.0 + crate::testing::STRIP_BAR + 146.0,
+        490.0 + crate::testing::STRIP_BAR + 146.0,
     ));
     app.set_grid_open(true);
     let (state, worker) = state_for(&app, Vec::new());
@@ -980,7 +960,6 @@ fn a_roots_count_changing_moves_nothing_in_the_left_pane() {
     // The places watched, each by its id, found once.
     let ids = [
         "RootsSection::all-roots",
-        "RootsSection::add-root-link",
         "App::folders-section",
         "FoldersSection::folder-pane",
         "App::collections-section",
@@ -1029,7 +1008,7 @@ fn a_roots_count_changing_moves_nothing_in_the_left_pane() {
         "the pane did not scroll: {top:?} then {before:?}"
     );
     let tree_top = tree_rows();
-    let pane = held[3].absolute_position();
+    let pane = held[2].absolute_position();
     wheel(pane.x + 40.0, pane.y + 10.0, 69.0);
     let tree_before = tree_rows();
     assert_eq!(places(), before, "the tree's wheel scrolled the pane");
@@ -1104,7 +1083,7 @@ fn a_roots_count_changing_moves_nothing_in_the_left_pane() {
     let heading = |p: &[f32]| p[..8].to_vec();
     let top_row = || -> (String, f32) {
         crate::testing::settle(&app);
-        let pane_top = held[3].absolute_position().y;
+        let pane_top = held[2].absolute_position().y;
         ElementHandle::find_by_element_id(&app, "FoldersSection::folder-line")
             .map(|r| {
                 let (at, size) = crate::testing::bounds_of(&r);

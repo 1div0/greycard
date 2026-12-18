@@ -359,6 +359,11 @@ mod tests {
         assert_eq!(app.get_panel_tab(), "Cull");
         assert_eq!(crate::testing::count_id(&app, "App::view-section"), 1);
         assert_eq!(crate::testing::count_id(&app, "App::head"), 1);
+        assert_eq!(
+            crate::testing::count_id(&app, "App::loupe-card"),
+            1,
+            "the Loupe's panel is headed by the photo's card"
+        );
         crate::testing::press(&app, "i");
         assert!(app.get_right_hidden(), "I puts the Loupe's panel away");
         crate::testing::press(&app, "i");
@@ -404,7 +409,10 @@ mod tests {
         assert_eq!(app.get_workspace(), "develop");
         crate::testing::press(&app, slint::platform::Key::Tab);
         assert!(app.get_chrome_away());
-        assert_eq!((app.get_edge_l(), app.get_top_h()), (0.0, 0.0));
+        // The left panel's handle is all that is left of the edge.
+        assert_eq!(crate::testing::count_id(&app, "App::left-handle"), 1);
+        let (_, handle) = crate::testing::by_id(&app, "App::left-handle");
+        assert_eq!((app.get_edge_l(), app.get_top_h()), (handle.width, 0.0));
         crate::testing::press(&app, slint::platform::Key::Tab);
         assert!(!app.get_chrome_away());
         assert!(!app.get_left_hidden() && !app.get_right_hidden());
@@ -686,6 +694,98 @@ mod tests {
         crate::testing::settle(&app);
         assert!(app.get_grid_open(), "no folder open: stay in the grid");
         assert_eq!(app.get_workspace(), "library");
+    }
+
+    /// Collapsing the left panel and filmstrip from their headers shows
+    /// matching edge handles that restore them when clicked.
+    #[test]
+    fn the_left_panel_and_the_strip_shut_from_their_heads() {
+        let app = crate::testing::window(3);
+        let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
+        app.invoke_select(0);
+        crate::testing::settle(&app);
+        let count = |id: &str| crate::testing::count_id(&app, id);
+        assert_eq!(count("App::left-handle"), 0, "open, no handle");
+        assert_eq!(app.get_edge_b(), 0.0, "nor at the foot");
+        crate::testing::click_id(&app, "App::left-collapse");
+        assert!(app.get_left_hidden());
+        assert_eq!(count("App::left-handle"), 1);
+        crate::testing::click_id(&app, "App::left-handle");
+        assert!(!app.get_left_hidden());
+        crate::testing::click_id(&app, "StripBar::strip-collapse");
+        assert!(app.get_strip_hidden());
+        assert!(app.get_edge_b() > 0.0, "its handle along the foot");
+        crate::testing::click_id(&app, "App::left-collapse");
+        assert!(app.get_left_hidden());
+        let (_, left_size) = crate::testing::by_id(&app, "App::left-handle");
+        let (_, bottom_size) = crate::testing::by_id(&app, "App::bottom-strip");
+        assert_eq!(
+            bottom_size.height, left_size.width,
+            "bottom handle height matches left handle width"
+        );
+        crate::testing::click_id(&app, "App::left-handle");
+        assert!(!app.get_left_hidden());
+        crate::testing::click_id(&app, "App::bottom-strip");
+        assert!(!app.get_strip_hidden());
+    }
+
+    /// Library shows the Open folder icon in the left panel head (Develop
+    /// does not), and empty ROOTS and COLLECTIONS lists show an empty-state link.
+    #[test]
+    fn librarys_panel_opens_from_its_head_and_empty_lists_offer_a_step() {
+        let app = crate::testing::window(3);
+        let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
+        let count = |id: &str| crate::testing::count_id(&app, id);
+        crate::testing::settle(&app);
+        assert_eq!(app.get_workspace(), "develop");
+        assert_eq!(count("App::left-open"), 0, "none in Develop");
+        assert_eq!(count("App::left-collapse"), 1);
+        app.invoke_workspace_asked("library".into());
+        // No roots, as the roots' pane says when there are none.
+        app.set_library_note(crate::tr!("No folders in the library yet").into());
+        crate::testing::settle(&app);
+        assert_eq!(count("App::left-open"), 1, "the head's icon");
+        assert_eq!(
+            crate::testing::label_of(&app, "App::left-open"),
+            crate::tr!("Open folder...")
+        );
+        assert_eq!(count("RootsSection::add-link"), 1);
+        assert_eq!(count("CollectionsSection::new-link"), 1);
+    }
+
+    /// Header `+` menus in PRESETS and COLLECTIONS invoke their callbacks.
+    #[test]
+    fn the_sections_buttons_are_in_their_add_menus() {
+        use slint::ComponentHandle;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let app = crate::testing::window(3);
+        app.window()
+            .set_size(slint::LogicalSize::new(1500.0, 950.0));
+        let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
+        app.invoke_select(0);
+        app.set_set_count(2);
+        crate::testing::settle(&app);
+        let seen = Rc::new(RefCell::new(Vec::<&str>::new()));
+        let s = seen.clone();
+        app.on_preset_import(move || s.borrow_mut().push("import"));
+        let s = seen.clone();
+        app.on_preset_save_open(move || s.borrow_mut().push("save"));
+        let s = seen.clone();
+        app.on_sync_open_asked(move || s.borrow_mut().push("sync"));
+        let s = seen.clone();
+        app.on_collection_new(move || s.borrow_mut().push("collection"));
+        for entry in [
+            "Import preset...",
+            "Save current settings as preset...",
+            "Sync...",
+        ] {
+            crate::testing::choose_add(&app, "PresetsSection", entry);
+        }
+        app.invoke_workspace_asked("library".into());
+        crate::testing::settle(&app);
+        crate::testing::choose_add(&app, "CollectionsSection", "New collection...");
+        assert_eq!(*seen.borrow(), ["import", "save", "sync", "collection"]);
     }
 
     #[test]

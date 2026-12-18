@@ -1228,8 +1228,8 @@ export component Viewport inherits Rectangle {
     // under the camera's JPEG, the Original key, or crop mode left
     // mid-drag takes the held one away with no release ever heard:
     // the drag is ended here then, as a release would end it, so
-    // nothing that waits on the drop (the edit's drag in Rust, the
-    // window's hold on the edge arrows) is left holding.
+    // nothing that waits on the drop (the edit's drag in Rust) is
+    // left holding.
     property <bool> crop-handle-down;
     property <bool> crop-shown: root.crop-mode && !root.bare;
     changed crop-shown => {
