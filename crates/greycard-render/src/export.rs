@@ -827,7 +827,9 @@ pub struct Settings {
     /// enlarges.
     pub long_edge: Option<u32>,
     pub space: Output,
-    /// Write the space's ICC profile into the file.
+    /// Write the space's ICC profile into the file. Only an sRGB file
+    /// may go without one: any other space writes it whatever this
+    /// says ([`Settings::embeds_profile`]).
     pub embed_profile: bool,
     /// Sharpening after the resize; nothing without one.
     pub sharpen: Sharpen,
@@ -1720,6 +1722,16 @@ impl Settings {
         }
     }
 
+    /// Whether the file carries its profile: always but in sRGB, where
+    /// the switch decides. A file in any other space without its
+    /// profile is read as sRGB by every viewer, flat and washed out,
+    /// so the switch's off is taken only where nothing is lost. The
+    /// space is the file's ([`Settings::file_space`]): a grey WebP is
+    /// sRGB's.
+    pub fn embeds_profile(&self) -> bool {
+        self.embed_profile || self.file_space() != Space::Srgb
+    }
+
     /// What the sheet asked for, in words, for the export's XMP.
     pub fn describe(&self) -> String {
         let mut s = self.format.name().to_string();
@@ -1731,7 +1743,7 @@ impl Settings {
             None => s.push_str(", full size"),
         }
         s.push_str(&format!(", {}", self.space.name()));
-        if !self.embed_profile {
+        if !self.embeds_profile() {
             s.push_str(" without its profile");
         }
         if self.sharpen != Sharpen::Off && self.long_edge.is_some() {
@@ -1814,7 +1826,7 @@ pub fn write_seen(
     } else {
         ExtendedColorType::Rgb8
     };
-    let icc = if settings.embed_profile {
+    let icc = if settings.embeds_profile() {
         Some(settings.space.icc()?)
     } else {
         None
@@ -2401,6 +2413,82 @@ mod tests {
             t.transform_pixels(&[[finish::encode(0.18); 3]], &mut out);
             assert!((out[0][1] - 0.18).abs() < 1.0 / 4096.0, "{space:?} {out:?}");
         }
+    }
+
+    /// The profile a written file carries, read as the format allows:
+    /// the image crate reads none out of a TIFF, whose bytes hold it
+    /// whole, so there it is looked for among them.
+    pub(super) fn embedded(path: &Path, format: Format, want: &[u8]) -> Option<Vec<u8>> {
+        match format {
+            Format::Tiff | Format::Tiff8 => {
+                let bytes = std::fs::read(path).unwrap();
+                bytes
+                    .windows(want.len())
+                    .any(|b| b == want)
+                    .then(|| want.to_vec())
+            }
+            _ => {
+                let mut decoder = image::ImageReader::open(path)
+                    .unwrap()
+                    .into_decoder()
+                    .unwrap();
+                image::ImageDecoder::icc_profile(&mut decoder).unwrap()
+            }
+        }
+    }
+
+    /// With the switch off, a file in any space but sRGB still carries
+    /// its profile, in every format: without it every viewer reads the
+    /// values as sRGB's. An sRGB file goes without.
+    #[test]
+    fn only_an_srgb_file_goes_without_its_profile() {
+        let (w, h) = (8usize, 6usize);
+        let image = WorkingImage {
+            width: w,
+            height: h,
+            data: vec![0.2; w * h * 3],
+        };
+        let dir = scratch("embed-off");
+        for space in Space::ALL.into_iter().chain(Space::GREY) {
+            for format in Format::ALL {
+                let settings = Settings {
+                    format,
+                    space: space.into(),
+                    embed_profile: false,
+                    ..Settings::default()
+                };
+                let rendered = render(
+                    &image,
+                    &greycard_edit::Edit::default(),
+                    &greycard_edit::NoStores,
+                    (w as u32, h as u32),
+                    &settings,
+                    &Default::default(),
+                    1.0,
+                    None,
+                    finish::Source::SCENE,
+                    None,
+                    None,
+                );
+                let path = dir.join(format!("off.{}", format.extension()));
+                write(&rendered, &settings, &path, None, &Origin::default()).unwrap();
+                let wrote = settings.file_space();
+                let icc = wrote.icc().unwrap();
+                let what = format!("{} {}", space.name(), format.name());
+                if wrote == Space::Srgb {
+                    assert!(!settings.embeds_profile(), "{what}");
+                    assert_eq!(embedded(&path, format, &icc), None, "{what}");
+                    assert!(settings.describe().contains("without its profile"));
+                } else {
+                    assert!(settings.embeds_profile(), "{what}");
+                    assert_eq!(embedded(&path, format, &icc), Some(icc), "{what}");
+                    assert!(!settings.describe().contains("without its profile"));
+                }
+                // The stored switch is not rewritten.
+                assert!(!settings.embed_profile);
+            }
+        }
+        crate::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -3522,7 +3610,7 @@ mod tests {
                 Metadata::NoEdit => assert!(camera && source && !recipe, "{what}"),
                 Metadata::None => assert!(!camera && !source && !recipe, "{what}"),
             }
-            // The profile is the embed toggle's, whatever the policy.
+            // The profile is written whatever the policy.
             // A PNG's is compressed, so the decoder reads it; the image
             // crate reads none out of a TIFF, whose bytes hold it whole.
             let icc = settings.space.icc().unwrap();

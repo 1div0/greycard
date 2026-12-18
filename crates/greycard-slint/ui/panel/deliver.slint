@@ -145,6 +145,12 @@ export component ExportSheet inherits Rectangle {
     /// Load another profile, from the desktop's chooser.
     callback export-profile-choose();
     in-out property <bool> export-embed;
+    /// Whether the file is written with its profile whatever the
+    /// switch says: any file but an sRGB one. The Rust side's, from
+    /// the sheet's own settings (`Settings::embeds_profile`), so the
+    /// switch shows what is written; the stored choice is kept for
+    /// sRGB.
+    in property <bool> export-embed-forced;
     in-out property <string> export-sharpen;
     in-out property <string> export-on-exists;
     in-out property <string> export-subfolder;
@@ -482,9 +488,12 @@ export component ExportSheet inherits Rectangle {
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                             }
-                            Toggle {
+                            embed-toggle := Toggle {
                                 label: @tr("Embed profile");
-                                checked <=> root.export-embed;
+                                enabled: !root.export-embed-forced;
+                                checked: root.export-embed || root.export-embed-forced;
+                                follows: true;
+                                toggled => { root.export-embed = !root.export-embed; }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-2;

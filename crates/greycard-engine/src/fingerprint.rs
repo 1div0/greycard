@@ -97,7 +97,9 @@ fn of_set(settings: &Settings, build: &str) -> String {
         quality,
         long_edge,
         space,
-        embed_profile,
+        // What is written, not what the switch says: off writes no
+        // profile only in sRGB (`Settings::embeds_profile`).
+        embed_profile: _,
         sharpen,
         metadata,
         border,
@@ -116,7 +118,7 @@ fn of_set(settings: &Settings, build: &str) -> String {
         }
         Output::Unusable { path, .. } => h.text("unusable", &path.to_string_lossy()),
     }
-    h.flag("embed", *embed_profile);
+    h.flag("embed", settings.embeds_profile());
     h.text("sharpen", sharpen.name());
     h.text("metadata", metadata.name());
     match border {
@@ -500,6 +502,47 @@ mod tests {
             assert_ne!(*print, base, "{what}");
         }
         crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// The fingerprint holds the profile as written: in a space but
+    /// sRGB the switch's off writes it all the same, so off and on are
+    /// one file there (and a file written before without it is written
+    /// again); in sRGB they are two.
+    #[test]
+    fn the_fingerprint_takes_the_profile_as_written() {
+        let build = "0.12.0 (1111111)";
+        let embed = |space: greycard_render::export::Space, on: bool| {
+            of_set(
+                &Settings {
+                    space: space.into(),
+                    embed_profile: on,
+                    ..Settings::default()
+                },
+                build,
+            )
+        };
+        use greycard_render::export::Space;
+        // sRGB's prints as they were before the rule (94376f17e^), on
+        // and off: no sRGB export is written again. They hold the
+        // version (`SOFTWARE`), which a bump changes for every print
+        // alike, so they are held at the version they were taken at.
+        if greycard_render::export::SOFTWARE == "greycard 0.14.1" {
+            assert_eq!(
+                embed(Space::Srgb, true),
+                "1f19f0ffddb612c85f3c5c83b1096bd3e209a35ea5ea1db27855754738e2b373"
+            );
+            assert_eq!(
+                embed(Space::Srgb, false),
+                "33817f1e5f9f3fae1b598b179c3ac3bb772bfbcbedbe46d64f78be767963b294"
+            );
+        }
+        for space in Space::ALL.into_iter().chain(Space::GREY) {
+            if space == Space::Srgb {
+                assert_ne!(embed(space, false), embed(space, true));
+            } else {
+                assert_eq!(embed(space, false), embed(space, true), "{}", space.name());
+            }
+        }
     }
 
     /// Another commit of the same version, the lens database the worker

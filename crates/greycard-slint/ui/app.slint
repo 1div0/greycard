@@ -3321,6 +3321,9 @@ export component App inherits Window {
     in property <[string]> export-profile-labels: [];
     callback export-profile-choose();
     in-out property <bool> export-embed: true;
+    /// The export's file is not sRGB, so its profile is written
+    /// whatever Embed profile says (deliver.rs `show_embed`).
+    in property <bool> export-embed-forced: false;
     in-out property <string> export-sharpen: "Standard";
     /// What an export does when a file of that name is already there.
     in-out property <string> export-on-exists: "Increment";
@@ -8148,6 +8151,7 @@ export component App inherits Window {
         export-profile-labels: root.export-profile-labels;
         export-profile-choose => { root.export-profile-choose(); }
         export-embed <=> root.export-embed;
+        export-embed-forced: root.export-embed-forced;
         export-sharpen <=> root.export-sharpen;
         export-on-exists <=> root.export-on-exists;
         export-subfolder <=> root.export-subfolder;

@@ -2901,6 +2901,126 @@ fn the_sheet_says_an_output_sharpen_takes_its_sharpens_place() {
     assert_eq!(said(&app), 0, "the section off");
 }
 
+/// The Embed profile switch shows what the export writes, read from
+/// the sheet's own settings: on and standing down where the file is
+/// not sRGB, whose profile goes in whatever it says, and the stored
+/// choice where it is. Every space and format, a profile from a file,
+/// one that does not serve, and a space this build does not know
+/// (taken as sRGB), all with the stored switch off; a click on the
+/// greyed switch changes nothing kept.
+#[test]
+fn the_embed_switch_shows_what_is_written() {
+    use crate::testing::click;
+    use greycard_render::export::{Format, Space};
+    use i_slint_backend_testing::ElementHandle;
+    let app = crate::testing::window(2);
+    let dir = crate::testing::scratch_dir("embed-switch");
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
+    state.borrow_mut().window.batch = true;
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    app.invoke_select(0);
+    let profile = dir.join("adobe.icc");
+    std::fs::write(&profile, Space::AdobeRgb.icc().unwrap()).unwrap();
+    let gone = dir.join("gone.icc");
+    let switch = || {
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(0.0, 0.0),
+            });
+        ElementHandle::find_by_element_id(&app, "ExportSheet::embed-toggle")
+            .next()
+            .expect("the Embed profile switch")
+    };
+    let flip = || {
+        let e = switch();
+        let (p, s) = (e.absolute_position(), e.size());
+        click(&app, p.x + 4.0, p.y + s.height / 2.0);
+    };
+    app.set_export_embed(false);
+    app.set_export_open(true);
+    let spaces: Vec<String> = Space::ALL
+        .into_iter()
+        .chain(Space::GREY)
+        .map(|s| s.name().to_string())
+        .chain([
+            profile.to_string_lossy().into_owned(),
+            gone.to_string_lossy().into_owned(),
+            "Dot Gain 20%".to_string(),
+        ])
+        .collect();
+    let mut forced = 0;
+    for space in &spaces {
+        for format in Format::ALL {
+            app.set_export_space(space.as_str().into());
+            app.set_export_format(format.name().into());
+            app.invoke_export_sheet_changed();
+            let what = format!("{space} {}", format.name());
+            let written = read_sheet(&app).settings().embeds_profile();
+            let e = switch();
+            assert_eq!(e.accessible_checked(), Some(written), "{what}");
+            assert_eq!(e.accessible_enabled(), Some(!written), "{what}");
+            if written {
+                forced += 1;
+                flip();
+                assert!(!app.get_export_embed(), "{what}: the stored choice kept");
+            }
+        }
+    }
+    // Four wide spaces in every format, grey in all but a WebP, the
+    // file in every format, and the one that does not serve: a stale
+    // name is sRGB's, and free.
+    assert_eq!(forced, 4 * 5 + 4 + 5 + 5);
+    app.set_export_format("JPEG".into());
+    app.set_export_space("sRGB".into());
+    app.invoke_export_sheet_changed();
+    flip();
+    assert!(app.get_export_embed(), "a click on sRGB flips it");
+    assert_eq!(switch().accessible_checked(), Some(true));
+    app.set_export_open(false);
+    crate::testing::remove_scratch(state, &dir);
+}
+
+/// Space on the switch flips it on sRGB; with the switch standing down
+/// it changes nothing kept.
+#[test]
+fn space_on_the_greyed_embed_switch_changes_nothing() {
+    use crate::testing::{click, press};
+    use i_slint_backend_testing::ElementHandle;
+    let app = crate::testing::window(2);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
+    state.borrow_mut().window.batch = true;
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    app.invoke_select(0);
+    app.set_export_format("JPEG".into());
+    app.set_export_space("sRGB".into());
+    app.set_export_embed(false);
+    app.invoke_export_sheet_changed();
+    app.set_export_open(true);
+    app.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(0.0, 0.0),
+        });
+    let switch = ElementHandle::find_by_element_id(&app, "ExportSheet::embed-toggle")
+        .next()
+        .expect("the Embed profile switch");
+    let (p, s) = (switch.absolute_position(), switch.size());
+    // Clicked, it has the keys; Space flips it back.
+    click(&app, p.x + 4.0, p.y + s.height / 2.0);
+    assert!(app.get_export_embed());
+    press(&app, " ");
+    assert!(!app.get_export_embed(), "Space on the free switch");
+    app.set_export_space("Adobe RGB".into());
+    app.invoke_export_sheet_changed();
+    assert_eq!(switch.accessible_enabled(), Some(false));
+    press(&app, " ");
+    assert!(!app.get_export_embed(), "Space on the greyed switch");
+    assert_eq!(switch.accessible_checked(), Some(true));
+    assert!(app.get_export_open());
+    app.set_export_open(false);
+}
+
 /// A field or a slider on the sheet hands the keys back to the
 /// sheet, not the window: Enter after a typed Quality, or with
 /// the slider focused, exports; Tab keeps its place. Escape answers the open question

@@ -586,6 +586,52 @@ fn every_format_embeds_the_file_and_reads_back() {
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// A profile from a file is written with the switch off too: the file
+/// is in its space, which no viewer could guess.
+#[test]
+fn a_file_profile_is_embedded_with_the_switch_off() {
+    let dir = scratch("profile-file-off");
+    let icc = gammas_profile();
+    let path = file(&dir, "gammas.icc", &icc);
+    let output = Output::from_key(&path.to_string_lossy()).unwrap();
+    let (w, h) = (8usize, 6usize);
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data: vec![0.2; w * h * 3],
+    };
+    for format in Format::ALL {
+        let settings = Settings {
+            format,
+            space: output.clone(),
+            embed_profile: false,
+            ..Settings::default()
+        };
+        assert!(settings.embeds_profile(), "{format:?}");
+        let rendered = render(
+            &image,
+            &greycard_edit::Edit::default(),
+            &greycard_edit::NoStores,
+            (w as u32, h as u32),
+            &settings,
+            &Default::default(),
+            1.0,
+            None,
+            finish::Source::SCENE,
+            None,
+            None,
+        );
+        let out = dir.join(format!("off.{}", format.extension()));
+        write(&rendered, &settings, &out, None, &Origin::default()).unwrap();
+        assert_eq!(
+            super::tests::embedded(&out, format, &icc),
+            Some(icc.clone()),
+            "{format:?}"
+        );
+    }
+    crate::testing::remove_dir_retry(&dir);
+}
+
 /// A neutral border in a profile whose channels have their own curves
 /// is neutral light: each channel its own curve's value for the level.
 #[test]
