@@ -475,7 +475,10 @@ impl Context {
                                 l.n as f32,
                                 l.uniformity as f32,
                             ],
-                            key: Rng::key(plans.seed, stream::GRAIN + 3 * c as u32 + sl as u32),
+                            key: Rng::key(
+                                plans.seed,
+                                stream::GRAIN + 3 * g.stream_channel(c) + sl as u32,
+                            ),
                         }
                     })
                 });
@@ -486,7 +489,9 @@ impl Context {
                 let micro = g.micro.as_ref().map(|(sigma, blur)| {
                     let (mu, s) = log_params(1.0, *sigma);
                     (
-                        std::array::from_fn(|c| Rng::key(plans.seed, stream::MICRO + c as u32)),
+                        std::array::from_fn(|c| {
+                            Rng::key(plans.seed, stream::MICRO + g.stream_channel(c))
+                        }),
                         mu,
                         s,
                         Kernel::of(blur, &mut data),

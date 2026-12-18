@@ -56,9 +56,11 @@ pub fn pcg3d(v: [u32; 3]) -> [u32; 3] {
 /// The random streams: each spatial effect's own, so turning one off
 /// leaves the others' numbers as they were.
 pub mod stream {
-    /// A grain layer: `GRAIN + 3 * channel + sublayer`.
+    /// A grain layer: `GRAIN + 3 * channel + sublayer`; a black and
+    /// white stock's every channel draws channel 0's.
     pub const GRAIN: u32 = 1;
-    /// The micro-structure: `MICRO + channel`.
+    /// The micro-structure: `MICRO + channel`, channel 0's for a black
+    /// and white stock.
     pub const MICRO: u32 = 16;
     pub const GLARE: u32 = 32;
 }
@@ -227,6 +229,20 @@ impl Default for GrainParams {
             blur: 0.65,
             blur_dye_clouds: 1.0,
             micro_structure: (0.2, 30.0),
+        }
+    }
+}
+
+impl GrainParams {
+    /// One emulsion widened to three identical channels, a black and
+    /// white stock's: the first channel's numbers on each, as
+    /// upstream's `match_channels` reads a one-channel stock's.
+    pub fn single_emulsion(self) -> Self {
+        Self {
+            particle_scale: [self.particle_scale[0]; 3],
+            density_min: [self.density_min[0]; 3],
+            uniformity: [self.uniformity[0]; 3],
+            ..self
         }
     }
 }

@@ -181,3 +181,142 @@ pub fn with_seed(film: &crate::Film, seed: u64) -> crate::Film {
     f.seed = seed;
     f
 }
+
+/// A small black and white profile in the shape darktable's pack
+/// writes one (darktable-spektrafilm, pack 0.3.3), with made-up
+/// numbers: one panchromatic emulsion, its three channels' columns
+/// alike; the window, surface, and mid-scale neutral `null`; a
+/// `norm_cdfs` model. With `developments`, a family of them (4, 6, and
+/// 9 minutes, each denser than the last): the curves, the base, the
+/// sublayers, and the model a column or row a time. A `print` is a
+/// print film, as Kodak 2302 is; a `slide`, a reversal film whose one
+/// development is written widened to three, as Tri-X Reversal's is.
+pub fn synthetic_bw_profile(id: &str, kind: BwKind, developments: bool) -> Value {
+    let wl: Vec<f64> = (0..BANDS).map(spectra::wavelength).collect();
+    // A broad sensitivity from 420 to 650 nm, none past it either way.
+    let sens: Vec<Value> = (0..BANDS)
+        .map(|l| {
+            let nm = spectra::wavelength(l);
+            if !(420.0..=650.0).contains(&nm) {
+                return json!([null, null, null]);
+            }
+            let v = -0.6 - ((nm - 540.0) / 120.0).powi(2);
+            json!([v, v, v])
+        })
+        .collect();
+    let le: Vec<f64> = (0..64).map(|i| -3.0 + 7.0 * i as f64 / 63.0).collect();
+    let times: Vec<f64> = if developments {
+        vec![4.0, 6.0, 9.0]
+    } else {
+        vec![1.0]
+    };
+    let gain = |k: usize| 2.0 + 0.4 * k as f64;
+    let positive = kind == BwKind::Slide;
+    let curve = |x: f64, k: usize| {
+        let z = if positive { -x / 1.2 } else { x / 1.5 };
+        0.05 + gain(k) * curves::norm_cdf(z)
+    };
+    let row = |f: &dyn Fn(usize) -> f64| -> Value {
+        if developments {
+            json!((0..times.len()).map(f).collect::<Vec<_>>())
+        } else if positive {
+            let v = f(0);
+            json!([v, v, v])
+        } else {
+            json!([f(0)])
+        }
+    };
+    let dc: Vec<Value> = le.iter().map(|&x| row(&|k| curve(x, k))).collect();
+    let layers: Vec<Value> = le
+        .iter()
+        .map(|&x| {
+            let d = |k: usize| curve(x, k) - 0.05;
+            json!([
+                row(&|k| 0.5 * d(k)),
+                row(&|k| 0.3 * d(k)),
+                row(&|k| 0.2 * d(k))
+            ])
+        })
+        .collect();
+    let base: Vec<Value> = (0..BANDS)
+        .map(|_| {
+            if developments {
+                json!(
+                    (0..times.len())
+                        .map(|k| 0.2 + 0.01 * k as f64)
+                        .collect::<Vec<_>>()
+                )
+            } else {
+                json!(0.2)
+            }
+        })
+        .collect();
+    let model_rows = |f: &dyn Fn(usize) -> f64| -> Vec<Vec<f64>> {
+        (0..times.len()).map(|k| vec![f(k)]).collect()
+    };
+    let print = kind == BwKind::Print;
+    json!({
+        "metadata": {"version": "0.3.3", "copyright": "test", "created": "2026-01-01", "license": "test"},
+        "info": {
+            "stock": id, "name": format!("Test {id}"),
+            "type": if positive { "positive" } else { "negative" },
+            "support": "film",
+            "stage": if print { "printing" } else { "filming" },
+            "use": "cine", "antihalation": "strong",
+            "target_print": Value::Null,
+            "channel_model": "bw", "densitometer": "diffuse_visual",
+            "log_sensitivity_density_over_min": 1.0,
+            "reference_illuminant": "D55",
+            "viewing_illuminant": "D50"
+        },
+        "data": {
+            "wavelengths": wl,
+            "log_sensitivity": sens,
+            "channel_density": (0..BANDS).map(|_| json!([1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0])).collect::<Vec<_>>(),
+            "base_density": base,
+            "midscale_neutral_density": Value::Null,
+            "log_exposure": le,
+            "density_curves": dc,
+            "density_curves_layers": layers,
+            "density_curves_model": {
+                "model_type": "norm_cdfs",
+                "centers": model_rows(&|_| 0.0),
+                "amplitudes": model_rows(&|k| gain(k)),
+                "sigmas": model_rows(&|_| if positive { 1.2 } else { 1.5 })
+            },
+            "development_time": times,
+            "hanatos2025_adaptation_window_params": Value::Null,
+            "hanatos2025_adaptation_surface_params": Value::Null
+        }
+    })
+}
+
+/// What a [`synthetic_bw_profile`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BwKind {
+    Negative,
+    Print,
+    Slide,
+}
+
+/// [`synthetic_pack_for_frames`] with three black and white stocks
+/// read from [`synthetic_bw_profile`]: `test_bw`, a negative with a
+/// family of developments; `test_bw_print`, a print film with one; and
+/// `test_bw_slide`, a reversal film.
+pub fn synthetic_pack_bw() -> Pack {
+    let mut pack = synthetic_pack_for_frames();
+    for (id, kind, family) in [
+        ("test_bw", BwKind::Negative, true),
+        ("test_bw_print", BwKind::Print, true),
+        ("test_bw_slide", BwKind::Slide, false),
+    ] {
+        let v = synthetic_bw_profile(id, kind, family);
+        let p = Profile::from_json(v.to_string().as_bytes(), id).expect("a made profile reads");
+        pack.profiles.insert(p.id.clone(), p);
+        // An id of its own: what is kept by the pack's id (the engine's
+        // models and matches) is never the made pack's.
+        pack.hashes
+            .insert(format!("profiles/{id}.json"), "made".to_string());
+    }
+    pack
+}

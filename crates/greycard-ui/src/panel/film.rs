@@ -1,5 +1,6 @@
-//! The FILM section: the film simulation's switch, its two stocks, its
-//! Exposure, and its two switches, between the panel and the edit
+//! The FILM section: the film simulation's switch, its two stocks (the
+//! paper standing down for a slide, which is scanned), its Exposure,
+//! and its two switches, between the panel and the edit
 //! (`greycard_edit::Film`, the engine's `film`).
 //!
 //! The section's controls show only where the film data is on this
@@ -101,7 +102,7 @@ pub(crate) fn offer(app: &App, pack: Arc<Pack>) {
                 .collect::<Vec<_>>(),
         ))
     };
-    app.set_film_negatives(options(film::negatives(&pack)));
+    app.set_film_negatives(options(film::films(&pack)));
     app.set_film_papers(options(film::papers(&pack)));
     PACK.with(|p| *p.borrow_mut() = Some(pack));
     app.set_film_available(true);
@@ -152,10 +153,14 @@ pub(crate) fn show_stocks(app: &App, film: &Film) {
         film.paper.clone()
     };
     app.set_film_negative_name(film::name_of(&pack, &negative).into());
+    let scanned = film::scans(&pack, &negative);
+    app.set_film_scanned(scanned);
     app.set_film_paper_name(film::name_of(&pack, &paper).into());
     let matched = film.base_held().is_some()
         || !matches!(film::base_known(&pack, &negative, &paper), Some(Err(_)));
-    app.set_film_known(film::offers(&pack, &negative) && film::offers(&pack, &paper) && matched);
+    app.set_film_known(
+        film::offers(&pack, &negative) && (scanned || film::offers(&pack, &paper)) && matched,
+    );
 }
 
 /// The film as the panel holds it, over `base`'s: `base` itself where

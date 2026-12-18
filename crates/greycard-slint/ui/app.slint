@@ -1837,6 +1837,8 @@ export component App inherits Window {
     in property <string> film-paper-name;
     in property <[MenuOption]> film-negatives;
     in property <[MenuOption]> film-papers;
+    // The film is a slide, scanned: no paper, its menu stands down.
+    in property <bool> film-scanned: false;
     in-out property <float> film-exposure: 0;
     in-out property <bool> film-halation: true;
     in-out property <bool> film-grain: true;
@@ -6440,6 +6442,7 @@ export component App inherits Window {
                                     film-paper-name: root.film-paper-name;
                                     film-negatives: root.film-negatives;
                                     film-papers: root.film-papers;
+                                    film-scanned: root.film-scanned;
                                     film-exposure <=> root.film-exposure;
                                     film-halation <=> root.film-halation;
                                     film-grain <=> root.film-grain;

@@ -1184,8 +1184,8 @@ export component LensBlurSection inherits Section {
     }
 }
 
-// The film simulation: a negative printed on a paper, in the display
-// curve's place (`greycard_edit::Film`). The stocks are the film data's,
+// The film simulation: a negative printed on a paper, or a slide
+// scanned, in the display curve's place (`greycard_edit::Film`). The stocks are the film data's,
 // by id, named as the data names them; the Exposure in stops on the
 // print, over the grey match the edit recorded when its pair was chosen.
 export component FilmSection inherits Section {
@@ -1197,6 +1197,8 @@ export component FilmSection inherits Section {
     in property <string> film-paper-name;
     in property <[MenuOption]> film-negatives;
     in property <[MenuOption]> film-papers;
+    // A slide is scanned, printed on no paper: the paper stands down.
+    in property <bool> film-scanned;
     in-out property <float> film-exposure;
     in-out property <bool> film-halation;
     in-out property <bool> film-grain;
@@ -1284,14 +1286,14 @@ export component FilmSection inherits Section {
             width: LabelColumn.width;
             // Film: the paper the negative is printed on
             text: @tr("Paper");
-            color: root.film-enabled ? Theme.text : Theme.text-muted;
+            color: root.film-enabled && !root.film-scanned ? Theme.text : Theme.text-muted;
             font-size: Theme.font-sm;
             vertical-alignment: center;
             overflow: elide;
         }
         film-paper-menu := DropdownButton {
             accessible-name: film-paper-words.text;
-            enabled: root.film-enabled;
+            enabled: root.film-enabled && !root.film-scanned;
             text: root.film-paper-name;
             current: root.film-paper;
             options: root.film-papers;

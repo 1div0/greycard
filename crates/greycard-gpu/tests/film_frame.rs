@@ -434,6 +434,72 @@ fn the_grain_is_the_references_field() {
     }
 }
 
+/// A black and white film's grain and halation on the GPU, on a
+/// density and an exposure alike on the three channels: the reference's
+/// field as for color (the bounds of [`the_grain_is_the_references_field`]),
+/// and its three channels alike to the bit, as the reference's are: one
+/// random stream and the first channel's numbers on all three.
+#[test]
+fn black_and_white_grain_and_halation_are_one_channels() {
+    let Some(ctx) = context() else { return };
+    let pack = greycard_film::testing::synthetic_pack_bw();
+    let (w, h) = (240, 180);
+    let rect = Rect::new(0, 0, w, h);
+    let alike = |p: [Plane; 3]| {
+        let [a, ..] = &p;
+        [a.clone(), a.clone(), a.clone()]
+    };
+    let d = alike(density(w, h));
+    let raw = alike(planes(w, h, 0.5, 0.0));
+    let same = |p: &[Plane; 3]| p[0].data == p[1].data && p[1].data == p[2].data;
+    for px in [6.0, 2.0] {
+        let sp = SpatialParams {
+            grain: Some(Default::default()),
+            halation: Some(greycard_film::frame::Halation::for_film(
+                &pack.profiles["test_bw"],
+            )),
+            seed: 9,
+            ..SpatialParams::off(px)
+        };
+        let f = Film::new(&pack, "test_bw", "test_bw_print", &Params::new(), &sp).unwrap();
+        let passes = ctx.film_passes(&f).unwrap();
+        let gpu = on_gpu(&ctx, &d, |i| ctx.film_stage(i, &passes, FilmStage::Grain));
+        let cpu = f.grain(&d, w, h, rect, 2);
+        assert!(same(&cpu), "{px} µm: the reference's channels part");
+        assert!(same(&gpu), "{px} µm: the GPU's channels part");
+        let m = compare_grain(&gpu, &cpu, 2e-5);
+        let fresh = compare_grain(
+            &greycard_film::testing::with_seed(&f, sp.seed + 1).grain(&d, w, h, rect, 2),
+            &cpu,
+            0.0,
+        )
+        .worst;
+        println!(
+            "black and white grain at {px} µm: {:.3}% tipped, the worst {:.2e} against a fresh \
+             draw's {fresh:.2e}; means {:.5} {:.5}",
+            100.0 * m.tipped,
+            m.worst,
+            m.means.0,
+            m.means.1
+        );
+        assert!(m.tipped < 0.01, "{px} µm: {:.3}% tipped", 100.0 * m.tipped);
+        assert!(m.worst <= fresh, "{px} µm: {} against {fresh}", m.worst);
+        assert!((m.means.0 - m.means.1).abs() < 1e-4, "{px} µm");
+
+        let gpu = on_gpu(&ctx, &raw, |i| {
+            ctx.film_stage(i, &passes, FilmStage::Halation)
+        });
+        let cpu = f.halation(&raw, w, h, rect, 2);
+        assert!(
+            same(&cpu) && same(&gpu),
+            "{px} µm: the halation's channels part"
+        );
+        let (d, at, peak) = worst(&gpu, &cpu);
+        println!("black and white halation at {px} µm: {d:.2e} of {peak:.1} at {at:?}");
+        assert!(d <= 2e-6 * peak, "{px} µm: {d:.2e} at {at:?}");
+    }
+}
+
 /// Printing and the folded scan with the glare and the unsharp mask,
 /// printed and scanned, and a slide scanned.
 ///

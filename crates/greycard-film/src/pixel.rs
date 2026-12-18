@@ -335,7 +335,7 @@ impl Model {
         let input = upsample::input_matrix(params.input, exposing.ref_xy);
         let couplers = params.couplers.then(|| Couplers {
             amount: params.coupler_amount,
-            ..Couplers::for_film(&f.id, f.polarity)
+            ..Couplers::for_profile(f)
         });
         let develop = FilmDevelop::new(
             &f.log_exposure,
@@ -997,6 +997,56 @@ pub(crate) mod tests {
             pack.profiles.insert(id.to_string(), p);
         }
         pack
+    }
+
+    /// The largest spread between a color's three channels.
+    pub(crate) fn spread(v: [f64; 3]) -> f64 {
+        v.iter().fold(f64::MIN, |a, b| a.max(*b)) - v.iter().fold(f64::MAX, |a, b| a.min(*b))
+    }
+
+    /// A black and white film sees every color as a grey and prints it
+    /// as one, on every path: printed on a black and white print film,
+    /// and a reversal film scanned. (Per pixel, a full coupler matrix
+    /// would keep it grey too: the curves before couplers undo it on a
+    /// grey. Its spread is where it shows, `frame`'s test.)
+    #[test]
+    fn black_and_white_renders_neutral_on_every_path() {
+        let pack = crate::testing::synthetic_pack_bw();
+        let mut colors = Vec::new();
+        for r in [0.0, 0.02, 0.18, 0.9, 4.0] {
+            for g in [0.0, 0.05, 0.5, 2.0] {
+                for b in [0.01, 0.3, 1.5] {
+                    colors.push([r, g, b]);
+                }
+            }
+        }
+        for (film, scan) in [("test_bw", false), ("test_bw_slide", true)] {
+            let params = Params {
+                scan_film: scan,
+                ..Params::new()
+            };
+            let m = Model::new(&pack, film, "test_bw_print", &params).unwrap();
+            let mut worst = [0.0f64; 3];
+            for (k, path) in [Path::Exact, Path::Table, Path::Folded]
+                .into_iter()
+                .enumerate()
+            {
+                for &c in &colors {
+                    let t = m.taps(c, path);
+                    assert_eq!(spread(t.log_e_film), 0.0, "{film} {c:?}");
+                    assert_eq!(spread(t.cmy_film), 0.0, "{film} {c:?}");
+                    if !scan {
+                        assert!(spread(t.cmy_print) < 1e-12, "{film} {c:?} {t:?}");
+                    }
+                    worst[k] = worst[k].max(spread(t.rgb_out));
+                }
+            }
+            assert!(worst.iter().all(|w| *w < 1e-6), "{film}: {worst:?}");
+            // And it is a picture: grey rises with the light.
+            let dark = m.render([0.02; 3], Path::Exact)[1];
+            let light = m.render([0.5; 3], Path::Exact)[1];
+            assert!(light > 2.0 * dark && dark > 0.0, "{film}: {dark} {light}");
+        }
     }
 
     #[test]

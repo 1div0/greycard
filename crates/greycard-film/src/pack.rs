@@ -13,6 +13,17 @@
 //! files themselves are not ours and are not in this repository: the
 //! profiles are CC BY-SA 4.0, copyright Andrea Volpato.
 //!
+//! A black and white stock (`channel_model` "bw") is one emulsion, and
+//! the data darktable's pack carries for one (darktable-spektrafilm,
+//! pack 0.3.3) may hold a family of developments: a curve, a base, a
+//! sublayer split, and a curve model row a development time. We pick
+//! one ([`Development`], the middle by default, as upstream's
+//! `select_development_time(None)` does and darktable's
+//! `sf_profile_load` in `src/common/spektra_sim.c` follows) and widen
+//! the emulsion to three identical channels, so the model downstream
+//! stays three-channel; the reading of those shapes follows that
+//! darktable file (© darktable developers, GPL-3.0-or-later).
+//!
 //! The pack is untrusted input. Every file is read whole under a size
 //! cap, every array's shape is checked before it is used, and a
 //! malformed file is an error naming it, never a panic. Upstream writes
@@ -52,6 +63,8 @@ pub mod limits {
     pub const SPECTRA_SIDE: usize = 1024;
     /// The longest density curve.
     pub const CURVE_POINTS: usize = 4096;
+    /// The most development times a black and white stock lists.
+    pub const DEVELOPMENTS: usize = 16;
     pub const ID_CHARS: usize = 128;
 }
 
@@ -94,10 +107,41 @@ pub enum Antihalation {
     No,
 }
 
+/// Three dye layers, or one black and white emulsion widened to three
+/// identical channels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channels {
     Color,
     Bw,
+}
+
+/// Which development of a black and white stock's family is read.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Development {
+    /// The middle time, the lower of the two for an even count:
+    /// upstream's and darktable's default.
+    #[default]
+    Middle,
+    /// The time nearest this many minutes, the first of a tie.
+    Minutes(f64),
+}
+
+impl Development {
+    /// The index among `times` this picks; `times` is not empty.
+    fn pick(self, times: &[f64]) -> usize {
+        match self {
+            Self::Minutes(m) if m.is_finite() => {
+                let mut best = 0;
+                for (i, t) in times.iter().enumerate() {
+                    if (t - m).abs() < (times[best] - m).abs() {
+                        best = i;
+                    }
+                }
+                best
+            }
+            _ => (times.len() - 1) / 2,
+        }
+    }
 }
 
 /// A profile's provenance, as its file states it.
@@ -135,6 +179,11 @@ pub struct Profile {
     /// film and a print stock.
     pub target_print: Option<String>,
     pub channels: Channels,
+    /// A black and white stock's development times, minutes, when it
+    /// carries a family of them; empty otherwise.
+    pub development_times: Vec<f64>,
+    /// The development time read of [`Profile::development_times`].
+    pub development_time: Option<f64>,
     /// `status_M` or `status_A`.
     pub densitometer: String,
     pub log_sensitivity_density_over_min: f64,
@@ -144,13 +193,15 @@ pub struct Profile {
     pub viewing_illuminant: Illuminant,
     pub metadata: Metadata,
     /// Per band, the log10 sensitivity of each layer, red, green, blue.
+    /// NaN at bands the data does not cover, read as no sensitivity.
     pub log_sensitivity: Box<[[f64; 3]; BANDS]>,
     /// Per band, each dye's spectral density, cyan, magenta, yellow.
     /// NaN at bands the data does not cover.
     pub channel_density: Box<[[f64; 3]; BANDS]>,
     /// The base's (and fog's) spectral density. NaN where uncovered.
     pub base_density: Box<Spectrum>,
-    /// The spectral density of a mid-scale neutral. NaN where uncovered.
+    /// The spectral density of a mid-scale neutral. NaN where uncovered,
+    /// and throughout for a stock that gives none.
     pub midscale_neutral_density: Box<Spectrum>,
     /// The density curves' log10 exposures, increasing.
     pub log_exposure: Vec<f64>,
@@ -172,6 +223,13 @@ impl Profile {
     /// A profile from its JSON, named `stem` for the errors and checked
     /// against its own id.
     pub fn from_json(bytes: &[u8], stem: &str) -> Result<Self, Error> {
+        Self::from_json_at(bytes, stem, Development::Middle)
+    }
+
+    /// [`Profile::from_json`] with a black and white stock's family of
+    /// developments read at `development`; a stock without one reads as
+    /// it would anyway.
+    pub fn from_json_at(bytes: &[u8], stem: &str, development: Development) -> Result<Self, Error> {
         let file = format!("{}/{stem}.json", layout::PROFILES);
         let raw: RawProfile = serde_json::from_slice(bytes).map_err(|e| Error::Json {
             file: file.clone(),
@@ -181,7 +239,7 @@ impl Profile {
             file: file.clone(),
             why,
         };
-        convert(raw, stem).map_err(invalid)
+        convert(raw, stem, development).map_err(invalid)
     }
 
     pub fn is_film(&self) -> bool {
@@ -191,6 +249,16 @@ impl Profile {
     /// A stock prints are made on: a paper, or a cine print film.
     pub fn is_print(&self) -> bool {
         self.stage == Stage::Printing
+    }
+
+    /// A film that is the picture itself, scanned rather than printed:
+    /// a slide.
+    pub fn is_slide(&self) -> bool {
+        self.is_film() && self.polarity == Polarity::Positive
+    }
+
+    pub fn is_bw(&self) -> bool {
+        self.channels == Channels::Bw
     }
 }
 
@@ -601,22 +669,35 @@ fn d_d50() -> String {
 /// A number, or `null` for upstream's NaN.
 type Num = Option<f64>;
 
+/// The window, the surface, and the mid-scale neutral are `null` in a
+/// black and white profile; a field `null` reads as one left out.
 #[derive(Deserialize)]
 struct RawData {
     wavelengths: Vec<Num>,
     log_sensitivity: Vec<Vec<Num>>,
     #[serde(default)]
-    hanatos2025_adaptation_window_params: Vec<Num>,
+    hanatos2025_adaptation_window_params: Option<Vec<Num>>,
     #[serde(default)]
-    hanatos2025_adaptation_surface_params: Vec<Vec<Num>>,
+    hanatos2025_adaptation_surface_params: Option<Vec<Vec<Num>>>,
     channel_density: Vec<Vec<Num>>,
-    base_density: Vec<Num>,
-    midscale_neutral_density: Vec<Num>,
+    base_density: RawBands,
+    midscale_neutral_density: Option<Vec<Num>>,
     log_exposure: Vec<Num>,
     density_curves: Vec<Vec<Num>>,
     #[serde(default)]
     density_curves_layers: Vec<Vec<Vec<Num>>>,
     density_curves_model: RawModel,
+    /// A black and white stock's development times, minutes.
+    #[serde(default)]
+    development_time: Option<Vec<Num>>,
+}
+
+/// A spectrum, or per band a row: one number a development time.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawBands {
+    Flat(Vec<Num>),
+    Rows(Vec<Vec<Num>>),
 }
 
 #[derive(Deserialize)]
@@ -632,7 +713,47 @@ fn d_cdfs() -> String {
     "cdfs".into()
 }
 
-fn convert(raw: RawProfile, stem: &str) -> Result<Profile, String> {
+/// How a row of per-channel numbers is read: three dyes' own, or one
+/// emulsion's, widened to three. For the emulsion, a row holds one
+/// number (or three, written widened already), or, for a stock with a
+/// family of developments, one a development time, of which `at` is
+/// read.
+#[derive(Debug, Clone, Copy)]
+enum Width {
+    Color,
+    Mono { family: usize, at: usize },
+}
+
+impl Width {
+    fn read(self, what: &str, row: &[Num], nan_ok: bool) -> Result<[f64; 3], String> {
+        let one = |v: Num| match v {
+            Some(x) => Ok([x; 3]),
+            None if nan_ok => Ok([f64::NAN; 3]),
+            None => Err(format!("{what} has a NaN")),
+        };
+        match self {
+            Self::Color => triple(what, row, nan_ok),
+            Self::Mono { family, at } if family > 1 => {
+                if row.len() != family {
+                    return Err(format!(
+                        "{what}: a row of {}, one a development time ({family}) wanted",
+                        row.len()
+                    ));
+                }
+                one(row[at])
+            }
+            // Written as three, the first is the emulsion's, as
+            // upstream's `match_channels` takes it: three different
+            // numbers never make three channels of one emulsion.
+            Self::Mono { .. } => match row.len() {
+                1 | 3 => one(row[0]),
+                k => Err(format!("{what}: a row of {k}, 1 or 3 wanted")),
+            },
+        }
+    }
+}
+
+fn convert(raw: RawProfile, stem: &str, development: Development) -> Result<Profile, String> {
     let info = raw.info;
     let id = info.stock.ok_or("no info.stock")?;
     check_id(&id)?;
@@ -693,10 +814,69 @@ fn convert(raw: RawProfile, stem: &str) -> Result<Profile, String> {
             spectra::STEP_NM
         ));
     }
-    let log_sensitivity = bands_by_3("log_sensitivity", &d.log_sensitivity, false)?;
-    let channel_density = bands_by_3("channel_density", &d.channel_density, true)?;
-    let base_density = bands("base_density", &d.base_density)?;
-    let midscale_neutral_density = bands("midscale_neutral_density", &d.midscale_neutral_density)?;
+    // A black and white stock's family of developments, and the one
+    // read.
+    let development_times = finite_vec(
+        "development_time",
+        d.development_time.as_deref().unwrap_or_default(),
+    )?;
+    if development_times.len() > limits::DEVELOPMENTS {
+        return Err(format!(
+            "{} development times, at most {}",
+            development_times.len(),
+            limits::DEVELOPMENTS
+        ));
+    }
+    let family = development_times.len();
+    if family > 1 && channels != Channels::Bw {
+        return Err("a family of developments on a color stock".into());
+    }
+    let at = if family > 1 {
+        development.pick(&development_times)
+    } else {
+        0
+    };
+    let development_time = (family > 1).then(|| development_times[at]);
+    let width = match channels {
+        Channels::Color => Width::Color,
+        Channels::Bw => Width::Mono { family, at },
+    };
+
+    // A band the data does not cover is NaN, read downstream as no
+    // sensitivity; but every layer must see some light.
+    // One emulsion's spectra, written as three, are its first column's.
+    let one_emulsion = |mut b: Box<[[f64; 3]; BANDS]>| {
+        if matches!(width, Width::Mono { .. }) {
+            b.iter_mut().for_each(|r| *r = [r[0]; 3]);
+        }
+        b
+    };
+    let log_sensitivity = one_emulsion(bands_by_3("log_sensitivity", &d.log_sensitivity, true)?);
+    if (0..3).any(|c| log_sensitivity.iter().all(|r| !r[c].is_finite())) {
+        return Err("log_sensitivity: a layer with no number".into());
+    }
+    let channel_density = one_emulsion(bands_by_3("channel_density", &d.channel_density, true)?);
+    let base_density = match &d.base_density {
+        RawBands::Flat(v) if family <= 1 => bands("base_density", v)?,
+        RawBands::Flat(_) => {
+            return Err("base_density: one spectrum for a family of developments".into());
+        }
+        RawBands::Rows(rows) if channels == Channels::Bw => {
+            if rows.len() != BANDS {
+                return Err(format!("base_density: {} rows, {BANDS} wanted", rows.len()));
+            }
+            let mut out = Box::new([0.0; BANDS]);
+            for (o, row) in out.iter_mut().zip(rows) {
+                *o = width.read("base_density", row, true)?[0];
+            }
+            out
+        }
+        RawBands::Rows(_) => return Err("base_density: rows on a color stock".into()),
+    };
+    let midscale_neutral_density = match &d.midscale_neutral_density {
+        Some(v) => bands("midscale_neutral_density", v)?,
+        None => Box::new([f64::NAN; BANDS]),
+    };
 
     let log_exposure = finite_vec("log_exposure", &d.log_exposure)?;
     let n = log_exposure.len();
@@ -718,7 +898,7 @@ fn convert(raw: RawProfile, stem: &str) -> Result<Profile, String> {
     let density_curves = d
         .density_curves
         .iter()
-        .map(|row| triple("density_curves", row, true))
+        .map(|row| width.read("density_curves", row, true))
         .collect::<Result<Vec<_>, _>>()?;
     let density_curves_layers = if d.density_curves_layers.is_empty() {
         None
@@ -737,51 +917,72 @@ fn convert(raw: RawProfile, stem: &str) -> Result<Profile, String> {
                     return Err("density_curves_layers: three sublayers a row wanted".to_string());
                 }
                 Ok([
-                    triple("density_curves_layers", &layers[0], true)?,
-                    triple("density_curves_layers", &layers[1], true)?,
-                    triple("density_curves_layers", &layers[2], true)?,
+                    width.read("density_curves_layers", &layers[0], true)?,
+                    width.read("density_curves_layers", &layers[1], true)?,
+                    width.read("density_curves_layers", &layers[2], true)?,
                 ])
             })
             .collect::<Result<Vec<_>, _>>()?;
         Some(rows)
     };
 
+    // Upstream's main writes "cdfs"; darktable's pack, the same sum of
+    // normal distribution functions, "norm_cdfs".
     let m = d.density_curves_model;
-    if m.model_type != "cdfs" {
+    if !matches!(m.model_type.as_str(), "cdfs" | "norm_cdfs") {
         return Err(format!(
-            "density_curves_model.model_type {:?}, \"cdfs\" wanted",
+            "density_curves_model.model_type {:?}, \"cdfs\" or \"norm_cdfs\" wanted",
             m.model_type
         ));
     }
-    let centers = matrix("density_curves_model.centers", &m.centers)?;
-    let amplitudes = matrix("density_curves_model.amplitudes", &m.amplitudes)?;
-    let sigmas = matrix("density_curves_model.sigmas", &m.sigmas)?;
+    let mut centers = matrix("density_curves_model.centers", &m.centers)?;
+    let mut amplitudes = matrix("density_curves_model.amplitudes", &m.amplitudes)?;
+    let mut sigmas = matrix("density_curves_model.sigmas", &m.sigmas)?;
     let shape = |a: &Vec<Vec<f64>>| (a.len(), a.first().map_or(0, Vec::len));
     let (c, l) = shape(&centers);
-    if !(1..=3).contains(&c)
-        || !(1..=8).contains(&l)
-        || shape(&amplitudes) != (c, l)
-        || shape(&sigmas) != (c, l)
+    let rows_ok = match channels {
+        Channels::Color => (1..=3).contains(&c),
+        Channels::Bw => (1..=limits::DEVELOPMENTS).contains(&c),
+    };
+    if !rows_ok || !(1..=8).contains(&l) || shape(&amplitudes) != (c, l) || shape(&sigmas) != (c, l)
     {
-        return Err("density_curves_model: centers, amplitudes, and sigmas must share a shape of 1 to 3 channels by 1 to 8 layers".into());
+        return Err("density_curves_model: centers, amplitudes, and sigmas must share a shape of 1 to 3 channels (a black and white stock's: 1 to 16 developments) by 1 to 8 layers".into());
+    }
+    // A black and white stock's rows are its developments, not its
+    // channels (darktable's `dev_major`): the one read, or the middle
+    // where the times are not given, widened to three channels.
+    if channels == Channels::Bw {
+        let row = if family > 1 {
+            if c != family {
+                return Err(format!(
+                    "density_curves_model: {c} rows for {family} development times"
+                ));
+            }
+            at
+        } else {
+            (c - 1) / 2
+        };
+        for a in [&mut centers, &mut amplitudes, &mut sigmas] {
+            *a = vec![a[row].clone(); 3];
+        }
     }
 
     let window = finite_vec(
         "hanatos2025_adaptation_window_params",
-        &d.hanatos2025_adaptation_window_params,
+        d.hanatos2025_adaptation_window_params
+            .as_deref()
+            .unwrap_or_default(),
     )?;
     let window = match window.len() {
         0 => None,
         4 => Some([window[0], window[1], window[2], window[3]]),
         k => return Err(format!("{k} window parameters, 0 or 4 wanted")),
     };
-    let surface = if d.hanatos2025_adaptation_surface_params.is_empty() {
+    let surface_raw = d.hanatos2025_adaptation_surface_params.unwrap_or_default();
+    let surface = if surface_raw.is_empty() {
         Vec::new()
     } else {
-        let s = matrix(
-            "hanatos2025_adaptation_surface_params",
-            &d.hanatos2025_adaptation_surface_params,
-        )?;
+        let s = matrix("hanatos2025_adaptation_surface_params", &surface_raw)?;
         if s.len() > 8 || s[0].len() > 64 {
             return Err("hanatos2025_adaptation_surface_params is too large".into());
         }
@@ -799,6 +1000,8 @@ fn convert(raw: RawProfile, stem: &str) -> Result<Profile, String> {
         antihalation,
         target_print,
         channels,
+        development_times,
+        development_time,
         densitometer: info.densitometer,
         log_sensitivity_density_over_min: info.log_sensitivity_density_over_min,
         reference_illuminant,
@@ -976,7 +1179,11 @@ pub(crate) mod tests {
                 .map(drop)
                 .unwrap()
         });
-        broken(&|v| v["data"]["log_sensitivity"][5] = json!([1.0, null, 2.0]));
+        broken(&|v| {
+            for r in v["data"]["log_sensitivity"].as_array_mut().unwrap() {
+                r[1] = Value::Null;
+            }
+        });
         broken(&|v| v["data"]["log_sensitivity"][5] = json!([1.0, 2.0]));
         broken(&|v| v["data"]["log_exposure"][4] = json!(-10.0));
         broken(&|v| v["data"]["log_exposure"][4] = Value::Null);
@@ -989,10 +1196,154 @@ pub(crate) mod tests {
         broken(&|v| v["data"]["density_curves_layers"][0] = json!([[1, 2, 3]]));
         broken(&|v| v["data"]["density_curves_model"]["sigmas"] = json!([[0.3]]));
         broken(&|v| v["data"]["density_curves_model"]["model_type"] = json!("splines"));
+        broken(&|v| v["data"]["density_curves_model"]["model_type"] = json!("sept_norm_cdfs"));
+        broken(&|v| v["data"]["development_time"] = json!([4.0, 6.0]));
         broken(&|v| v["data"]["hanatos2025_adaptation_window_params"] = json!([1.0, 2.0]));
         broken(&|v| v["data"] = json!("nothing"));
         let e = Profile::from_json(b"{\"info\": ", "f").unwrap_err();
         assert!(matches!(e, Error::Json { .. }));
+    }
+
+    #[test]
+    fn a_band_without_sensitivity_and_darktables_model_name_read() {
+        let mut v = synthetic_profile("f", true);
+        v["data"]["log_sensitivity"][0] = json!([null, null, null]);
+        v["data"]["density_curves_model"]["model_type"] = json!("norm_cdfs");
+        let p = parse(&v, "f").unwrap();
+        assert!(p.log_sensitivity[0].iter().all(|x| x.is_nan()));
+        assert_eq!(p.log_sensitivity[1], [-0.01, -1.0, -2.0]);
+    }
+
+    use crate::testing::{BwKind, synthetic_bw_profile};
+
+    #[test]
+    fn a_black_and_white_family_reads_its_middle_development_widened() {
+        let v = synthetic_bw_profile("bw", BwKind::Negative, true);
+        let p = parse(&v, "bw").unwrap();
+        assert!(p.is_bw() && p.is_film() && !p.is_slide());
+        assert_eq!(p.development_times, [4.0, 6.0, 9.0]);
+        assert_eq!(p.development_time, Some(6.0));
+        // The middle column, on each channel alike.
+        let raw = &v["data"]["density_curves"][40];
+        let want = raw[1].as_f64().unwrap();
+        assert_eq!(p.density_curves[40], [want; 3]);
+        let layers = p.density_curves_layers.as_ref().unwrap();
+        let want = v["data"]["density_curves_layers"][40][2][1]
+            .as_f64()
+            .unwrap();
+        assert_eq!(layers[40][2], [want; 3]);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        assert!(near(p.base_density[30], 0.21));
+        assert!(p.midscale_neutral_density.iter().all(|x| x.is_nan()));
+        assert_eq!(p.window, None);
+        assert!(p.surface.is_empty());
+        // The model's middle row, three times.
+        assert_eq!(p.curves_model.amplitudes.len(), 3);
+        assert!(p.curves_model.amplitudes.iter().all(|r| near(r[0], 2.4)));
+        // A band past the emulsion's reach has no sensitivity.
+        assert!(p.log_sensitivity[0].iter().all(|x| x.is_nan()));
+        assert_eq!(p.log_sensitivity[30][0], p.log_sensitivity[30][2]);
+
+        // Another time read: the nearest, the first of a tie.
+        let bytes = v.to_string();
+        let at = |d| Profile::from_json_at(bytes.as_bytes(), "bw", d).unwrap();
+        let p = at(Development::Minutes(8.5));
+        assert_eq!(p.development_time, Some(9.0));
+        assert!(p.curves_model.amplitudes.iter().all(|r| near(r[0], 2.8)));
+        assert!(near(p.base_density[30], 0.22));
+        assert_eq!(at(Development::Minutes(5.0)).development_time, Some(4.0));
+        assert_eq!(
+            at(Development::Minutes(f64::NAN)).development_time,
+            Some(6.0)
+        );
+    }
+
+    #[test]
+    fn a_black_and_white_stock_with_one_development_reads_widened() {
+        // Written widened already (Tri-X Reversal's shape) or as one
+        // column: both read as three alike.
+        for kind in [BwKind::Slide, BwKind::Print] {
+            let v = synthetic_bw_profile("one", kind, false);
+            let p = parse(&v, "one").unwrap();
+            assert_eq!(p.development_time, None);
+            let d = p.density_curves[20];
+            assert!(d[0] == d[1] && d[1] == d[2], "{d:?}");
+            assert_eq!(p.curves_model.centers.len(), 3);
+            assert!((p.base_density[10] - 0.2).abs() < 1e-12);
+        }
+        let p = parse(&synthetic_bw_profile("one", BwKind::Slide, false), "one").unwrap();
+        assert!(p.is_slide());
+    }
+
+    /// Rows of three written apart read as the first, three alike.
+    #[test]
+    fn a_black_and_white_row_of_three_apart_reads_as_its_first() {
+        let mut v = synthetic_bw_profile("one", BwKind::Slide, false);
+        v["data"]["density_curves"][20] = json!([1.0, 1.3, 1.6]);
+        v["data"]["log_sensitivity"][10] = json!([0.5, -1.0, null]);
+        v["data"]["channel_density"][10] = json!([0.3, 0.4, 0.5]);
+        let p = parse(&v, "one").unwrap();
+        assert_eq!(p.density_curves[20], [1.0; 3]);
+        assert_eq!(p.log_sensitivity[10], [0.5; 3]);
+        assert_eq!(p.channel_density[10], [0.3; 3]);
+        // And a profile so written renders grey.
+        let mut pack = crate::testing::synthetic_pack_for_frames();
+        pack.profiles.insert(p.id.clone(), p);
+        let params = crate::Params {
+            scan_film: true,
+            ..crate::Params::new()
+        };
+        let m = crate::Model::new(&pack, "one", "one", &params).unwrap();
+        for v in [0.05, 0.18, 0.6] {
+            let px = m.render([v, 0.7 * v, 1.2 * v], crate::Path::Exact);
+            let spread = px.iter().cloned().fold(f64::MIN, f64::max)
+                - px.iter().cloned().fold(f64::MAX, f64::min);
+            assert!(spread < 2e-3, "{v}: {px:?}");
+        }
+    }
+
+    /// The middle development of an even count is the lower of the two
+    /// middles, as upstream's `(n - 1) // 2`; minutes pick the nearest,
+    /// the first of a tie.
+    #[test]
+    fn the_middle_of_an_even_family_is_the_lower() {
+        assert_eq!(Development::Middle.pick(&[4.0, 6.0, 9.0, 12.0]), 1);
+        assert_eq!(Development::Middle.pick(&[4.0, 6.0]), 0);
+        assert_eq!(Development::Middle.pick(&[4.0, 6.0, 9.0]), 1);
+        assert_eq!(Development::Middle.pick(&[4.0]), 0);
+        assert_eq!(Development::Minutes(8.0).pick(&[4.0, 6.0, 9.0, 12.0]), 2);
+        assert_eq!(Development::Minutes(5.0).pick(&[4.0, 6.0]), 0);
+        assert_eq!(
+            Development::Minutes(f64::NAN).pick(&[4.0, 6.0, 9.0, 12.0]),
+            1
+        );
+    }
+
+    #[test]
+    fn a_broken_black_and_white_profile_is_an_error() {
+        let good = synthetic_bw_profile("bw", BwKind::Negative, true);
+        let broken = |edit: &dyn Fn(&mut Value)| {
+            let mut v = good.clone();
+            edit(&mut v);
+            let e = parse(&v, "bw").unwrap_err();
+            assert!(e.to_string().contains("profiles/bw.json"), "{e}");
+        };
+        // A row short of the family, a model row short of it, a family
+        // on a color stock, one spectrum for the family.
+        broken(&|v| v["data"]["density_curves"][3] = json!([1.0, 2.0]));
+        broken(&|v| v["data"]["density_curves_layers"][3][0] = json!([1.0]));
+        broken(&|v| {
+            v["data"]["density_curves_model"]["centers"]
+                .as_array_mut()
+                .unwrap()
+                .pop()
+                .map(drop)
+                .unwrap()
+        });
+        broken(&|v| v["info"]["channel_model"] = json!("color"));
+        broken(&|v| v["data"]["base_density"] = json!(vec![0.2; BANDS]));
+        broken(&|v| v["data"]["development_time"] = json!(vec![1.0; 17]));
+        broken(&|v| v["data"]["development_time"] = json!([4.0, null, 9.0]));
     }
 
     #[test]

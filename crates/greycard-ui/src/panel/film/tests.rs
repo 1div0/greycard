@@ -189,8 +189,7 @@ fn a_failed_match_is_not_acting() {
     app.invoke_select(0);
     offer(&app, pack.clone());
     let mut edit = state.borrow().develop.edit.clone();
-    // The slide is no negative the menus offer, so the paper is what
-    // fails here: a film named as the paper.
+    // The paper is what fails here: a film named as the paper.
     edit.film = Film {
         enabled: true,
         negative: "test_film".into(),
@@ -273,4 +272,35 @@ fn the_tab_shows_only_with_the_film_data_and_a_raw() {
     assert_eq!(app.get_panel_tab(), "Film");
     crate::testing::press_shift(&app, "F");
     assert!(app.get_right_hidden());
+}
+
+/// A slide is offered among the films, and its paper stands down: the
+/// menu off, the film known to print with a paper the data lacks. A
+/// negative's paper is its own again.
+#[test]
+fn a_slides_paper_stands_down() {
+    let pack = film::made_pack();
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    app.invoke_select(0);
+    offer(&app, pack.clone());
+    let offered: Vec<String> = slint::Model::iter(&app.get_film_negatives())
+        .map(|o| o.key.to_string())
+        .collect();
+    assert!(offered.iter().any(|k| k == "test_slide"), "{offered:?}");
+    let mut edit = state.borrow().develop.edit.clone();
+    edit.film = Film {
+        enabled: true,
+        negative: "test_slide".into(),
+        paper: "no_such_paper".into(),
+        base: Some(0.0),
+        ..Film::default()
+    };
+    show_edit(&state.borrow(), &edit, &app, None);
+    assert!(app.get_film_scanned());
+    assert!(app.get_film_known());
+    edit.film.negative = "test_film".into();
+    show_edit(&state.borrow(), &edit, &app, None);
+    assert!(!app.get_film_scanned());
+    assert!(!app.get_film_known(), "a negative needs its paper");
 }

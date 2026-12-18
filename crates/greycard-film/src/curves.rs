@@ -207,6 +207,32 @@ impl Couplers {
         }
     }
 
+    /// A stock's gammas: [`Couplers::for_film`]'s, and for a black and
+    /// white stock its one emulsion's ([`Couplers::single_emulsion`]).
+    pub fn for_profile(p: &crate::pack::Profile) -> Self {
+        let c = Self::for_film(&p.id, p.polarity);
+        if p.is_bw() { c.single_emulsion() } else { c }
+    }
+
+    /// One emulsion widened to three identical channels: its own
+    /// inhibition alone, the first layer's on each channel, nothing
+    /// between them. Upstream models a black and white stock as one
+    /// channel, whose coupler matrix is the 1 by 1 of
+    /// `gamma_samelayer_rgb[0]` (`compute_dir_couplers_matrix` fills the
+    /// interlayer terms only for three); read across three identical
+    /// channels, a full matrix would give each the sum of its column,
+    /// and the three would differ. As darktable's `spektra_sim.c` does
+    /// for its widened B&W stock.
+    pub fn single_emulsion(self) -> Self {
+        Self {
+            samelayer: [self.samelayer[0]; 3],
+            r_to_gb: [0.0; 2],
+            g_to_rb: [0.0; 2],
+            b_to_rg: [0.0; 2],
+            ..self
+        }
+    }
+
     /// The matrix, times the amount.
     pub fn matrix(&self) -> [[f64; 3]; 3] {
         let s = self.inhibition_samelayer;
@@ -544,6 +570,27 @@ mod tests {
         assert!(a[1] < b[1] && a[2] < b[2], "{a:?} {b:?}");
         // The normalized curves start at zero density.
         assert!(plain.develop([-10.0; 3]).iter().all(|d| d.abs() < 1e-12));
+    }
+
+    #[test]
+    fn one_emulsions_couplers_are_its_first_layers_alone() {
+        for polarity in [Polarity::Negative, Polarity::Positive] {
+            let c = Couplers::for_film("x", polarity);
+            let m = c.single_emulsion().matrix();
+            for (i, row) in m.iter().enumerate() {
+                for (j, v) in row.iter().enumerate() {
+                    let want = if i == j { c.samelayer[0] } else { 0.0 };
+                    assert_eq!(*v, want, "{polarity:?} {i} {j}");
+                }
+            }
+        }
+        // A black and white profile takes them; a color one keeps its own.
+        let pack = crate::testing::synthetic_pack_bw();
+        let bw = Couplers::for_profile(&pack.profiles["test_bw"]);
+        assert_eq!(bw.matrix()[0][1], 0.0);
+        assert_eq!(bw.samelayer, [0.336; 3]);
+        let color = Couplers::for_profile(&pack.profiles["test_film"]);
+        assert_eq!(color, Couplers::for_film("test_film", Polarity::Negative));
     }
 
     #[test]

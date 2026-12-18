@@ -964,3 +964,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§950. Roots never walked go first](notes/950-roots-never-walked-go-first.md) (2026-12-18)
 - [§951. The profile always embedded outside sRGB](notes/951-the-profile-always-embedded-outside-srgb.md) (2026-12-18)
 - [§952. A DNG's preview read by its pieces](notes/952-a-dngs-preview-read-by-its-pieces.md) (2026-12-18)
+- [§953. The film's slides and its black and white stocks](notes/953-the-films-slides-and-black-and-white.md) (2026-12-18)

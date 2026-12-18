@@ -341,17 +341,21 @@ pub(crate) fn assert_device_print(
 }
 
 /// The stage on a device prints the CPU's print, whole and quick, as
-/// [`assert_device_print`] holds it.
+/// [`assert_device_print`] holds it; and a slide's scan.
 #[test]
 fn the_stage_prints_on_a_device_as_on_the_cpu() {
     let Some(ctx) = gpu() else { return };
     let pack = test_pack();
-    for grain in [false, true] {
+    for (grain, slide) in [(false, false), (true, false), (true, true)] {
         let mut f = film(&pack);
         f.grain = grain;
         f.exposure = 0.3;
+        if slide {
+            f.negative = "test_slide".into();
+        }
         for size in [None, Some((80, 60))] {
             let mut stage = stage_with(&pack, &f, 0.5).unwrap();
+            assert_eq!(stage.scan, slide);
             stage.size = size;
             let img = frame(160, 120);
             let Applied::Printed(cpu) = apply_with(&pack, img.clone(), &stage, &|| false).unwrap()
@@ -362,7 +366,7 @@ fn the_stage_prints_on_a_device_as_on_the_cpu() {
             else {
                 panic!("gave way unasked")
             };
-            print!("grain {grain}, {size:?}: ");
+            print!("grain {grain}, slide {slide}, {size:?}: ");
             assert_device_print(&pack, &stage, &img, &dev, &cpu);
         }
     }
@@ -484,14 +488,23 @@ fn only_a_whole_print_landed_notes_its_rate() {
 const SLOW_RATE: f64 = 10.0;
 
 /// The menus: Pro 400H prints on Portra Endura, Portra 400 on its
-/// target, and every negative offered is a negative.
+/// target, every film offered is a film, and the slides among them
+/// are scanned.
 #[test]
 #[ignore = "needs the real film pack in GREYCARD_FILM_DATA"]
 fn the_menus_and_their_defaults() {
     let pack = real_pack();
-    let negs = negatives(&pack);
-    assert!(negs.iter().any(|s| s.id == DEFAULT_NEGATIVE));
-    assert!(negs.iter().all(|s| pack.profile(&s.id).unwrap().is_film()));
+    let all = films(&pack);
+    assert!(all.iter().any(|s| s.id == DEFAULT_NEGATIVE));
+    assert!(all.iter().all(|s| pack.profile(&s.id).unwrap().is_film()));
+    let slides: Vec<&str> = all
+        .iter()
+        .filter(|s| scans(&pack, &s.id))
+        .map(|s| s.id.as_str())
+        .collect();
+    eprintln!("{} films, the slides {slides:?}", all.len());
+    assert!(slides.contains(&"fujifilm_velvia_100"));
+    assert!(!scans(&pack, DEFAULT_NEGATIVE));
     assert!(
         papers(&pack)
             .iter()
@@ -505,6 +518,177 @@ fn the_menus_and_their_defaults() {
         default_paper(&pack, DEFAULT_NEGATIVE),
         pack.profile(DEFAULT_NEGATIVE).unwrap().target_print
     );
+}
+
+/// Every film the real pack offers, on the paper a switch-on picks
+/// (none for a slide), prints a flat mid grey at our display's grey;
+/// a black and white stock prints it grey. With darktable's black and
+/// white profiles beside the pack, as `bw_real` reads them, the same.
+#[test]
+#[ignore = "needs the real film pack in GREYCARD_FILM_DATA"]
+fn every_film_prints_mid_grey_at_our_display_grey() {
+    let pack = real_pack();
+    let mut img = WorkingImage::new(16, 16);
+    img.data.fill(0.18);
+    for s in films(&pack) {
+        let paper = default_paper(&pack, &s.id).unwrap();
+        let f = greycard_edit::Film {
+            enabled: true,
+            negative: s.id.clone(),
+            paper: paper.clone(),
+            grain: false,
+            halation: false,
+            ..Default::default()
+        };
+        let stage = stage_with(&pack, &f, 0.0).unwrap();
+        let Applied::Printed(out) = apply_with(&pack, img.clone(), &stage, &|| false).unwrap()
+        else {
+            panic!()
+        };
+        let px = &out.data[(8 * 16 + 8) * 3..][..3];
+        let y = 0.2627 * px[0] + 0.6780 * px[1] + 0.0593 * px[2];
+        let spread =
+            px.iter().fold(f32::MIN, |a, &b| a.max(b)) - px.iter().fold(f32::MAX, |a, &b| a.min(b));
+        let bw = pack.profile(&s.id).unwrap().is_bw();
+        println!(
+            "{:<28} {:<28} scan {:<5} bw {:<5} base {:+.3} grey {y:.4} spread {spread:.2e}",
+            s.id,
+            if stage.scan { "-" } else { paper.as_str() },
+            stage.scan,
+            bw,
+            stage.print_stops,
+        );
+        assert_eq!(stage.scan, scans(&pack, &s.id));
+        assert!(
+            (y as f64 - exposure::GREYCARD_GREY_DISPLAY).abs() < 0.01,
+            "{}: {y}",
+            s.id
+        );
+        if bw {
+            assert!(spread < 2e-3, "{}: {px:?}", s.id);
+        }
+    }
+}
+
+/// A black and white negative with no target prints by default on a
+/// black and white print stock, never on the first color paper by
+/// name; a color one keeps its own target or the color default.
+#[test]
+fn a_black_and_white_negative_prints_on_its_own_kind_by_default() {
+    let pack = greycard_film::testing::synthetic_pack_bw();
+    assert!(films(&pack).iter().any(|s| s.id == "test_bw"));
+    assert_eq!(
+        default_paper(&pack, "test_bw").as_deref(),
+        Some("test_bw_print")
+    );
+    assert_eq!(
+        default_paper(&pack, "test_film").as_deref(),
+        Some("test_paper")
+    );
+    let mut pack = pack;
+    let mut untargeted = pack.profiles["test_film"].clone();
+    untargeted.id = "untargeted".into();
+    untargeted.target_print = None;
+    pack.profiles.insert(untargeted.id.clone(), untargeted);
+    assert_eq!(
+        default_paper(&pack, "untargeted").as_deref(),
+        Some("test_paper")
+    );
+}
+
+/// The slides are offered among the films, and scanned: the paper
+/// stands down (one the pack lacks stops nothing), the grey match moves
+/// the film's exposure, and the Exposure brightens; the print is
+/// greycard-film's own scan of the frame, to the bit. A black and
+/// white reversal film the same.
+#[test]
+fn a_slide_is_scanned_and_its_paper_stands_down() {
+    let pack = Arc::new(greycard_film::testing::synthetic_pack_bw());
+    let offered = films(&pack);
+    for slide in ["test_slide", "test_bw_slide"] {
+        assert!(offered.iter().any(|s| s.id == slide), "{slide}");
+        assert!(scans(&pack, slide));
+        let mut f = greycard_edit::Film {
+            enabled: true,
+            negative: slide.into(),
+            paper: "no_such_paper".into(),
+            grain: false,
+            halation: false,
+            ..Default::default()
+        };
+        let stage = with_read(Some(Some(pack.clone())), || {
+            assert_eq!(acts_here(&f), Some(true));
+            stage_with(&pack, &f, 0.0).unwrap()
+        });
+        assert!(stage.scan);
+        let base = base_for(&pack, slide, "no_such_paper").unwrap();
+        assert_eq!(stage.print_stops, base);
+        // Mid grey lands on our display's grey.
+        let mut img = WorkingImage::new(16, 16);
+        img.data.fill(0.18);
+        let grey = |stage: &FilmStage| {
+            let Applied::Printed(out) = apply_with(&pack, img.clone(), stage, &|| false).unwrap()
+            else {
+                panic!()
+            };
+            let px = &out.data[(8 * 16 + 8) * 3..][..3];
+            0.2627 * px[0] + 0.6780 * px[1] + 0.0593 * px[2]
+        };
+        let y = grey(&stage);
+        assert!(
+            (y as f64 - exposure::GREYCARD_GREY_DISPLAY).abs() < 0.01,
+            "{slide}: {y}"
+        );
+        // The Exposure brightens it.
+        f.exposure = 1.0;
+        let brighter = stage_with(&pack, &f, 0.0).unwrap();
+        assert_eq!(brighter.print_stops, base + 1.0);
+        let lighter = grey(&brighter);
+        assert!(lighter > y + 0.02, "{slide}: {y} to {lighter}");
+        // greycard-film's scan of the frame, to the bit.
+        f.grain = true;
+        f.halation = true;
+        let stage = stage_with(&pack, &f, 0.5).unwrap();
+        let img = frame(40, 60);
+        let Applied::Printed(out) = apply_with(&pack, img.clone(), &stage, &|| false).unwrap()
+        else {
+            panic!()
+        };
+        let p = Params {
+            exposure_ev: 0.5 + (base + 1.0) as f64,
+            scan_film: true,
+            ..Params::new()
+        };
+        let sp = SpatialParams::for_film(
+            pack.profile(slide).unwrap(),
+            pixel_um(FORMAT_MM, 40, 60),
+            SEED,
+        );
+        let direct = Film::new(&pack, slide, "no_such_paper", &p, &sp)
+            .unwrap()
+            .render(
+                &Image {
+                    w: 40,
+                    h: 60,
+                    data: img.data.clone(),
+                },
+                PATH,
+                3,
+            );
+        assert_eq!(out.data, direct.data, "{slide}");
+    }
+    // A negative still needs its paper.
+    let f = greycard_edit::Film {
+        enabled: true,
+        negative: "test_film".into(),
+        paper: "no_such_paper".into(),
+        ..Default::default()
+    };
+    assert!(!scans(&pack, "test_film"));
+    assert!(stage_with(&pack, &f, 0.0).is_err());
+    with_read(Some(Some(pack.clone())), || {
+        assert_eq!(acts_here(&f), Some(false))
+    });
 }
 
 /// Asked to give way while it prints, the render stops within its
@@ -556,7 +740,7 @@ fn a_build_holds_nobody_else() {
     let builder = std::thread::Builder::new()
         .name(HELD_BUILDER.into())
         .spawn(move || {
-            let p = params(0.3, -0.2);
+            let p = params(0.3, -0.2, false);
             model(&p2, "test_film", "test_paper", &p).is_ok()
         })
         .unwrap();
@@ -572,7 +756,7 @@ fn a_build_holds_nobody_else() {
     let (tx, rx) = std::sync::mpsc::channel();
     let p3 = pack.clone();
     std::thread::spawn(move || {
-        let m = model(&p3, "test_film", "test_paper", &params(0.0, 0.0)).is_ok();
+        let m = model(&p3, "test_film", "test_paper", &params(0.0, 0.0, false)).is_ok();
         let b = base_known(&p3, "test_film", "test_paper");
         let _ = tx.send((m, b));
     });
