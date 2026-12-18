@@ -824,6 +824,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       after the GPU is picked, likely the viewport's pipelines
       compiled with no pipeline cache; a surface reconfigure and a
       GPU readback also timed out there (issue 381)
+- [ ] A portable switch for the Windows .zip: a marker file beside it
+      keeps settings, library, cache, models, and logs in a Data folder
+      there; the library's roots are full paths, so a new drive letter
+      still means adding them again (issue 687)
 
 ### The interface
 
